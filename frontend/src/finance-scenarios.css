@@ -20,13 +20,28 @@
   border-bottom: 1px solid var(--ui-line);
   background: var(--ui-surface);
 }
-.scenario-table th {
+.scenario-table-scroll {
+  max-height: 55vh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.scenario-table thead {
   position: sticky;
   top: 0;
-  z-index: 1;
+  z-index: 3;
+  background: var(--ui-surface);
+  box-shadow: 0 1px 0 var(--ui-line);
+}
+.scenario-table th {
   background: var(--ui-surface);
   font-size: 11px;
   white-space: nowrap;
+}
+.scenario-calculation-status {
+  width: 180px;
+  min-height: 1.5em;
+  text-align: right;
 }
 .scenario-table td {
   font-size: 12px;

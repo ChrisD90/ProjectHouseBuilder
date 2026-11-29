@@ -309,6 +309,7 @@ function ScenarioDetail({
     if (!draft || !dirty) {
       setCalculating(false);
       setPreviewError(null);
+      if (saved) setSummary(saved.summary);
       return;
     }
     let active = true;
@@ -484,42 +485,45 @@ function ScenarioDetail({
         >
           Szenarien
         </Button>
-        {dirty && <Badge variant="light">Ungespeicherte Änderungen</Badge>}
+        <Group gap="xs">
+          <Text
+            size="xs"
+            c="dimmed"
+            className="scenario-calculation-status"
+            role="status"
+            aria-live="polite"
+          >
+            {calculating
+              ? 'Berechnung wird aktualisiert …'
+              : previewError
+                ? 'Berechnung prüfen'
+                : ''}
+          </Text>
+          <Badge
+            variant="light"
+            style={{ visibility: dirty ? 'visible' : 'hidden' }}
+            aria-hidden={!dirty}
+          >
+            Ungespeicherte Änderungen
+          </Badge>
+        </Group>
       </Group>
       <ErrorBox value={failure || previewError} />
-      <Metrics
-        loading={calculating || !!previewError}
-        values={[
-          ['Gesamtkosten', money(summary.total)],
-          ['Noch zu finanzieren', money(summary.required)],
-          ['EK verbleibend', money(summary.equity_remaining)],
-          ['Kredit verbleibend', money(summary.credit_remaining)],
-        ]}
-      />
+      <section className="scenario-metrics" aria-label="Szenariokennzahlen" aria-busy={calculating}>
+        <Metrics
+          loading={!!previewError}
+          values={[
+            ['Gesamtkosten', money(summary.total)],
+            ['Noch zu finanzieren', money(summary.required)],
+            ['EK verbleibend', money(summary.equity_remaining)],
+            ['Kredit verbleibend', money(summary.credit_remaining)],
+          ]}
+        />
+      </section>
       <Text size="xs" c="dimmed" mb="md">
         Gesamtkosten = {money(saved.data.basis.paid)} bereits bezahlt + offene Planung + Reserve.
         Die Finanzierung wird nur für die offenen Planbeträge aufgeteilt.
       </Text>
-      {!calculating && !previewError && (
-        <Stack gap="xs" mb="md">
-          {summary.gap > 0 && (
-            <Alert color="red">
-              Finanzierungslücke: {money(summary.gap)} nach Abzug der hinterlegten EK-Reserve.
-            </Alert>
-          )}
-          {summary.unassigned > 0 && (
-            <Alert color="yellow">
-              {money(summary.unassigned)} der Planung sind noch keiner Finanzierungsquelle
-              zugeordnet.
-            </Alert>
-          )}
-          {summary.warnings.map((warning: string) => (
-            <Alert key={warning} color="yellow">
-              {warning}
-            </Alert>
-          ))}
-        </Stack>
-      )}
       {saved.basis_changed && (
         <Alert color="blue" mb="md">
           Zahlungen oder Finanzierung im Projekt haben sich geändert. Dieses Szenario behält seinen
@@ -616,8 +620,13 @@ function ScenarioDetail({
             Planposition hinzufügen
           </Button>
         </Group>
-        <ScrollArea.Autosize mah="55vh" type="auto">
-          <Table className="scenario-table" miw={760} verticalSpacing="sm">
+        <div
+          className="scenario-table-scroll"
+          role="region"
+          aria-label="Planpositionen"
+          tabIndex={0}
+        >
+          <Table className="scenario-table" miw={760} verticalSpacing="sm" stickyHeader>
             <Table.Thead>
               <Table.Tr>
                 <Table.Th w={40}>Aktiv</Table.Th>
@@ -734,7 +743,7 @@ function ScenarioDetail({
               )}
             </Table.Tbody>
           </Table>
-        </ScrollArea.Autosize>
+        </div>
       </Paper>
       <Paper withBorder p="md" mt="md">
         <Group align="end" wrap="wrap">
@@ -799,6 +808,26 @@ function ScenarioDetail({
           </Text>
         )}
       </details>
+      {!previewError && (
+        <Stack className="scenario-funding-notices" gap="xs" mt="md">
+          {summary.gap > 0 && (
+            <Alert color="red">
+              Finanzierungslücke: {money(summary.gap)} nach Abzug der hinterlegten EK-Reserve.
+            </Alert>
+          )}
+          {summary.unassigned > 0 && (
+            <Alert color="yellow">
+              {money(summary.unassigned)} der Planung sind noch keiner Finanzierungsquelle
+              zugeordnet.
+            </Alert>
+          )}
+          {summary.warnings.map((warning: string) => (
+            <Alert key={warning} color="yellow">
+              {warning}
+            </Alert>
+          ))}
+        </Stack>
+      )}
       <Group justify="flex-end" className="scenario-save-bar">
         <Button variant="default" disabled={disabled} onClick={() => void goBack()}>
           Schließen
