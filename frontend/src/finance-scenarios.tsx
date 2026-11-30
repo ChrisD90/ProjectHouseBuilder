@@ -1,3 +1,4 @@
+import { ScenarioNumberInput } from './scenario-number-input';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
@@ -10,7 +11,6 @@ import {
   Group,
   Loader,
   Modal,
-  NumberInput,
   Paper,
   ScrollArea,
   Select,
@@ -607,6 +607,7 @@ function ScenarioDetail({
         <ScenarioSheet
           lines={draft.lines}
           original={original}
+          accounts={saved.data.basis.accounts}
           disabled={disabled}
           updateLine={updateLine}
           onAdd={(value) => {
@@ -657,7 +658,7 @@ function ScenarioDetail({
             onChange={(value) => setDraft({ ...draft, reserve: { ...draft.reserve, mode: value } })}
             disabled={disabled}
           />
-          <NumberInput
+          <ScenarioNumberInput
             label={draft.reserve.mode === 'percent' ? 'Reserve (%)' : 'Reserve (€)'}
             value={draft.reserve.value}
             min={0}
@@ -836,7 +837,7 @@ function AllocationEditor({
                     </Text>
                   )}
                 </div>
-                <NumberInput
+                <ScenarioNumberInput
                   aria-label={'Planbetrag aus ' + account.name}
                   min={0}
                   decimalScale={2}

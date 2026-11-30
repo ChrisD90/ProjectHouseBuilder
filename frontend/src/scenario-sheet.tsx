@@ -1,16 +1,5 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import {
-  ActionIcon,
-  Button,
-  Group,
-  NumberInput,
-  SegmentedControl,
-  Select,
-  Stack,
-  Text,
-  TextInput,
-  Tooltip,
-} from '@mantine/core';
+import { useEffect, useRef, useState, type KeyboardEvent, type CSSProperties } from 'react';
+import { ActionIcon, Button, Group, Select, Stack, Text, TextInput, Tooltip } from '@mantine/core';
 import {
   IconCashBanknote,
   IconFileDescription,
@@ -23,6 +12,7 @@ import {
 } from '@tabler/icons-react';
 import { Editor, money, type Row, useConfirm } from './core';
 import { useDirtyGuard } from './shell';
+import { ScenarioNumberInput } from './scenario-number-input';
 import { roundScenarioMoney, scenarioGross, scenarioNet } from './scenario-tax';
 
 export type ScenarioAddition = {
@@ -36,21 +26,30 @@ const sourceLabels: Record<string, string> = {
   self_work: 'Eigenleistung',
   receipt: 'Rechnung',
 };
-const inputMoney = {
-  decimalScale: 2,
-  fixedDecimalScale: true,
-  decimalSeparator: ',',
-  thousandSeparator: '.',
-  allowedDecimalSeparators: ['.', ','],
-  hideControls: true,
-  withKeyboardEvents: false,
-};
+const inputMoney = { fixedDecimalScale: true };
+const defaultWidths = [36, 190, 130, 80, 140, 130, 130, 240, 40];
+const minimumWidths = [32, 100, 100, 70, 110, 110, 110, 150, 36];
+function storedWidths(): number[] {
+  try {
+    const value = JSON.parse(localStorage.getItem('phb-scenario-column-widths') || 'null');
+    if (
+      Array.isArray(value) &&
+      value.length === 9 &&
+      value.every((n, i) => Number.isFinite(n) && n >= minimumWidths[i] && n <= 800)
+    )
+      return value;
+  } catch {
+    /* Browser storage is optional. */
+  }
+  return defaultWidths;
+}
 const allocationTotal = (values: Row) =>
   Object.values(values).reduce((sum: number, value) => sum + Number(value || 0), 0);
 
 export function ScenarioSheet({
   lines,
   original,
+  accounts,
   disabled,
   updateLine,
   onAdd,
@@ -59,12 +58,21 @@ export function ScenarioSheet({
 }: {
   lines: Row[];
   original: Map<string, Row>;
+  accounts: Row[];
   disabled: boolean;
   updateLine: (id: string, patch: Row) => void;
   onAdd: (value: string | ScenarioAddition) => void;
   onRemove: (line: Row) => void;
   onFinance: (id: string) => void;
 }) {
+  const [widths, setWidths] = useState(storedWidths);
+  const drag = useRef<{ index: number; x: number; widths: number[]; scale: number } | null>(null);
+  const saveWidths = (next: number[]) => {
+    setWidths(next);
+    try {
+      localStorage.setItem('phb-scenario-column-widths', JSON.stringify(next));
+    } catch {}
+  };
   const [adding, setAdding] = useState(false),
     visible = lines.filter((line) => line.enabled);
   const body = useRef<HTMLDivElement>(null),
@@ -130,6 +138,12 @@ export function ScenarioSheet({
       >
         <div
           className="scenario-sheet"
+          style={
+            {
+              width: widths.reduce((sum, width) => sum + width, 0) + 16,
+              '--scenario-columns': widths.map((width) => `minmax(0, ${width}fr)`).join(' '),
+            } as CSSProperties
+          }
           role="table"
           aria-label="Planpositionen"
           aria-rowcount={Math.max(2, visible.length + 1)}
@@ -153,7 +167,63 @@ export function ScenarioSheet({
                   role="columnheader"
                   className={index >= 2 && index <= 6 ? 'scenario-cell-number' : ''}
                 >
-                  {label || <span className="scenario-visually-hidden">Aktionen</span>}
+                  <span className="scenario-column-title">
+                    {label || <span className="scenario-visually-hidden">Aktionen</span>}
+                  </span>
+                  <button
+                    type="button"
+                    className="scenario-column-resize"
+                    aria-label={(label || 'Aktionen') + ' Spaltenbreite ändern'}
+                    title="Ziehen oder Pfeiltasten zum Ändern der Spaltenbreite"
+                    onPointerDown={(event) => {
+                      if (event.button !== 0) return;
+                      event.preventDefault();
+                      const cells = event.currentTarget.parentElement?.parentElement?.children;
+                      const measured = cells
+                        ? Array.from(cells, (cell, i) =>
+                            Math.max(minimumWidths[i], (cell as HTMLElement).offsetWidth),
+                          )
+                        : widths;
+                      const cell = event.currentTarget.parentElement!;
+                      const scale = cell.getBoundingClientRect().width / cell.offsetWidth || 1;
+                      drag.current = { index, x: event.clientX, widths: measured, scale };
+                      event.currentTarget.setPointerCapture(event.pointerId);
+                    }}
+                    onPointerMove={(event) => {
+                      if (!drag.current || drag.current.index !== index) return;
+                      const next = [...drag.current.widths];
+                      next[index] = Math.max(
+                        minimumWidths[index],
+                        Math.min(
+                          800,
+                          next[index] + (event.clientX - drag.current.x) / drag.current.scale,
+                        ),
+                      );
+                      setWidths(next);
+                    }}
+                    onPointerUp={() => {
+                      if (drag.current) {
+                        drag.current = null;
+                        saveWidths(widths);
+                      }
+                    }}
+                    onPointerCancel={() => {
+                      drag.current = null;
+                    }}
+                    onKeyDown={(event) => {
+                      if (!['ArrowLeft', 'ArrowRight', 'Home'].includes(event.key)) return;
+                      event.preventDefault();
+                      const next = [...widths];
+                      next[index] =
+                        event.key === 'Home'
+                          ? defaultWidths[index]
+                          : Math.max(
+                              minimumWidths[index],
+                              Math.min(800, next[index] + (event.key === 'ArrowLeft' ? -10 : 10)),
+                            );
+                      saveWidths(next);
+                    }}
+                  />
                 </div>
               ))}
             </div>
@@ -211,7 +281,7 @@ export function ScenarioSheet({
                     {income ? (
                       <span title="Für Einnahmen wird hier keine Umsatzsteuer berechnet">–</span>
                     ) : (
-                      <NumberInput
+                      <ScenarioNumberInput
                         {...inputMoney}
                         className="scenario-cell-input"
                         aria-label={line.title + ' Planbetrag netto'}
@@ -238,7 +308,7 @@ export function ScenarioSheet({
                     {income ? (
                       <span>–</span>
                     ) : (
-                      <NumberInput
+                      <ScenarioNumberInput
                         className="scenario-cell-input"
                         aria-label={line.title + ' MwSt-Satz'}
                         data-sheet-column="tax"
@@ -246,8 +316,6 @@ export function ScenarioSheet({
                         min={0}
                         max={100}
                         decimalScale={2}
-                        decimalSeparator=","
-                        allowedDecimalSeparators={['.', ',']}
                         hideControls
                         withKeyboardEvents={false}
                         placeholder="–"
@@ -261,7 +329,7 @@ export function ScenarioSheet({
                     )}
                   </div>
                   <div role="cell">
-                    <NumberInput
+                    <ScenarioNumberInput
                       {...inputMoney}
                       className="scenario-cell-input"
                       aria-label={line.title + (income ? ' Einnahmebetrag' : ' Planbetrag brutto')}
@@ -299,6 +367,31 @@ export function ScenarioSheet({
                         >
                           {money(allocated)}
                         </Button>
+                        <div className="scenario-funding-sources">
+                          {Object.entries(line.allocations)
+                            .filter(([, amount]) => Number(amount) > 0)
+                            .map(([key, amount]) => (
+                              <Text
+                                key={key}
+                                size="xs"
+                                title={
+                                  (key === 'income'
+                                    ? 'Geplante Einnahmen'
+                                    : accounts.find((account) => account.key === key)?.name ||
+                                      key) +
+                                  ': ' +
+                                  money(amount)
+                                }
+                              >
+                                <span>
+                                  {key === 'income'
+                                    ? 'Geplante Einnahmen'
+                                    : accounts.find((account) => account.key === key)?.name || key}
+                                </span>
+                                <strong>{money(amount)}</strong>
+                              </Text>
+                            ))}
+                        </div>
                         <Text
                           size="xs"
                           c={allocated > due + 0.005 ? 'red' : 'dimmed'}
@@ -400,16 +493,22 @@ function AddScenarioPosition({
   return (
     <Editor opened title="Position hinzufügen" size="lg" dirty={dirty} onClose={onClose}>
       <Stack gap="sm">
-        <SegmentedControl
-          aria-label="Art der Planposition"
-          value={mode}
-          onChange={setMode}
-          data={[
+        <div className="scenario-position-modes" role="group" aria-label="Art der Planposition">
+          {[
             { value: 'project', label: 'Aus Projekt' },
             { value: 'free', label: 'Freie Position' },
             { value: 'income', label: 'Einnahme' },
-          ]}
-        />
+          ].map((item) => (
+            <button
+              type="button"
+              key={item.value}
+              aria-pressed={mode === item.value}
+              onClick={() => setMode(item.value)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
         {mode === 'project' ? (
           <>
             <Select
@@ -456,7 +555,7 @@ function AddScenarioPosition({
               required
             />
             <Group grow align="start">
-              <NumberInput
+              <ScenarioNumberInput
                 {...inputMoney}
                 label={mode === 'income' ? 'Geplante Einnahme (€)' : 'Planbetrag brutto (€)'}
                 value={amount}
@@ -464,14 +563,12 @@ function AddScenarioPosition({
                 onChange={setAmount}
               />
               {mode !== 'income' && (
-                <NumberInput
+                <ScenarioNumberInput
                   label="MwSt-Satz (%)"
                   value={rate}
                   min={0}
                   max={100}
                   decimalScale={2}
-                  decimalSeparator=","
-                  allowedDecimalSeparators={['.', ',']}
                   hideControls
                   placeholder="Unbekannt"
                   onChange={setRate}

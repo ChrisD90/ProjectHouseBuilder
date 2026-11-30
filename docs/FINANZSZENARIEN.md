@@ -101,3 +101,12 @@ und die Reserve werden dabei berücksichtigt; die bisherige Aufteilung der gerad
 bearbeiteten Position wird nicht doppelt abgezogen. Die eingefrorene Finanzbasis
 bleibt unverändert. Ältere Szenarien ohne Positionsart gelten weiterhin als Ausgaben;
 Projektbackups unterstützen auch Einnahmen ohne zusätzliche Datenbankmigration.
+
+Die Zahlenfelder der Tabelle, des Hinzufügen-Dialogs, der Reserve und der
+Finanzierungsaufteilung verwenden dieselbe Sprachformatierung (aktuell Deutsch:
+`1.234,56`). Laufende Dezimaleingaben bleiben trotz Neuberechnung erhalten.
+Tabellenspalten lassen sich am rechten Rand des Spaltenkopfs ziehen, alternativ
+mit Links/Rechts verstellen und mit Home auf ihre Standardbreite zurücksetzen.
+Die Spaltenbreiten werden lokal im Browser gespeichert. In der Finanzierungsspalte
+erscheinen ausschließlich Quellen mit einem positiven zugewiesenen Betrag samt
+Einzelsumme; der noch offene Betrag bleibt zusätzlich sichtbar.
