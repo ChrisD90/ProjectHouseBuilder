@@ -36,22 +36,29 @@ class FinanceScenarioTest(unittest.TestCase):
         b.db.session.add(b.ReceiptFinancingPayment(receipt_id=invoice.id,source='loan',loan_id=loan,amount=150,payment_date='2026-11-28'))
         b.db.session.add(b.ReceiptFinancingPayment(receipt_id=outside.id,source='equity',equity_id=equity,amount=50,payment_date='2026-11-28'));b.db.session.commit()
         before=self.operational();row=self.create()
-        self.assertEqual(row['summary']['total'],500);self.assertEqual(row['summary']['paid'],200);self.assertEqual(row['summary']['required'],300)
+        self.assertEqual(row['summary']['total'],200);self.assertEqual(row['summary']['paid'],200);self.assertEqual(row['summary']['required'],0)
         self.assertEqual(row['summary']['credit_remaining'],1350,'Drawn cash must not be counted in addition to the loan frame')
         self.assertEqual(row['summary']['equity_remaining'],950)
         pending=next(x for x in row['data']['lines'] if x['source'].get('id')==alternative and x['source']['kind']=='offer');self.assertFalse(pending['enabled'])
-        data=self.payload(row);line=next(x for x in data['lines'] if x['id']==next(y['id'] for y in row['data']['lines'] if y['source']['kind']=='offer' and y['source']['id']==oid))
-        line['amount']=500;line['allocations']={'loan:'+str(loan):250,'equity:'+str(equity):100}
+        data=self.payload(row)
+        for item in data['lines']:
+            src=next(x['source'] for x in row['data']['lines'] if x['id']==item['id'])
+            item['enabled']=src['kind']=='receipt' or (src['kind']=='offer' and src['id']==oid)
+        line=next(x for x in data['lines'] if x['id']==next(y['id'] for y in row['data']['lines'] if y['source']['kind']=='offer' and y['source']['id']==oid))
+        line['amount']=500;line['tax_rate']=19;line['allocations']={'loan:'+str(loan):250,'equity:'+str(equity):100}
         data['reserve']=dict(mode='percent',value=10,allocations={'loan:'+str(second):40})
         path='/api/finance-scenarios/'+str(row['id'])
         preview=self.post(path+'/preview',data)['summary'];self.assertEqual(preview['total'],640);self.assertEqual(preview['required'],440);self.assertEqual(preview['unassigned'],50)
-        self.assertEqual(self.client.get(path).json['scenario']['summary']['total'],500,'Previews must never persist')
+        self.assertEqual(next(x for x in preview['lines'] if x['id']==line['id'])['net_amount'],420.17)
+        self.assertEqual(self.client.get(path).json['scenario']['summary']['total'],200,'Previews must never persist')
         response=self.client.put(path,json=data);self.assertEqual(response.status_code,200,response.json);saved=response.json['scenario']
         self.assertEqual(saved['summary'],preview);self.assertEqual(self.operational(),before)
         self.assertEqual(self.client.put(path,json=data).status_code,409,'Stale scenario writes must be rejected')
         bad=self.payload(saved);bad['lines'][0]['allocations']={'loan:999999':1}
         self.assertEqual(self.client.put(path,json=bad).status_code,400)
         self.assertEqual(self.client.get(path).json['scenario']['revision'],saved['revision'])
+        bad=self.payload(saved);bad['lines'][0]['tax_rate']=101
+        self.assertEqual(self.client.put(path,json=bad).status_code,400)
         bad=self.payload(saved);bad['lines'][0]['amount']=-1
         self.assertEqual(self.client.put(path,json=bad).status_code,400);self.assertEqual(self.operational(),before)
         bad=self.payload(saved);bad['lines'][0]['paid']=0
@@ -77,6 +84,10 @@ class FinanceScenarioTest(unittest.TestCase):
         self.assertEqual(b.db.session.get(b.Offer,oid).gross,200)
     def test_project_backup_roundtrip_legacy_archives_and_tampered_simulation_validation(self):
         self.setup_finance();self.offer(119);row=self.create()
+        active=self.payload(row)
+        for line in active['lines']:line['enabled']=True
+        saved=self.client.put('/api/finance-scenarios/'+str(row['id']),json=active)
+        self.assertEqual(saved.status_code,200,saved.json);row=saved.json['scenario']
         other=self.post('/api/projects',{'title':'Andere Baustelle'})['project']['id'];headers={'X-PHB-Project':str(other)}
         foreign=self.post('/api/finance-scenarios',{'title':'Unberührte Variante'},headers)['scenario']
         with tempfile.TemporaryDirectory() as folder:
@@ -84,6 +95,9 @@ class FinanceScenarioTest(unittest.TestCase):
             self.client.delete('/api/finance-scenarios/'+str(row['id']),json={'revision':row['revision'],'confirm':True})
             project_backups.restore(archive,b.db,root,1)
             restored=self.client.get('/api/finance-scenarios/'+str(row['id'])).json['scenario'];self.assertEqual(restored['data'],row['data'])
+            old=copy.deepcopy(row['data'])
+            for item in old['lines']:item.pop('tax_rate',None);item['enabled']=True
+            validate_snapshot(json.dumps(old))
             bad=copy.deepcopy(row['data']);bad['basis']['accounts'][0]['available']='NaN'
             with self.assertRaises(ValueError):validate_snapshot(json.dumps(bad))
             with zipfile.ZipFile(archive) as z:files={name:z.read(name) for name in z.namelist()}

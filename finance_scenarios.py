@@ -20,6 +20,20 @@ def money(value, label='Betrag'):
     if not result.is_finite() or result<0 or result>Decimal('1000000000000'):raise ValueError(label+': Betrag muss zwischen 0 und einer Billion Euro liegen.')
     return result.quantize(Decimal('.01'))
 
+def tax_rate(value):
+    if value is None or value=='':return None
+    rate=money(value,'MwSt-Satz')
+    if rate>100:raise ValueError('Der MwSt-Satz darf höchstens 100 Prozent betragen.')
+    return float(rate)
+
+def infer_tax(net,gross,reported=None):
+    try:
+        if reported is not None and ZERO<Decimal(str(reported))<=100:return tax_rate(reported)
+        if net is None or gross is None or Decimal(str(net))<=0:return None
+        rate=(Decimal(str(gross))/Decimal(str(net))-1)*100
+        return tax_rate(rate) if ZERO<=rate<=100 else None
+    except (InvalidOperation,ValueError,TypeError):return None
+
 def digest(value):return sha256(json.dumps(value,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
 
 def calculate(data):
@@ -43,7 +57,9 @@ def calculate(data):
         # Disabled alternatives keep their allocations, but consume no funding.
         missing=allocation(line['allocations'],due,line['title']) if line['enabled'] else ZERO
         future+=due;unassigned+=missing
-        rows.append(dict(id=line['id'],future=float(due),unassigned=float(missing)))
+        rate=tax_rate(line.get('tax_rate'))
+        net=(amount/(1+Decimal(str(rate))/100)).quantize(Decimal('.01')) if rate is not None else None
+        rows.append(dict(id=line['id'],future=float(due),unassigned=float(missing),net_amount=float(net) if net is not None else None))
     reserve=data['reserve'];value=money(reserve['value'],'Reserve')
     if reserve['mode']=='percent' and value>100:raise ValueError('Die Reserve darf höchstens 100 Prozent betragen.')
     buffer=(future*value/100).quantize(Decimal('.01')) if reserve['mode']=='percent' else value
@@ -69,7 +85,7 @@ def clean(body,previous):
     if not isinstance(body['lines'],list) or len(body['lines'])>500:raise ValueError('Bitte höchstens 500 Planpositionen verwenden.')
     existing={x['id']:x for x in previous['lines']};lines=[];seen=set()
     for item in body['lines']:
-        if not isinstance(item,dict) or set(item)!={'id','title','amount','enabled','allocations'}:raise ValueError('Ungültige Planposition.')
+        if not isinstance(item,dict) or not {'id','title','amount','enabled','allocations'}<=set(item) or set(item)-{'id','title','amount','enabled','allocations','tax_rate'}:raise ValueError('Ungültige Planposition.')
         ident=item['id']
         if not isinstance(ident,str) or not re.fullmatch(r'[a-f0-9-]{32,36}',ident) or ident in seen:raise ValueError('Planpositionen brauchen eindeutige Kennungen.')
         seen.add(ident)
@@ -79,7 +95,7 @@ def clean(body,previous):
         base=existing.get(ident,dict(id=ident,paid=0,source=None))
         allocations={k:float(money(v,'Finanzierung')) for k,v in item['allocations'].items()}
         if set(allocations)-{a['key'] for a in previous['basis']['accounts']}:raise ValueError('Ungültige Finanzierungsquelle.')
-        lines.append(dict(base,title=plain(item['title'],'Positionstitel',180,required=True),amount=float(money(item['amount'])),enabled=item['enabled'],allocations=allocations))
+        lines.append(dict(base,title=plain(item['title'],'Positionstitel',180,required=True),amount=float(money(item['amount'])),enabled=item['enabled'],allocations=allocations,tax_rate=tax_rate(item.get('tax_rate',base.get('tax_rate')))))
     reserve=body['reserve']
     if not isinstance(reserve,dict) or set(reserve)!={'mode','value','allocations'} or reserve['mode']not in ('fixed','percent'):raise ValueError('Ungültige Reserve.')
     data=dict(previous,lines=lines,reserve=copy.deepcopy(reserve));data['reserve']['value']=float(money(reserve['value'],'Reserve'))
@@ -114,7 +130,7 @@ def validate_snapshot(raw):
             if not available.is_finite() or abs(available)>Decimal('1000000000000'):raise ValueError('Ungültiger Kontostand im Szenario.')
         if not isinstance(data['lines'],list) or len(data['lines'])>500:raise ValueError('Zu viele Szenariopositionen.')
         for line in data['lines']:
-            if not isinstance(line,dict) or set(line)!={'id','title','amount','paid','enabled','allocations','source'}:raise ValueError('Ungültige Szenarioposition.')
+            if not isinstance(line,dict) or not {'id','title','amount','paid','enabled','allocations','source'}<=set(line) or set(line)-{'id','title','amount','paid','enabled','allocations','source','tax_rate'}:raise ValueError('Ungültige Szenarioposition.')
             money(line['paid']);src=line['source']
             if src is not None:
                 if not isinstance(src,dict) or src.get('kind')not in ('offer','receipt','self_work') or type(src.get('id'))is not int or src['id']<1:raise ValueError('Ungültige Szenarioquelle.')
@@ -123,7 +139,7 @@ def validate_snapshot(raw):
                     if set(src)!={'kind','id','title','amount','token'} or not re.fullmatch(r'[0-9a-f]{64}',src['token']):raise ValueError('Ungültiger Angebotsstand im Szenario.')
                     money(src['amount'])
                 elif set(src)!={'kind','id','title'}:raise ValueError('Ungültige Szenarioquelle.')
-        clean(dict(revision='',title='Prüfung',notes='',lines=[{k:line[k] for k in ('id','title','amount','enabled','allocations')} for line in data['lines']],reserve=data['reserve']),data)
+        clean(dict(revision='',title='Prüfung',notes='',lines=[{**{k:line[k] for k in ('id','title','amount','enabled','allocations')},'tax_rate':line.get('tax_rate')} for line in data['lines']],reserve=data['reserve']),data)
         return data
     except (KeyError,TypeError,InvalidOperation,OverflowError) as exc:raise ValueError('Ungültige Szenariodaten im Backup.') from exc
 
@@ -168,7 +184,7 @@ def register(r):
                 consumed.update(x['id'] for x in billing['invoices'])
                 if offer.payment_completed:amount=done
                 else:amount=max(amount,done)
-            rows.append(dict(id=uuid4().hex,title=(offer.vendor+((' · '+offer.number) if offer.number else ''))[:180],amount=float(amount),paid=float(done),enabled=offer.status in ACCEPTED,allocations={},source=source(offer)))
+            rows.append(dict(id=uuid4().hex,title=(offer.vendor+((' · '+offer.number) if offer.number else ''))[:180],amount=float(amount),paid=float(done),enabled=False,allocations={},tax_rate=infer_tax(offer.net,offer.gross,offer.tax_rate),source=source(offer)))
         # Include planned DIY costs, grouping their receipts once, independently of quotes.
         for plan in r.self_work_costs():
             if plan['archived']:continue
@@ -177,15 +193,16 @@ def register(r):
             done=sum((Decimal(x.paid_amount or 0) for x in related),ZERO)
             billed=sum((Decimal(str(r._receipt_increment(x))) for x in related),ZERO)
             amount=max(Decimal(str(plan['estimated_cost'])),billed,done)
-            rows.append(dict(id=uuid4().hex,title=plan['title'][:180],amount=float(amount),paid=float(done),enabled=True,allocations={},source=dict(kind='self_work',id=plan['id'],title=plan['title'])))
+            rows.append(dict(id=uuid4().hex,title=plan['title'][:180],amount=float(amount),paid=float(done),enabled=False,allocations={},tax_rate=None,source=dict(kind='self_work',id=plan['id'],title=plan['title'])))
         for receipt in receipts:
             if receipt.id in consumed:continue
             amount=max(Decimal(str(r._receipt_increment(receipt))),Decimal(receipt.paid_amount or 0))
-            rows.append(dict(id=uuid4().hex,title=(receipt.supplier or receipt.original_name)[:180],amount=float(amount),paid=float(receipt.paid_amount or 0),enabled=True,allocations={},source=dict(kind='receipt',id=receipt.id,title=receipt.supplier or receipt.original_name)))
+            rows.append(dict(id=uuid4().hex,title=(receipt.supplier or receipt.original_name)[:180],amount=float(amount),paid=float(receipt.paid_amount or 0),enabled=False,allocations={},tax_rate=infer_tax(receipt.net_amount,receipt.gross_amount),source=dict(kind='receipt',id=receipt.id,title=receipt.supplier or receipt.original_name)))
         return dict(version=1,basis=base,lines=rows,reserve=dict(mode='percent',value=0,allocations={}))
     def live_changes(data):
         changes=[]
         for line in data['lines']:
+            if not line['enabled']:continue
             src=line.get('source') or {}
             if src.get('kind')!='offer':continue
             offer=db.session.get(r.Offer,src['id'])
@@ -195,6 +212,13 @@ def register(r):
         return changes
     def wire(row,full=True):
         data=json.loads(row.data_json)
+        # Enrich old snapshots without writing or guessing a rate for changed sources.
+        for line in data['lines']:
+            if 'tax_rate' in line:continue
+            line['tax_rate']=None;src=line.get('source') or {}
+            if src.get('kind')=='offer':
+                offer=db.session.get(r.Offer,src['id'])
+                if offer and source(offer)['token']==src.get('token'):line['tax_rate']=infer_tax(offer.net,offer.gross,offer.tax_rate)
         result=dict(id=row.id,title=row.title,notes=row.notes,revision=row.revision,created_at=row.created_at.isoformat(),updated_at=row.updated_at.isoformat(),captured_at=data['basis']['captured_at'],summary=calculate(data))
         if full:result.update(data=data,changes=live_changes(data),basis_changed=frame()[0]['finance_token']!=data['basis']['finance_token'])
         return result
@@ -253,6 +277,7 @@ def register(r):
             offer=db.session.get(r.Offer,line['source']['id'])
             if offer is None:return jsonify(error='Angebot nicht mehr vorhanden.'),404
             src=source(offer);line['amount']=src['amount'];line['source']=src
+            if line.get('tax_rate') is None:line['tax_rate']=infer_tax(offer.net,offer.gross,offer.tax_rate)
             calculate(data);update(row,data);db.session.flush();response=jsonify(scenario=wire(row));db.session.commit();return response
         except (ValueError,TypeError,InvalidOperation) as exc:db.session.rollback();return jsonify(error=str(exc)),400
     return FinanceScenario

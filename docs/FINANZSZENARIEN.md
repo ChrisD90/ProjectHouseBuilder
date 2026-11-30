@@ -9,8 +9,8 @@ Kredite abgerufen oder Zahlungen und Finanzierungszuordnungen gebucht.
 
 Ein neues Szenario übernimmt einen festen Stand aus dem aktuellen Projekt:
 
-- angenommene Angebote, geplante Eigenleistungen und übrige gebuchte Rechnungen;
-- offene Angebote als zunächst ausgeschaltete Alternativen;
+- verfügbare angenommene Angebote, geplante Eigenleistungen und übrige gebuchte Rechnungen;
+- offene Angebote als weitere Alternativen im Hinzufügen-Dialog;
 - bereits bezahlte Rechnungsbeträge und aktive manuelle Kreditverwendungen;
 - die verbleibenden Kreditrahmen sowie Eigenkapitalsalden und deren Reserven.
 
@@ -27,10 +27,27 @@ Kontosaldo reduziert haben.
 
 ## Planen und Finanzieren
 
-Planbeträge sind Gesamtbeträge inklusive der im Ausgangsstand bereits bezahlten
+Neue Szenarien starten mit leerer Planung; bereits bezahlte Kosten bleiben als
+fester Ausgangsstand erhalten. Über **Position hinzufügen** werden Angebote,
+Eigenleistungen, Rechnungen aus dem gespeicherten Ausgangsstand oder freie
+Planpositionen gezielt ergänzt. Es gibt keine lange Liste zum Anhaken mehr.
+Gespeicherte ältere Planungen behalten ihre bereits aktiven Positionen.
+Entfernte Projektpositionen bleiben zum erneuten Hinzufügen verfügbar; ihre
+Planbeträge und Finanzierungsaufteilungen gehen dabei nicht verloren.
+
+Die kompakte Tabellenansicht enthält schreibgeschützte Bezeichnungen, Netto,
+MwSt-Satz, Brutto, bereits bezahlt, offene Bruttobeträge und Finanzierung. Netto
+und Brutto sind gekoppelt. Ein unbekannter MwSt-Satz wird nicht geraten; Netto
+bleibt dann offen, bis ein Satz eingegeben wird. Brutto bleibt die verbindliche
+Berechnungsgrundlage des Szenarios. MwSt-Planwerte ändern keine echten Belege.
+Tab bewegt sich zwischen Zellen, Enter und die Pfeiltasten zwischen Zeilen.
+Der gemeinsame Kopf liegt außerhalb des vertikalen Scrollbereichs. Kopf und
+Daten verwenden dieselben Spaltenbreiten und die Farben des gewählten Themes.
+
+Bruttoplanbeträge sind Gesamtbeträge inklusive der im Ausgangsstand bereits bezahlten
 Anteile. Nur die Differenz wird als zukünftiger Bedarf finanziert. Freie
 Planpositionen können beispielsweise Innenausbau oder Garten enthalten.
-Positionen lassen sich zuschalten, Preise bearbeiten und die zukünftigen Kosten
+Positionen lassen sich hinzufügen oder entfernen, Preise bearbeiten und die zukünftigen Kosten
 anteilig auf mehrere Kredite und Eigenkapitalkonten verteilen. Eine feste oder
 prozentuale Reserve für die offene Planung kann ebenfalls finanziert werden.
 

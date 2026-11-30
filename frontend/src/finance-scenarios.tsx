@@ -37,6 +37,7 @@ import { PageHeader, Metrics } from './page-layout';
 import { displayDateTime } from './presentation';
 import { projectID } from './project-context';
 import { useDirtyGuard } from './shell';
+import { ScenarioSheet } from './scenario-sheet';
 import './finance-scenarios.css';
 
 const endpoint = '/api/finance-scenarios';
@@ -51,6 +52,7 @@ const editable = (row: Row) => ({
     title: line.title,
     amount: line.amount,
     enabled: line.enabled,
+    tax_rate: line.tax_rate ?? null,
     allocations: line.allocations,
   })),
   reserve: row.data.reserve,
@@ -80,7 +82,7 @@ export function FinanceScenarios() {
       title: copy ? 'Szenario duplizieren' : 'Neues Szenario',
       message: copy
         ? 'Die Kopie erhält denselben Ausgangsstand und dieselbe Planung.'
-        : 'Der aktuelle Projektstand wird als unveränderliche Basis übernommen. Offene Angebote sind zunächst ausgeschaltet.',
+        : 'Der aktuelle Projektstand wird als unveränderliche Basis übernommen. Planpositionen fügst du danach gezielt hinzu. Bereits bezahlte Kosten bleiben im Ausgangsstand enthalten.',
       initial: copy ? copy.title.slice(0, 110) + ' – Kopie' : 'Meine Variante',
     });
     if (typeof title !== 'string' || !title.trim() || lock.current) return;
@@ -521,8 +523,9 @@ function ScenarioDetail({
         />
       </section>
       <Text size="xs" c="dimmed" mb="md">
-        Gesamtkosten = {money(saved.data.basis.paid)} bereits bezahlt + offene Planung + Reserve.
-        Die Finanzierung wird nur für die offenen Planbeträge aufgeteilt.
+        Die Kalkulation verwendet Bruttobeträge. Gesamtkosten = {money(saved.data.basis.paid)}{' '}
+        bereits bezahlt + offene Planung + Reserve. Die Finanzierung wird nur für die offenen
+        Planbeträge aufgeteilt.
       </Text>
       {saved.basis_changed && (
         <Alert color="blue" mb="md">
@@ -585,21 +588,23 @@ function ScenarioDetail({
         </Group>
       </Paper>
       <Paper withBorder className="scenario-planning">
-        <Group justify="space-between" p="sm" className="scenario-list-header">
-          <div>
-            <Text fw={600} size="sm">
-              Planpositionen
-            </Text>
-            <Text size="xs" c="dimmed">
-              Angebote und Vorhaben zuschalten oder frei ergänzen.
-            </Text>
-          </div>
-          <Button
-            variant="light"
-            size="compact-sm"
-            leftSection={<IconPlus size={15} />}
-            disabled={disabled || draft.lines.length >= 500}
-            onClick={() =>
+        <ScenarioSheet
+          lines={draft.lines}
+          original={original}
+          disabled={disabled}
+          updateLine={updateLine}
+          onAdd={(value) => {
+            if (typeof value === 'string') {
+              const selected = draft.lines.find((line: Row) => line.id === value);
+              if (selected)
+                setDraft({
+                  ...draft,
+                  lines: [
+                    ...draft.lines.filter((line: Row) => line.id !== value),
+                    { ...selected, enabled: true },
+                  ],
+                });
+            } else
               setDraft({
                 ...draft,
                 lines: [
@@ -608,142 +613,20 @@ function ScenarioDetail({
                     id: Array.from(crypto.getRandomValues(new Uint8Array(16)), (x) =>
                       x.toString(16).padStart(2, '0'),
                     ).join(''),
-                    title: 'Neue Planposition',
-                    amount: 0,
+                    ...value,
                     enabled: true,
                     allocations: {},
                   },
                 ],
-              })
-            }
-          >
-            Planposition hinzufügen
-          </Button>
-        </Group>
-        <div
-          className="scenario-table-scroll"
-          role="region"
-          aria-label="Planpositionen"
-          tabIndex={0}
-        >
-          <Table className="scenario-table" miw={760} verticalSpacing="sm" stickyHeader>
-            <Table.Thead>
-              <Table.Tr>
-                <Table.Th w={40}>Aktiv</Table.Th>
-                <Table.Th>Position</Table.Th>
-                <Table.Th w={150}>Plan gesamt</Table.Th>
-                <Table.Th w={110}>Bereits bezahlt</Table.Th>
-                <Table.Th w={120}>Offene Planung</Table.Th>
-                <Table.Th w={180}>Finanzierung</Table.Th>
-                <Table.Th w={40} />
-              </Table.Tr>
-            </Table.Thead>
-            <Table.Tbody>
-              {draft.lines.map((line: Row) => {
-                const source = original.get(line.id),
-                  paid = Number(source?.paid || 0),
-                  remaining = line.enabled ? Math.max(0, Number(line.amount) - paid) : 0,
-                  allocated = allocationTotal(line.allocations);
-                return (
-                  <Table.Tr key={line.id} className={!line.enabled ? 'scenario-disabled-line' : ''}>
-                    <Table.Td>
-                      <Checkbox
-                        aria-label={line.title + ' einplanen'}
-                        checked={line.enabled}
-                        disabled={disabled}
-                        onChange={(event) =>
-                          updateLine(line.id, { enabled: event.currentTarget.checked })
-                        }
-                      />
-                    </Table.Td>
-                    <Table.Td>
-                      <TextInput
-                        aria-label="Planposition"
-                        maxLength={180}
-                        value={line.title}
-                        disabled={disabled}
-                        onChange={(event) =>
-                          updateLine(line.id, { title: event.currentTarget.value })
-                        }
-                      />
-                      <Text size="xs" c="dimmed" mt={3}>
-                        {source?.source
-                          ? { offer: 'Angebot', receipt: 'Rechnung', self_work: 'Eigenleistung' }[
-                              String(source.source.kind)
-                            ] || 'Projektposition'
-                          : 'Freie Planposition'}
-                      </Text>
-                    </Table.Td>
-                    <Table.Td>
-                      <NumberInput
-                        aria-label={line.title + ' Planbetrag'}
-                        value={line.amount}
-                        min={paid}
-                        decimalScale={2}
-                        hideControls
-                        disabled={disabled}
-                        error={Number(line.amount) < paid}
-                        onChange={(value) => updateLine(line.id, { amount: value })}
-                      />
-                    </Table.Td>
-                    <Table.Td>{money(paid)}</Table.Td>
-                    <Table.Td>
-                      <Text size="sm" fw={600}>
-                        {money(remaining)}
-                      </Text>
-                    </Table.Td>
-                    <Table.Td>
-                      <Button
-                        leftSection={<IconWallet size={14} />}
-                        variant="subtle"
-                        size="compact-xs"
-                        disabled={disabled || !line.enabled}
-                        onClick={() => setAllocation(line.id)}
-                      >
-                        {money(allocated)}
-                      </Button>
-                      {line.enabled && (
-                        <Text size="xs" c={allocated > remaining + 0.005 ? 'red' : 'dimmed'}>
-                          {allocated > remaining + 0.005
-                            ? 'Aufteilung zu hoch'
-                            : money(Math.max(0, remaining - allocated)) + ' nicht zugeordnet'}
-                        </Text>
-                      )}
-                    </Table.Td>
-                    <Table.Td>
-                      {!source?.source && (
-                        <ActionIcon
-                          variant="subtle"
-                          color="red"
-                          aria-label={line.title + ' entfernen'}
-                          disabled={disabled}
-                          onClick={() =>
-                            setDraft({
-                              ...draft,
-                              lines: draft.lines.filter((item: Row) => item.id !== line.id),
-                            })
-                          }
-                        >
-                          <IconTrash size={15} />
-                        </ActionIcon>
-                      )}
-                    </Table.Td>
-                  </Table.Tr>
-                );
-              })}
-              {!draft.lines.length && (
-                <Table.Tr>
-                  <Table.Td colSpan={7}>
-                    <Text size="sm" c="dimmed">
-                      Noch keine Planpositionen. Ergänze beispielsweise Innenausbau, Garten oder
-                      eine Kostenreserve.
-                    </Text>
-                  </Table.Td>
-                </Table.Tr>
-              )}
-            </Table.Tbody>
-          </Table>
-        </div>
+              });
+          }}
+          onRemove={(line) => {
+            if (original.get(line.id)?.source) updateLine(line.id, { enabled: false });
+            else
+              setDraft({ ...draft, lines: draft.lines.filter((item: Row) => item.id !== line.id) });
+          }}
+          onFinance={setAllocation}
+        />
       </Paper>
       <Paper withBorder p="md" mt="md">
         <Group align="end" wrap="wrap">
@@ -885,7 +768,7 @@ function AllocationEditor({
     <Editor opened title={title} size="lg" dirty={dirty} onClose={onClose}>
       <Stack>
         <Text size="sm">
-          Offener Planbetrag: <strong>{money(due)}</strong>. Nur die Verteilung in diesem Szenario
+          Offener Bruttobetrag: <strong>{money(due)}</strong>. Nur die Verteilung in diesem Szenario
           wird geändert.
         </Text>
         {accounts.map((account) => (
@@ -948,7 +831,8 @@ function ScenarioComparison({ rows }: { rows: Row[] }) {
     line.source
       ? line.source.kind + ':' + line.source.id
       : 'plan:' + line.title.trim().toLocaleLowerCase('de');
-  for (const row of rows) for (const line of row.data.lines) names.set(key(line), line.title);
+  for (const row of rows)
+    for (const line of row.data.lines) if (line.enabled) names.set(key(line), line.title);
   const amounts = rows.map((row) => {
     const totals = new Map<string, number>();
     for (const line of row.data.lines)
@@ -986,7 +870,7 @@ function ScenarioComparison({ rows }: { rows: Row[] }) {
         <strong>{money(rows[1].summary.total - rows[0].summary.total)}</strong>
       </Text>
       <Text size="xs" c="dimmed">
-        Verglichen werden offene Planbeträge. Abweichende Ausgangsstände, bereits bezahlte Kosten
+        Verglichen werden offene Bruttobeträge. Abweichende Ausgangsstände, bereits bezahlte Kosten
         und Reserven sind zusätzlich berücksichtigt.
       </Text>
       <ScrollArea>
