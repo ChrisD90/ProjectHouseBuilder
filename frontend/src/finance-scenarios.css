@@ -185,3 +185,10 @@
   border-top: 1px solid var(--brand-line);
   background: var(--brand-bg);
 }
+.scenario-sheet-body .scenario-income-line {
+  background: color-mix(in srgb, var(--brand-success) 6%, var(--brand-surface));
+}
+.scenario-income-line .scenario-position-name,
+.scenario-income-line .scenario-cell-input input {
+  color: var(--brand-success);
+}

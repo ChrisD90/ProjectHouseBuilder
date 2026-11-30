@@ -82,10 +82,31 @@ class FinanceScenarioTest(unittest.TestCase):
         self.assertEqual(self.client.get('/api/finance-scenarios/'+str(clone['id'])).json['scenario']['data']['lines'][0]['amount'],3000)
         self.assertEqual(self.client.delete(path,json={'revision':adopted['revision'],'confirm':True}).status_code,200)
         self.assertEqual(b.db.session.get(b.Offer,oid).gross,200)
+    def test_income_offsets_funding_only_and_never_changes_real_accounts(self):
+        loan,_,_=self.setup_finance();self.offer(500);before=self.operational();row=self.create();path='/api/finance-scenarios/'+str(row['id'])
+        data=self.payload(row);expense=data['lines'][0];expense.update(enabled=True,allocations={'income':200,'loan:'+str(loan):300})
+        data['lines'].append(dict(id=uuid4().hex,title='Förderung',kind='income',amount=200,tax_rate=None,enabled=True,allocations={}))
+        data['reserve']=dict(mode='percent',value=10,allocations={})
+        response=self.client.put(path,json=data);self.assertEqual(response.status_code,200,response.json);saved=response.json['scenario'];summary=saved['summary']
+        self.assertEqual(summary['total'],550);self.assertEqual(summary['reserve'],50);self.assertEqual(summary['required'],350)
+        self.assertEqual(summary['income_remaining'],0);self.assertEqual(summary['unassigned'],50);self.assertEqual(summary['credit_remaining'],1200)
+        validate_snapshot(json.dumps(saved['data']))
+        reduced=self.payload(saved);reduced['lines'][-1]['amount']=100
+        result=self.post(path+'/preview',reduced)['summary'];self.assertEqual(result['total'],550);self.assertEqual(result['required'],450);self.assertEqual(result['income_remaining'],-100);self.assertTrue(result['warnings'])
+        reduced['lines'][-1]['enabled']=False
+        self.assertEqual(self.post(path+'/preview',reduced)['summary']['required'],550)
+        reduced['lines'].pop()
+        self.assertEqual(self.post(path+'/preview',reduced)['summary']['income_remaining'],-200)
+        bad=self.payload(saved);bad['lines'][0]['kind']='income';bad['lines'][0]['allocations']={}
+        self.assertEqual(self.client.put(path,json=bad).status_code,400)
+        bad=self.payload(saved);bad['lines'][-1]['amount']=-1
+        self.assertEqual(self.client.put(path,json=bad).status_code,400)
+        self.assertEqual(self.client.get(path).json['scenario']['data'],saved['data']);self.assertEqual(self.operational(),before)
     def test_project_backup_roundtrip_legacy_archives_and_tampered_simulation_validation(self):
         self.setup_finance();self.offer(119);row=self.create()
         active=self.payload(row)
         for line in active['lines']:line['enabled']=True
+        active['lines'].append(dict(id=uuid4().hex,title='Geschenk',kind='income',amount=75,tax_rate=None,enabled=True,allocations={}))
         saved=self.client.put('/api/finance-scenarios/'+str(row['id']),json=active)
         self.assertEqual(saved.status_code,200,saved.json);row=saved.json['scenario']
         other=self.post('/api/projects',{'title':'Andere Baustelle'})['project']['id'];headers={'X-PHB-Project':str(other)}
@@ -96,7 +117,7 @@ class FinanceScenarioTest(unittest.TestCase):
             project_backups.restore(archive,b.db,root,1)
             restored=self.client.get('/api/finance-scenarios/'+str(row['id'])).json['scenario'];self.assertEqual(restored['data'],row['data'])
             old=copy.deepcopy(row['data'])
-            for item in old['lines']:item.pop('tax_rate',None);item['enabled']=True
+            for item in old['lines']:item.pop('tax_rate',None);item.pop('kind',None);item['enabled']=True
             validate_snapshot(json.dumps(old))
             bad=copy.deepcopy(row['data']);bad['basis']['accounts'][0]['available']='NaN'
             with self.assertRaises(ValueError):validate_snapshot(json.dumps(bad))

@@ -12,6 +12,7 @@ import {
   Tooltip,
 } from '@mantine/core';
 import {
+  IconCashBanknote,
   IconFileDescription,
   IconHammer,
   IconNotes,
@@ -24,7 +25,12 @@ import { Editor, money, type Row, useConfirm } from './core';
 import { useDirtyGuard } from './shell';
 import { roundScenarioMoney, scenarioGross, scenarioNet } from './scenario-tax';
 
-export type ScenarioAddition = { title: string; amount: number; tax_rate: number | null };
+export type ScenarioAddition = {
+  title: string;
+  amount: number;
+  tax_rate: number | null;
+  kind: 'expense' | 'income';
+};
 const sourceLabels: Record<string, string> = {
   offer: 'Angebot',
   self_work: 'Eigenleistung',
@@ -136,7 +142,7 @@ export function ScenarioSheet({
                 'Position',
                 'Plan netto',
                 'MwSt. %',
-                'Plan brutto',
+                'Brutto / Einnahme',
                 'Bezahlt brutto',
                 'Offen brutto',
                 'Finanzierung brutto',
@@ -164,12 +170,14 @@ export function ScenarioSheet({
                 paid = Number(snapshot?.paid || 0),
                 due = roundScenarioMoney(Math.max(0, Number(line.amount) - paid)),
                 allocated = allocationTotal(line.allocations);
+              const income = line.kind === 'income';
               const rate =
                   line.tax_rate == null || line.tax_rate === '' ? null : Number(line.tax_rate),
                 net = scenarioNet(line.amount, rate);
               const kind = snapshot?.source?.kind,
-                SourceIcon =
-                  kind === 'offer'
+                SourceIcon = income
+                  ? IconCashBanknote
+                  : kind === 'offer'
                     ? IconFileDescription
                     : kind === 'self_work'
                       ? IconHammer
@@ -178,7 +186,7 @@ export function ScenarioSheet({
                         : IconNotes;
               return (
                 <div
-                  className="scenario-sheet-row"
+                  className={'scenario-sheet-row' + (income ? ' scenario-income-line' : '')}
                   role="row"
                   aria-rowindex={index + 2}
                   key={line.id}
@@ -190,102 +198,123 @@ export function ScenarioSheet({
                   <div
                     role="cell"
                     className="scenario-position-name"
-                    title={line.title + ' · ' + (sourceLabels[kind] || 'Freie Planposition')}
+                    title={
+                      line.title +
+                      ' · ' +
+                      (income ? 'Geplante Einnahme' : sourceLabels[kind] || 'Freie Planposition')
+                    }
                   >
                     <SourceIcon size={14} aria-hidden="true" />
                     <span>{line.title}</span>
                   </div>
                   <div role="cell">
-                    <NumberInput
-                      {...inputMoney}
-                      className="scenario-cell-input"
-                      aria-label={line.title + ' Planbetrag netto'}
-                      data-sheet-column="net"
-                      value={net}
-                      min={Number(scenarioNet(paid, rate)) || 0}
-                      placeholder="–"
-                      disabled={disabled || rate === null}
-                      title={
-                        rate === null
-                          ? 'MwSt-Satz ergänzen, um den Nettobetrag zu berechnen'
-                          : undefined
-                      }
-                      onFocus={(event) => event.currentTarget.select()}
-                      onKeyDown={(event) => navigateCell(event, 'net')}
-                      onChange={(value) => {
-                        if (rate !== null)
-                          updateLine(line.id, { amount: scenarioGross(value, rate) });
-                      }}
-                    />
+                    {income ? (
+                      <span title="Für Einnahmen wird hier keine Umsatzsteuer berechnet">–</span>
+                    ) : (
+                      <NumberInput
+                        {...inputMoney}
+                        className="scenario-cell-input"
+                        aria-label={line.title + ' Planbetrag netto'}
+                        data-sheet-column="net"
+                        value={net}
+                        min={Number(scenarioNet(paid, rate)) || 0}
+                        placeholder="–"
+                        disabled={disabled || rate === null}
+                        title={
+                          rate === null
+                            ? 'MwSt-Satz ergänzen, um den Nettobetrag zu berechnen'
+                            : undefined
+                        }
+                        onFocus={(event) => event.currentTarget.select()}
+                        onKeyDown={(event) => navigateCell(event, 'net')}
+                        onChange={(value) => {
+                          if (rate !== null)
+                            updateLine(line.id, { amount: scenarioGross(value, rate) });
+                        }}
+                      />
+                    )}
+                  </div>
+                  <div role="cell">
+                    {income ? (
+                      <span>–</span>
+                    ) : (
+                      <NumberInput
+                        className="scenario-cell-input"
+                        aria-label={line.title + ' MwSt-Satz'}
+                        data-sheet-column="tax"
+                        value={rate ?? ''}
+                        min={0}
+                        max={100}
+                        decimalScale={2}
+                        decimalSeparator=","
+                        allowedDecimalSeparators={['.', ',']}
+                        hideControls
+                        withKeyboardEvents={false}
+                        placeholder="–"
+                        disabled={disabled}
+                        onFocus={(event) => event.currentTarget.select()}
+                        onKeyDown={(event) => navigateCell(event, 'tax')}
+                        onChange={(value) =>
+                          updateLine(line.id, { tax_rate: value === '' ? null : Number(value) })
+                        }
+                      />
+                    )}
                   </div>
                   <div role="cell">
                     <NumberInput
-                      className="scenario-cell-input"
-                      aria-label={line.title + ' MwSt-Satz'}
-                      data-sheet-column="tax"
-                      value={rate ?? ''}
-                      min={0}
-                      max={100}
-                      decimalScale={2}
-                      decimalSeparator=","
-                      allowedDecimalSeparators={['.', ',']}
-                      hideControls
-                      withKeyboardEvents={false}
-                      placeholder="–"
-                      disabled={disabled}
-                      onFocus={(event) => event.currentTarget.select()}
-                      onKeyDown={(event) => navigateCell(event, 'tax')}
-                      onChange={(value) =>
-                        updateLine(line.id, { tax_rate: value === '' ? null : Number(value) })
-                      }
-                    />
-                  </div>
-                  <div role="cell">
-                    <NumberInput
                       {...inputMoney}
                       className="scenario-cell-input"
-                      aria-label={line.title + ' Planbetrag brutto'}
+                      aria-label={line.title + (income ? ' Einnahmebetrag' : ' Planbetrag brutto')}
                       data-sheet-column="gross"
                       value={line.amount}
-                      min={paid}
+                      min={income ? 0 : paid}
                       disabled={disabled}
-                      error={Number(line.amount) < paid}
+                      error={!income && Number(line.amount) < paid}
+                      leftSection={income ? '+' : undefined}
                       onFocus={(event) => event.currentTarget.select()}
                       onKeyDown={(event) => navigateCell(event, 'gross')}
                       onChange={(value) => updateLine(line.id, { amount: value })}
                     />
                   </div>
                   <div role="cell" className="scenario-cell-number">
-                    {money(paid)}
+                    {income ? '–' : money(paid)}
                   </div>
                   <div role="cell" className="scenario-cell-number scenario-cell-total">
-                    {money(due)}
+                    {income ? '–' : money(due)}
                   </div>
                   <div role="cell" className="scenario-sheet-funding">
-                    <Button
-                      variant="subtle"
-                      size="compact-xs"
-                      leftSection={<IconWallet size={13} />}
-                      disabled={disabled}
-                      aria-label={line.title + ' finanzieren'}
-                      onClick={() => onFinance(line.id)}
-                    >
-                      {money(allocated)}
-                    </Button>
-                    <Text
-                      size="xs"
-                      c={allocated > due + 0.005 ? 'red' : 'dimmed'}
-                      title={
-                        allocated > due + 0.005
-                          ? 'Die Finanzierungsaufteilung ist höher als der offene Bruttobetrag'
-                          : 'Noch keiner Finanzierungsquelle zugeordnet'
-                      }
-                      truncate
-                    >
-                      {allocated > due + 0.005
-                        ? 'Zu hoch'
-                        : money(Math.max(0, due - allocated)) + ' offen'}
-                    </Text>
+                    {income ? (
+                      <Text size="xs" c="teal">
+                        Geplante Einnahme
+                      </Text>
+                    ) : (
+                      <>
+                        <Button
+                          variant="subtle"
+                          size="compact-xs"
+                          leftSection={<IconWallet size={13} />}
+                          disabled={disabled}
+                          aria-label={line.title + ' finanzieren'}
+                          onClick={() => onFinance(line.id)}
+                        >
+                          {money(allocated)}
+                        </Button>
+                        <Text
+                          size="xs"
+                          c={allocated > due + 0.005 ? 'red' : 'dimmed'}
+                          title={
+                            allocated > due + 0.005
+                              ? 'Die Finanzierungsaufteilung ist höher als der offene Bruttobetrag'
+                              : 'Noch keiner Finanzierungsquelle zugeordnet'
+                          }
+                          truncate
+                        >
+                          {allocated > due + 0.005
+                            ? 'Zu hoch'
+                            : money(Math.max(0, due - allocated)) + ' offen'}
+                        </Text>
+                      </>
+                    )}
                   </div>
                   <div role="cell">
                     <Tooltip label="Aus Planung entfernen">
@@ -366,7 +395,7 @@ function AddScenarioPosition({
         amount !== '' &&
         Number(amount) >= 0 &&
         Number.isFinite(Number(amount)) &&
-        (rate === '' || (Number(rate) >= 0 && Number(rate) <= 100));
+        (mode === 'income' || rate === '' || (Number(rate) >= 0 && Number(rate) <= 100));
   const chosen = candidates.find((line) => line.id === selected);
   return (
     <Editor opened title="Position hinzufügen" size="lg" dirty={dirty} onClose={onClose}>
@@ -378,6 +407,7 @@ function AddScenarioPosition({
           data={[
             { value: 'project', label: 'Aus Projekt' },
             { value: 'free', label: 'Freie Position' },
+            { value: 'income', label: 'Einnahme' },
           ]}
         />
         {mode === 'project' ? (
@@ -428,29 +458,34 @@ function AddScenarioPosition({
             <Group grow align="start">
               <NumberInput
                 {...inputMoney}
-                label="Planbetrag brutto (€)"
+                label={mode === 'income' ? 'Geplante Einnahme (€)' : 'Planbetrag brutto (€)'}
                 value={amount}
                 min={0}
                 onChange={setAmount}
               />
-              <NumberInput
-                label="MwSt-Satz (%)"
-                value={rate}
-                min={0}
-                max={100}
-                decimalScale={2}
-                decimalSeparator=","
-                allowedDecimalSeparators={['.', ',']}
-                hideControls
-                placeholder="Unbekannt"
-                onChange={setRate}
-              />
+              {mode !== 'income' && (
+                <NumberInput
+                  label="MwSt-Satz (%)"
+                  value={rate}
+                  min={0}
+                  max={100}
+                  decimalScale={2}
+                  decimalSeparator=","
+                  allowedDecimalSeparators={['.', ',']}
+                  hideControls
+                  placeholder="Unbekannt"
+                  onChange={setRate}
+                />
+              )}
             </Group>
             <Text size="xs" c="dimmed">
-              {rate === ''
-                ? 'Netto bleibt offen, bis ein MwSt-Satz angegeben wird.'
-                : 'Planbetrag netto: ' + money(scenarioNet(amount, Number(rate)) || 0)}
-              . Brutto ist die Grundlage der Kosten- und Finanzierungsplanung.
+              {mode === 'income'
+                ? 'Zum Beispiel Förderung, Geschenk oder ein anderer geplanter Zufluss. Wird nur im Szenario als zusätzliche Finanzierungsquelle berücksichtigt; es wird kein echtes Geld gebucht.'
+                : rate === ''
+                  ? 'Netto bleibt offen, bis ein MwSt-Satz angegeben wird.'
+                  : 'Planbetrag netto: ' + money(scenarioNet(amount, Number(rate)) || 0)}
+              {mode !== 'income' &&
+                '. Brutto ist die Grundlage der Kosten- und Finanzierungsplanung.'}
             </Text>
             {full && (
               <Text size="sm" c="red">
@@ -477,7 +512,8 @@ function AddScenarioPosition({
                 onAdd({
                   title: title.trim(),
                   amount: Number(amount),
-                  tax_rate: rate === '' ? null : Number(rate),
+                  tax_rate: mode === 'income' || rate === '' ? null : Number(rate),
+                  kind: mode === 'income' ? 'income' : 'expense',
                 });
             }}
           >

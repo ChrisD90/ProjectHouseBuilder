@@ -84,3 +84,20 @@ und Löschschutz verwenden die bestehende Projektverwaltung.
 Beim lokalen Start werden Datenbankprüfung, obligatorisches Sicherheitsbackup und
 Migration jetzt sichtbar angekündigt. Viele Fotos können das Backup verlängern;
 die Sicherung und ihre Integritätsprüfung werden weiterhin vollständig ausgeführt.
+
+## Geplante Einnahmen und Restbeträge
+
+Über **Position hinzufügen → Einnahme** lassen sich Förderungen, Geschenke oder
+andere erwartete Zuflüsse erfassen. Sie verändern keine echten Konten oder
+Buchungen. Die Gesamtkosten und die prozentuale Kostenreserve bleiben unverändert;
+Einnahmen reduzieren ausschließlich den noch erforderlichen Finanzierungsbedarf.
+Im Finanzierungsdialog stehen sie gemeinsam als Quelle **Geplante Einnahmen** zur
+Verfügung. Diese Quelle wird nur einmal berücksichtigt. Entfernte oder reduzierte
+Einnahmen mit bereits verplanten Beträgen erzeugen eine Überschreitungswarnung.
+
+Bei jedem Kredit und EK-Konto zeigt der Dialog den verfügbaren Betrag vor dieser
+Position und den Rest nach der aktuellen Eingabe. Alle anderen aktiven Positionen
+und die Reserve werden dabei berücksichtigt; die bisherige Aufteilung der gerade
+bearbeiteten Position wird nicht doppelt abgezogen. Die eingefrorene Finanzbasis
+bleibt unverändert. Ältere Szenarien ohne Positionsart gelten weiterhin als Ausgaben;
+Projektbackups unterstützen auch Einnahmen ohne zusätzliche Datenbankmigration.

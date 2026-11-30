@@ -37,6 +37,8 @@ import { PageHeader, Metrics } from './page-layout';
 import { displayDateTime } from './presentation';
 import { projectID } from './project-context';
 import { useDirtyGuard } from './shell';
+import { scenarioFundingAccounts } from './scenario-financing';
+import { roundScenarioMoney } from './scenario-tax';
 import { ScenarioSheet } from './scenario-sheet';
 import './finance-scenarios.css';
 
@@ -52,6 +54,7 @@ const editable = (row: Row) => ({
     title: line.title,
     amount: line.amount,
     enabled: line.enabled,
+    kind: line.kind || 'expense',
     tax_rate: line.tax_rate ?? null,
     allocations: line.allocations,
   })),
@@ -236,6 +239,11 @@ export function FinanceScenarios() {
                     Ausgangsstand {displayDateTime(row.captured_at)}
                   </Text>
                 </UnstyledButton>
+                {row.summary.income > 0 && (
+                  <Badge color="teal" variant="light" mt="sm">
+                    Einnahmen: {money(row.summary.income)}
+                  </Badge>
+                )}
                 {row.summary.gap > 0 && (
                   <Badge color="red" variant="light" mt="sm">
                     Finanzierungslücke: {money(row.summary.gap)}
@@ -436,7 +444,7 @@ function ScenarioDetail({
     allocation === 'reserve'
       ? draft.reserve.mode === 'percent'
         ? (draft.lines
-            .filter((line: Row) => line.enabled)
+            .filter((line: Row) => line.enabled && line.kind !== 'income')
             .reduce(
               (sum: number, line: Row) =>
                 sum + Math.max(0, Number(line.amount) - Number(original.get(line.id)?.paid || 0)),
@@ -527,6 +535,14 @@ function ScenarioDetail({
         bereits bezahlt + offene Planung + Reserve. Die Finanzierung wird nur für die offenen
         Planbeträge aufgeteilt.
       </Text>
+      {(draft.lines.some((line: Row) => line.enabled && line.kind === 'income') ||
+        summary.income_remaining < 0) && (
+        <Text size="sm" c="teal" mb="md">
+          Geplante Einnahmen: {money(summary.income)} · noch unverplant:{' '}
+          {money(summary.income_remaining)}. Sie senken den Finanzierungsbedarf, nicht die
+          Gesamtkosten. Als Quelle „Geplante Einnahmen“ lassen sie sich den Ausgaben zuordnen.
+        </Text>
+      )}
       {saved.basis_changed && (
         <Alert color="blue" mb="md">
           Zahlungen oder Finanzierung im Projekt haben sich geändert. Dieses Szenario behält seinen
@@ -670,8 +686,12 @@ function ScenarioDetail({
                 {account.name}
               </Text>
               <Text size="xs" c="dimmed">
-                {account.kind === 'loan' ? 'Kredit' : 'Eigenkapital'} · Basis{' '}
-                {money(account.available)}
+                {account.kind === 'loan'
+                  ? 'Kredit'
+                  : account.kind === 'income'
+                    ? 'Geplanter Zufluss'
+                    : 'Eigenkapital'}{' '}
+                · Basis {money(account.available)}
               </Text>
               <Text size="sm" c={account.remaining < 0 ? 'red' : undefined}>
                 Verbleibend {money(account.remaining)}
@@ -728,7 +748,7 @@ function ScenarioDetail({
           key={allocation}
           title={allocation === 'reserve' ? 'Reserve finanzieren' : target.title + ' finanzieren'}
           due={due}
-          accounts={saved.data.basis.accounts}
+          accounts={scenarioFundingAccounts(draft, saved.data.basis.accounts, allocation)}
           initial={target.allocations}
           onClose={() => setAllocation(null)}
           onApply={(values) => {
@@ -771,34 +791,67 @@ function AllocationEditor({
           Offener Bruttobetrag: <strong>{money(due)}</strong>. Nur die Verteilung in diesem Szenario
           wird geändert.
         </Text>
-        {accounts.map((account) => (
-          <Paper key={account.key} withBorder p="sm">
-            <Group grow align="center">
-              <div>
-                <Text size="sm" fw={600}>
-                  {account.name}
-                </Text>
-                <Text size="xs" c="dimmed">
-                  {account.kind === 'loan' ? 'Kredit' : 'Eigenkapital'} · Ausgangsrahmen{' '}
-                  {money(account.available)}
-                  {account.reserve > 0 ? ' · Reserve ' + money(account.reserve) : ''}
-                </Text>
-              </div>
-              <NumberInput
-                aria-label={'Planbetrag aus ' + account.name}
-                min={0}
-                decimalScale={2}
-                hideControls
-                value={values[account.key] || 0}
-                onChange={(value) => setValues({ ...values, [account.key]: value || 0 })}
-              />
-            </Group>
-          </Paper>
-        ))}
+        {accounts.map((account) => {
+          const left = roundScenarioMoney(
+            Number(account.available_for_position) - Number(values[account.key] || 0),
+          );
+          const reserved = Number(account.reserve || 0);
+          return (
+            <Paper key={account.key} withBorder p="sm" data-funding-key={account.key}>
+              <Group grow align="center">
+                <div>
+                  <Text size="sm" fw={600}>
+                    {account.name}
+                  </Text>
+                  <Text size="xs" c="dimmed">
+                    {account.kind === 'loan'
+                      ? 'Kredit'
+                      : account.kind === 'income'
+                        ? 'Geplanter Zufluss'
+                        : 'Eigenkapital'}{' '}
+                    · Ausgangsrahmen {money(account.available)}
+                    {account.reserve > 0 ? ' · Reserve ' + money(account.reserve) : ''}
+                  </Text>
+                  <Text size="xs" c="dimmed">
+                    Vor dieser Position verfügbar: {money(account.available_for_position)}
+                  </Text>
+                  <Text
+                    size="sm"
+                    fw={650}
+                    c={left < 0 ? 'red' : left < reserved ? 'yellow' : 'teal'}
+                    aria-live="polite"
+                    aria-label={'Verbleibend auf ' + account.name}
+                    data-funding-remaining
+                  >
+                    Rest nach Eingabe: {money(left)}
+                  </Text>
+                  {left < 0 && (
+                    <Text size="xs" c="red">
+                      Rahmen um {money(-left)} überschritten.
+                    </Text>
+                  )}
+                  {left >= 0 && left < reserved && (
+                    <Text size="xs" c="yellow">
+                      Die hinterlegte EK-Reserve wird unterschritten.
+                    </Text>
+                  )}
+                </div>
+                <NumberInput
+                  aria-label={'Planbetrag aus ' + account.name}
+                  min={0}
+                  decimalScale={2}
+                  hideControls
+                  value={values[account.key] || 0}
+                  onChange={(value) => setValues({ ...values, [account.key]: value || 0 })}
+                />
+              </Group>
+            </Paper>
+          );
+        })}
         {!accounts.length && (
           <Alert>
-            Es sind keine Finanzierungsquellen im Ausgangsstand vorhanden. Lege Konten im Projekt an
-            und starte anschließend ein neues Szenario mit dem aktuellen Stand.
+            Es sind keine Finanzierungsquellen im Ausgangsstand vorhanden. Du kannst im Szenario
+            geplante Einnahmen ergänzen; diese stehen danach als zusätzliche Quelle zur Verfügung.
           </Alert>
         )}
         <Text size="sm" c={excessive ? 'red' : undefined}>
@@ -830,16 +883,21 @@ function ScenarioComparison({ rows }: { rows: Row[] }) {
   const key = (line: Row) =>
     line.source
       ? line.source.kind + ':' + line.source.id
-      : 'plan:' + line.title.trim().toLocaleLowerCase('de');
+      : (line.kind === 'income' ? 'income:' : 'plan:') + line.title.trim().toLocaleLowerCase('de');
   for (const row of rows)
-    for (const line of row.data.lines) if (line.enabled) names.set(key(line), line.title);
+    for (const line of row.data.lines)
+      if (line.enabled)
+        names.set(key(line), (line.kind === 'income' ? 'Einnahme: ' : '') + line.title);
   const amounts = rows.map((row) => {
     const totals = new Map<string, number>();
     for (const line of row.data.lines)
       if (line.enabled)
         totals.set(
           key(line),
-          (totals.get(key(line)) || 0) + Math.max(0, Number(line.amount) - Number(line.paid)),
+          (totals.get(key(line)) || 0) +
+            (line.kind === 'income'
+              ? -Number(line.amount)
+              : Math.max(0, Number(line.amount) - Number(line.paid))),
         );
     return totals;
   });
@@ -855,6 +913,7 @@ function ScenarioComparison({ rows }: { rows: Row[] }) {
             <Text fw={650} size="xl" mt="xs">
               {money(row.summary.total)}
             </Text>
+            <Text size="sm">Noch zu finanzieren: {money(row.summary.required)}</Text>
             <Text size="sm">EK verbleibend: {money(row.summary.equity_remaining)}</Text>
             <Text size="sm">Kredit verbleibend: {money(row.summary.credit_remaining)}</Text>
             {row.summary.gap > 0 && (
@@ -869,9 +928,14 @@ function ScenarioComparison({ rows }: { rows: Row[] }) {
         Differenz der Gesamtkosten:{' '}
         <strong>{money(rows[1].summary.total - rows[0].summary.total)}</strong>
       </Text>
+      <Text size="sm">
+        Differenz des Finanzierungsbedarfs:{' '}
+        <strong>{money(rows[1].summary.required - rows[0].summary.required)}</strong>
+      </Text>
       <Text size="xs" c="dimmed">
-        Verglichen werden offene Bruttobeträge. Abweichende Ausgangsstände, bereits bezahlte Kosten
-        und Reserven sind zusätzlich berücksichtigt.
+        Verglichen werden offene Bruttobeträge. Einnahmen erscheinen mit Minuszeichen, da sie den
+        Finanzierungsbedarf senken. Abweichende Ausgangsstände, bereits bezahlte Kosten und Reserven
+        sind zusätzlich berücksichtigt.
       </Text>
       <ScrollArea>
         <Table miw={480}>

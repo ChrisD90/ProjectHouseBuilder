@@ -37,7 +37,9 @@ def infer_tax(net,gross,reported=None):
 def digest(value):return sha256(json.dumps(value,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
 
 def calculate(data):
+    income=sum((money(x['amount'],x['title']) for x in data['lines'] if x.get('kind','expense')=='income' and x['enabled']),ZERO)
     accounts={x['key']:x for x in data['basis']['accounts']}
+    accounts['income']=dict(key='income',kind='income',name='Geplante Einnahmen',available=float(income),reserve=0)
     used={key:ZERO for key in accounts};future=ZERO;unassigned=ZERO;rows=[]
     def allocation(raw,due,title):
         if not isinstance(raw,dict) or len(raw)>100:raise ValueError(title+': Ungültige Finanzierungsaufteilung.')
@@ -51,7 +53,13 @@ def calculate(data):
         for key,value in result.items():used[key]+=value
         return due-assigned
     for line in data['lines']:
+        kind=line.get('kind','expense')
+        if kind not in ('expense','income'):raise ValueError('Ungültige Art der Planposition.')
         amount=money(line['amount'],line['title']);paid=money(line['paid'])
+        if kind=='income':
+            if paid or line.get('source') or line['allocations'] or line.get('tax_rate') is not None:raise ValueError('Einnahmen dürfen keine bereits bezahlten Beträge, Projektquellen, MwSt oder Finanzierungsaufteilung enthalten.')
+            rows.append(dict(id=line['id'],future=0,unassigned=0,net_amount=None,income=float(amount) if line['enabled'] else 0))
+            continue
         if amount<paid:raise ValueError(line['title']+': Der Planbetrag darf die bereits bezahlte Summe nicht unterschreiten.')
         due=max(ZERO,amount-paid) if line['enabled'] else ZERO
         # Disabled alternatives keep their allocations, but consume no funding.
@@ -67,14 +75,15 @@ def calculate(data):
     required=future+buffer;capacity=ZERO;remaining={'loan':ZERO,'equity':ZERO};sources=[];warnings=[]
     for key,account in accounts.items():
         available=Decimal(str(account['available']));protected=money(account['reserve']);left=available-used[key]
-        capacity+=available-protected;remaining[account['kind']]+=left
-        sources.append(dict(**account,allocated=float(used[key]),remaining=float(left)))
+        capacity+=available-protected
+        if account['kind'] in remaining:remaining[account['kind']]+=left
+        if key!='income' or income or used[key]:sources.append(dict(**account,allocated=float(used[key]),remaining=float(left)))
         if left<0:warnings.append(account['name']+': Finanzierungsrahmen um '+format(-left,'.2f')+' € überschritten.')
         elif left<protected:warnings.append(account['name']+': Die hinterlegte Eigenkapitalreserve wird unterschritten.')
     unassigned_paid=money(data['basis'].get('unassigned_paid',0))
     if unassigned_paid:warnings.append('Im Ausgangsstand sind '+format(unassigned_paid,'.2f')+' € bereits bezahlt, aber keiner Finanzierungsquelle zugeordnet. Kontosalden berücksichtigen diese Beträge noch nicht.')
     paid=money(data['basis']['paid'])
-    return dict(total=float(paid+required),paid=float(paid),future=float(future),reserve=float(buffer),required=float(required),
+    return dict(total=float(paid+required),paid=float(paid),future=float(future),reserve=float(buffer),cost_required=float(required),required=float(max(ZERO,required-income)),income=float(income),income_remaining=float(income-used['income']),
                 unassigned=float(unassigned),gap=float(max(ZERO,required-capacity)),credit_remaining=float(remaining['loan']),
                 equity_remaining=float(remaining['equity']),accounts=sources,lines=rows,warnings=warnings)
 
@@ -85,7 +94,7 @@ def clean(body,previous):
     if not isinstance(body['lines'],list) or len(body['lines'])>500:raise ValueError('Bitte höchstens 500 Planpositionen verwenden.')
     existing={x['id']:x for x in previous['lines']};lines=[];seen=set()
     for item in body['lines']:
-        if not isinstance(item,dict) or not {'id','title','amount','enabled','allocations'}<=set(item) or set(item)-{'id','title','amount','enabled','allocations','tax_rate'}:raise ValueError('Ungültige Planposition.')
+        if not isinstance(item,dict) or not {'id','title','amount','enabled','allocations'}<=set(item) or set(item)-{'id','title','amount','enabled','allocations','tax_rate','kind'}:raise ValueError('Ungültige Planposition.')
         ident=item['id']
         if not isinstance(ident,str) or not re.fullmatch(r'[a-f0-9-]{32,36}',ident) or ident in seen:raise ValueError('Planpositionen brauchen eindeutige Kennungen.')
         seen.add(ident)
@@ -93,9 +102,12 @@ def clean(body,previous):
         if not isinstance(item['allocations'],dict):raise ValueError('Ungültige Finanzierungsaufteilung.')
         # Sources and already-paid values are immutable snapshots, never client input.
         base=existing.get(ident,dict(id=ident,paid=0,source=None))
+        kind=item.get('kind',base.get('kind','expense'))
+        if kind not in ('expense','income'):raise ValueError('Ungültige Art der Planposition.')
+        if kind=='income' and (base.get('source') or money(base['paid']) or item['allocations']):raise ValueError('Einnahmen brauchen eine eigene, freie Position ohne Finanzierungsaufteilung.')
         allocations={k:float(money(v,'Finanzierung')) for k,v in item['allocations'].items()}
-        if set(allocations)-{a['key'] for a in previous['basis']['accounts']}:raise ValueError('Ungültige Finanzierungsquelle.')
-        lines.append(dict(base,title=plain(item['title'],'Positionstitel',180,required=True),amount=float(money(item['amount'])),enabled=item['enabled'],allocations=allocations,tax_rate=tax_rate(item.get('tax_rate',base.get('tax_rate')))))
+        if set(allocations)-({a['key'] for a in previous['basis']['accounts']}|{'income'}):raise ValueError('Ungültige Finanzierungsquelle.')
+        lines.append(dict(base,title=plain(item['title'],'Positionstitel',180,required=True),amount=float(money(item['amount'])),enabled=item['enabled'],allocations=allocations,kind=kind,tax_rate=None if kind=='income' else tax_rate(item.get('tax_rate',base.get('tax_rate')))))
     reserve=body['reserve']
     if not isinstance(reserve,dict) or set(reserve)!={'mode','value','allocations'} or reserve['mode']not in ('fixed','percent'):raise ValueError('Ungültige Reserve.')
     data=dict(previous,lines=lines,reserve=copy.deepcopy(reserve));data['reserve']['value']=float(money(reserve['value'],'Reserve'))
@@ -130,7 +142,7 @@ def validate_snapshot(raw):
             if not available.is_finite() or abs(available)>Decimal('1000000000000'):raise ValueError('Ungültiger Kontostand im Szenario.')
         if not isinstance(data['lines'],list) or len(data['lines'])>500:raise ValueError('Zu viele Szenariopositionen.')
         for line in data['lines']:
-            if not isinstance(line,dict) or not {'id','title','amount','paid','enabled','allocations','source'}<=set(line) or set(line)-{'id','title','amount','paid','enabled','allocations','source','tax_rate'}:raise ValueError('Ungültige Szenarioposition.')
+            if not isinstance(line,dict) or not {'id','title','amount','paid','enabled','allocations','source'}<=set(line) or set(line)-{'id','title','amount','paid','enabled','allocations','source','tax_rate','kind'}:raise ValueError('Ungültige Szenarioposition.')
             money(line['paid']);src=line['source']
             if src is not None:
                 if not isinstance(src,dict) or src.get('kind')not in ('offer','receipt','self_work') or type(src.get('id'))is not int or src['id']<1:raise ValueError('Ungültige Szenarioquelle.')
@@ -139,7 +151,7 @@ def validate_snapshot(raw):
                     if set(src)!={'kind','id','title','amount','token'} or not re.fullmatch(r'[0-9a-f]{64}',src['token']):raise ValueError('Ungültiger Angebotsstand im Szenario.')
                     money(src['amount'])
                 elif set(src)!={'kind','id','title'}:raise ValueError('Ungültige Szenarioquelle.')
-        clean(dict(revision='',title='Prüfung',notes='',lines=[{**{k:line[k] for k in ('id','title','amount','enabled','allocations')},'tax_rate':line.get('tax_rate')} for line in data['lines']],reserve=data['reserve']),data)
+        clean(dict(revision='',title='Prüfung',notes='',lines=[{**{k:line[k] for k in ('id','title','amount','enabled','allocations')},'tax_rate':line.get('tax_rate'),'kind':line.get('kind','expense')} for line in data['lines']],reserve=data['reserve']),data)
         return data
     except (KeyError,TypeError,InvalidOperation,OverflowError) as exc:raise ValueError('Ungültige Szenariodaten im Backup.') from exc
 
