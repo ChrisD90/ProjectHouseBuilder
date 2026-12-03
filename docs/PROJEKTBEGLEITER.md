@@ -100,3 +100,25 @@ Die **Liquiditätsvorschau** zeigt acht Wochen bekannter Rechnungsfälligkeiten,
 Neue projektbezogene Tabellen: `companion_record`, `calendar_preferences`, `work_recurrence`, `receipt_terms`. Alle werden in Projektbackups aufgenommen; ältere bekannte Backups werden für diese Tabellen leer ergänzt. Vorhandene Tabellen werden nicht gelöscht oder neu befüllt. Dokumente verwenden weiterhin den bestehenden Upload, die vorhandene Versionsverwaltung und die üblichen Originaldateien. Referenzen und Exportauswahlen werden auf die aktuelle Projekt-ID geprüft; dokumentierte Unterlagen lassen sich erst nach Lösen ihrer Verknüpfungen löschen.
 
 Prüfung beschränkt auf Datensicherheit und Prozessintegrität: gezielte Tests für Projekttrennung/Exportauswahl, atomare Materialupdates, geplante/bestätigte Stunden, wiederholte Termine/To-dos, Nachtragsprognose ohne Doppelzählung, echte Skonto-Geldbewegung samt Storno/Rücknahme und projektgetrennten Backup-Roundtrip. Zusätzlich Typecheck/Produktionsbuild und Syntaxprüfung geänderter JavaScript-Dateien. Keine vollständige Browser- oder Bildvergleichssuite für diese Erweiterung.
+
+## Mehrere Firmen pro Kalendertermin
+
+Im Termindialog können unter „Firmen aus Stammdaten“ mehrere Firmen ausgewählt
+werden. Suche und Firmen-/Gewerkefilter berücksichtigen sämtliche Zuordnungen.
+Gewerke lassen sich weiterhin alternativ zu Firmen verknüpfen.
+
+Die Stundenregeln gelten pro Firma: Jeder zugeordneten Firma werden dieselben
+Terminzeiten je Arbeitstag als geplante bzw. bestätigte Stunden zugeordnet.
+Ein ganztägiger Termin verwendet weiterhin die bestehenden Tagesstundenregeln
+(standardmäßig 8 Stunden); der Pauschalhinweis bleibt erhalten. Die Vorschau
+zeigt Stunden je Firma und die Anzahl der Firmen. Serien übernehmen alle Firmen.
+Beim Entfernen einer Firma entfallen nur ihre automatisch abgeleiteten Stunden;
+manuelle Einträge bleiben bestehen. Unveränderte Firmen behalten die IDs ihrer
+vorhandenen Stundeneinträge, auch bei erneutem Speichern.
+
+Migration 0049 ersetzt die Einzelzuordnung durch eindeutige Termin/Firma-Paare und
+ordnet vorhandene Kalenderstunden ihrer bisherigen Firma zu. Bestehende IDs und
+Stundenwerte werden nicht neu erzeugt. Projektbackups enthalten alle Zuordnungen;
+ältere Projektbackups ergänzen die Firma aus der bisherigen Einzelzuordnung.
+Die API unterstützt für ältere Aufrufer weiterhin `contractor_id`, neue Aufrufer
+verwenden `contractor_ids`. Beide Angaben gleichzeitig werden abgewiesen.

@@ -448,7 +448,7 @@ def register_companion(r):
                 clone=r.CalendarEvent(title=event.title,notes=event.notes,start_date=event.start_date+timedelta(days=index*interval),end_date=event.end_date+timedelta(days=index*interval),all_day=event.all_day,start_time=event.start_time,end_time=event.end_time)
                 clone.preferences=CalendarPreferences(performed=False,series=group,work_json=event.preferences.work_json if event.preferences else '{}')
                 clone.trades=[r.CalendarEventTrade(trade_id=x.trade_id) for x in event.trades]
-                if event.company:clone.company=r.CalendarEventCompany(contractor_id=event.company.contractor_id)
+                clone.companies=[r.CalendarEventCompany(contractor_id=company.contractor_id) for company in event.companies]
                 db.session.add(clone)
                 with db.session.no_autoflush:r.sync_calendar_hours(clone)
                 db.session.flush();ids.append(clone.id)

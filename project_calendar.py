@@ -27,7 +27,7 @@ def register_project_calendar(app, db, Trade, Contractor, TimePerson, TimeEntry)
         end_time = db.Column(db.Time, nullable=True)
         notes = db.Column(db.String(4000), nullable=False, default='')
         trades = db.relationship('CalendarEventTrade', cascade='all, delete-orphan', lazy='selectin')
-        company = db.relationship('CalendarEventCompany', cascade='all, delete-orphan', uselist=False, lazy='selectin')
+        companies = db.relationship('CalendarEventCompany', cascade='all, delete-orphan', lazy='selectin', order_by='CalendarEventCompany.id')
         time_links = db.relationship('CalendarCompanyTime', cascade='all, delete-orphan', lazy='selectin', back_populates='event')
         preferences = db.relationship('CalendarPreferences', cascade='all, delete-orphan', uselist=False, lazy='selectin')
 
@@ -42,15 +42,17 @@ def register_project_calendar(app, db, Trade, Contractor, TimePerson, TimeEntry)
     class CalendarEventCompany(db.Model):
         __tablename__ = 'calendar_event_company'
         id = db.Column(db.Integer, primary_key=True)
-        event_id = db.Column(db.Integer, db.ForeignKey('calendar_event.id'), nullable=False, unique=True)
+        __table_args__ = (db.UniqueConstraint('event_id', 'contractor_id', name='uq_calendar_event_company'),)
+        event_id = db.Column(db.Integer, db.ForeignKey('calendar_event.id'), nullable=False, index=True)
         contractor_id = db.Column(db.Integer, db.ForeignKey('contractor.id'), nullable=False, index=True)
         contractor = db.relationship(Contractor)
 
     class CalendarCompanyTime(db.Model):
         __tablename__ = 'calendar_company_time'
-        __table_args__ = (db.UniqueConstraint('event_id', 'worked_on', name='uq_calendar_company_day'),)
+        __table_args__ = (db.UniqueConstraint('event_id', 'contractor_id', 'worked_on', name='uq_calendar_company_day'),)
         id = db.Column(db.Integer, primary_key=True)
         event_id = db.Column(db.Integer, db.ForeignKey('calendar_event.id'), nullable=False, index=True)
+        contractor_id = db.Column(db.Integer, db.ForeignKey('contractor.id'), nullable=False, index=True)
         entry_id = db.Column(db.Integer, db.ForeignKey('time_entry.id'), nullable=False, unique=True)
         worked_on = db.Column(db.Date, nullable=False)
         flat_rate = db.Column(db.Boolean, nullable=False, default=False)
@@ -58,33 +60,33 @@ def register_project_calendar(app, db, Trade, Contractor, TimePerson, TimeEntry)
         entry = db.relationship(TimeEntry, back_populates='calendar_source', single_parent=True, cascade='all, delete-orphan')
 
     def sync_hours(event):
-        if not event.company:
+        if not event.companies:
             event.time_links.clear()
             return
         if (event.end_date - event.start_date).days >= 366:
             raise ValueError('Ein Firmentermin darf höchstens 366 Kalendertage umfassen.')
-        contractor = db.session.get(Contractor, event.company.contractor_id)
-        person = db.session.scalar(select(TimePerson).where(TimePerson.kind == 'company',
-            TimePerson.contractor_id == contractor.id).order_by(TimePerson.id).limit(1))
-        if person is None:
-            person = TimePerson(kind='company', name=contractor.name[:160], contractor_id=contractor.id, role='', notes='')
-            db.session.add(person)
-        expected = work_minutes(event.start_date,event.end_date,event.all_day,event.start_time,event.end_time,
-                                work_rules(event))
-        event.time_links[:] = [link for link in event.time_links if link.worked_on in expected]
-        existing = {link.worked_on: link for link in event.time_links}
-        for worked_on, minutes in expected.items():
-            link = existing.get(worked_on)
-            if link is None:
-                link = CalendarCompanyTime(worked_on=worked_on, entry=TimeEntry(worked_on=worked_on))
-                event.time_links.append(link)
-            link.flat_rate = event.all_day
-            link.entry.person_id = person.id if person.id else None
-            # A relationship also handles a newly created company card in this transaction.
-            if link.entry not in person.entries:
-                person.entries.append(link.entry)
-            link.entry.minutes = minutes
-            link.entry.description = event.title
+        expected = work_minutes(event.start_date,event.end_date,event.all_day,event.start_time,event.end_time,work_rules(event))
+        ids = {company.contractor_id for company in event.companies}
+        event.time_links[:] = [link for link in event.time_links if link.worked_on in expected and link.contractor_id in ids]
+        existing = {(link.contractor_id, link.worked_on): link for link in event.time_links}
+        for ident in ids:
+            contractor = db.session.get(Contractor, ident)
+            person = db.session.scalar(select(TimePerson).where(TimePerson.kind == 'company',
+                TimePerson.contractor_id == ident).order_by(TimePerson.id).limit(1))
+            if person is None:
+                person = TimePerson(kind='company', name=contractor.name[:160], contractor_id=ident, role='', notes='')
+                db.session.add(person)
+            for worked_on, minutes in expected.items():
+                link = existing.get((ident, worked_on))
+                if link is None:
+                    link = CalendarCompanyTime(contractor_id=ident, worked_on=worked_on, entry=TimeEntry(worked_on=worked_on))
+                    event.time_links.append(link)
+                link.flat_rate = event.all_day
+                link.entry.person_id = person.id if person.id else None
+                if link.entry not in person.entries:
+                    person.entries.append(link.entry)
+                link.entry.minutes = minutes
+                link.entry.description = event.title
 
     def text(value, label, limit, required=False):
         if not isinstance(value, str) or len(value.strip()) > limit or (required and not value.strip()):
@@ -116,7 +118,7 @@ def register_project_calendar(app, db, Trade, Contractor, TimePerson, TimeEntry)
     def impact(items):
         state=[(e.id,e.title,e.start_date.isoformat(),e.end_date.isoformat(),e.notes,
                 e.start_time.isoformat() if e.start_time else '',e.end_time.isoformat() if e.end_time else '',
-                e.company.contractor_id if e.company else None,[x.trade_id for x in e.trades],
+                sorted(x.contractor_id for x in e.companies),[x.trade_id for x in e.trades],
                 bool(not e.preferences or e.preferences.performed),work_rules(e),
                 [(x.entry_id,x.entry.minutes,x.entry.person_id) for x in e.time_links]) for e in items]
         confirmed=sum(x.entry.minutes for e in items if not e.preferences or e.preferences.performed for x in e.time_links)
@@ -147,9 +149,11 @@ def register_project_calendar(app, db, Trade, Contractor, TimePerson, TimeEntry)
                     end_date=event.end_date.isoformat(), all_day=event.all_day,
                     start_time=event.start_time.strftime('%H:%M') if event.start_time else '',
                     end_time=event.end_time.strftime('%H:%M') if event.end_time else '',
-                    notes=event.notes, contractor_id=event.company.contractor_id if event.company else None,
-                    company_name=event.company.contractor.name if event.company else '',
-                    company_trade=event.company.contractor.trade if event.company else '', trade_ids=[link.trade_id for link in event.trades],
+                    notes=event.notes, contractor_id=event.companies[0].contractor_id if event.companies else None,
+                    contractor_ids=[x.contractor_id for x in event.companies],
+                    companies=[dict(id=x.contractor_id,name=x.contractor.name,trade=x.contractor.trade) for x in event.companies],
+                    company_name=' · '.join(x.contractor.name for x in event.companies),
+                    company_trade=event.companies[0].contractor.trade if event.companies else '', trade_ids=[link.trade_id for link in event.trades],
                     trades=[dict(id=link.trade_id, name=link.trade.name) for link in event.trades if link.trade])
 
     @app.get('/api/calendar-events')
@@ -223,7 +227,7 @@ def register_project_calendar(app, db, Trade, Contractor, TimePerson, TimeEntry)
 
     def apply_event(event,data):
         try:
-            if not isinstance(data, dict) or set(data) - {'title','start_date','end_date','all_day','start_time','end_time','notes','trade_ids','contractor_id','performed','work'}:
+            if not isinstance(data, dict) or set(data) - {'title','start_date','end_date','all_day','start_time','end_time','notes','trade_ids','contractor_id','contractor_ids','performed','work'}:
                 raise ValueError('Ungültige Termineingaben.')
             event.title = text(data.get('title', event.title), 'Titel', 160, True)
             event.start_date = day(data.get('start_date', event.start_date.isoformat() if event.start_date else None))
@@ -251,18 +255,19 @@ def register_project_calendar(app, db, Trade, Contractor, TimePerson, TimeEntry)
                 event.trades[:] = [link for link in event.trades if link.trade_id in ids]
                 current = {link.trade_id for link in event.trades}
                 event.trades.extend(CalendarEventTrade(trade_id=ident) for ident in ids if ident not in current)
-            if 'contractor_id' in data:
-                ident = data['contractor_id']
-                if ident is not None and (type(ident) is not int or ident < 1 or db.session.get(Contractor, ident) is None):
-                    raise ValueError('Bitte eine Firma aus diesem Projekt auswählen.')
-                if ident is None:
-                    event.company = None
-                elif event.company:
-                    event.company.contractor_id = ident
-                else:
-                    event.company = CalendarEventCompany(contractor_id=ident)
-            if event.company and event.trades:
-                raise ValueError('Bitte entweder eine Firma oder Gewerke verknüpfen.')
+            if 'contractor_ids' in data or 'contractor_id' in data:
+                if 'contractor_ids' in data and 'contractor_id' in data:
+                    raise ValueError('Bitte nur eine Firmenzuordnung übermitteln.')
+                ids = data.get('contractor_ids') if 'contractor_ids' in data else ([] if data['contractor_id'] is None else [data['contractor_id']])
+                if not isinstance(ids, list) or len(ids) > 50 or any(type(x) is not int or x < 1 for x in ids) or len(ids) != len(set(ids)):
+                    raise ValueError('Bitte gültige Firmen auswählen (maximal 50, ohne Duplikate).')
+                if any(db.session.get(Contractor, ident) is None for ident in ids):
+                    raise ValueError('Bitte Firmen aus diesem Projekt auswählen.')
+                event.companies[:] = [link for link in event.companies if link.contractor_id in ids]
+                current = {link.contractor_id for link in event.companies}
+                event.companies.extend(CalendarEventCompany(contractor_id=ident) for ident in ids if ident not in current)
+            if event.companies and event.trades:
+                raise ValueError('Bitte entweder Firmen oder Gewerke verknüpfen.')
             if 'performed' in data:
                 if type(data['performed']) is not bool:raise ValueError('Durchführung ausdrücklich bestätigen oder als geplant markieren.')
                 if event.preferences:event.preferences.performed=data['performed']

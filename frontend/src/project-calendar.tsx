@@ -48,6 +48,8 @@ type CalendarEvent = {
   trade_ids: number[];
   trades: { id: number; name: string }[];
   contractor_id: number | null;
+  contractor_ids: number[];
+  companies: { id: number; name: string; trade: string }[];
   company_name: string;
   company_trade?: string;
   performed: boolean;
@@ -57,8 +59,15 @@ type CalendarEvent = {
 };
 type EventForm = Omit<
   CalendarEvent,
-  'id' | 'trades' | 'trade_ids' | 'contractor_id' | 'company_name' | 'company_trade'
-> & { trade_ids: string[]; contractor_id: string | null; assignment: string };
+  | 'id'
+  | 'trades'
+  | 'trade_ids'
+  | 'contractor_id'
+  | 'contractor_ids'
+  | 'companies'
+  | 'company_name'
+  | 'company_trade'
+> & { trade_ids: string[]; contractor_ids: string[]; assignment: string };
 const empty = (day: string): EventForm => ({
   title: '',
   start_date: day,
@@ -68,7 +77,7 @@ const empty = (day: string): EventForm => ({
   end_time: '09:00',
   notes: '',
   trade_ids: [],
-  contractor_id: null,
+  contractor_ids: [],
   assignment: 'trade',
   performed: false,
   work: { mode: 'daily', weekdays: [0, 1, 2, 3, 4], break_minutes: 0, daily_minutes: 480 },
@@ -127,8 +136,10 @@ export function ProjectCalendar() {
   const form = useForm<EventForm>({
     initialValues: empty(today),
     validate: {
-      contractor_id: (value, values) =>
-        values.assignment === 'company' && !value ? 'Bitte eine Firma auswählen.' : null,
+      contractor_ids: (value, values) =>
+        values.assignment === 'company' && !value.length
+          ? 'Bitte mindestens eine Firma auswählen.'
+          : null,
       title: (value) => (!value.trim() ? 'Bitte einen Titel eingeben.' : null),
       start_date: (value) => (!value ? 'Bitte einen Beginn auswählen.' : null),
       end_date: (value, values) =>
@@ -163,8 +174,8 @@ export function ProjectCalendar() {
       ? {
           ...event,
           trade_ids: event.trade_ids.map(String),
-          contractor_id: event.contractor_id ? String(event.contractor_id) : null,
-          assignment: event.contractor_id ? 'company' : 'trade',
+          contractor_ids: event.contractor_ids.map(String),
+          assignment: event.contractor_ids.length ? 'company' : 'trade',
           start_time: event.start_time || '08:00',
           end_time: event.end_time || '09:00',
         }
@@ -251,7 +262,7 @@ export function ProjectCalendar() {
         end_time,
         notes,
         trade_ids,
-        contractor_id,
+        contractor_ids,
         assignment,
         performed,
       } = values;
@@ -271,7 +282,7 @@ export function ProjectCalendar() {
           scope,
           ...(impact ? { impact_token: impact.token } : {}),
           trade_ids: assignment === 'trade' ? trade_ids.map(Number) : [],
-          contractor_id: assignment === 'company' && contractor_id ? Number(contractor_id) : null,
+          contractor_ids: assignment === 'company' ? contractor_ids.map(Number) : [],
         },
       );
       form.resetDirty();
@@ -340,9 +351,11 @@ export function ProjectCalendar() {
     (!trade ||
       event.trade_ids.includes(Number(trade)) ||
       (!!selectedTrade &&
-        event.company_trade?.toLocaleLowerCase('de') ===
-          selectedTrade.name.toLocaleLowerCase('de'))) &&
-    (!company || event.contractor_id === Number(company));
+        event.companies.some(
+          (company) =>
+            company.trade?.toLocaleLowerCase('de') === selectedTrade.name.toLocaleLowerCase('de'),
+        ))) &&
+    (!company || event.contractor_ids.includes(Number(company)));
   // Searching navigates across the entire project; only the two filters restrict the calendar.
   const visible = (events.data?.events || []).filter(matchesFilters);
   const query = search.trim().toLocaleLowerCase('de');
@@ -712,20 +725,20 @@ export function ProjectCalendar() {
               allowDeselect={false}
               data={[
                 { value: 'trade', label: 'Gewerk' },
-                { value: 'company', label: 'Firma aus Stammdaten' },
+                { value: 'company', label: 'Firmen aus Stammdaten' },
               ]}
               {...form.getInputProps('assignment')}
             />
             {form.values.assignment === 'company' ? (
               <>
-                <Select
-                  label="Firma"
-                  placeholder="Firma aus den Stammdaten auswählen"
+                <MultiSelect
+                  label="Firmen"
+                  placeholder="Eine oder mehrere Firmen auswählen"
                   searchable
                   required
                   nothingFoundMessage="Keine Firma gefunden"
                   data={companyChoices(events.data?.companies || [])}
-                  {...form.getInputProps('contractor_id')}
+                  {...form.getInputProps('contractor_ids')}
                 />
                 <SimpleWorkFields
                   work={form.values.work}
@@ -735,7 +748,8 @@ export function ProjectCalendar() {
                 {hours.data && (
                   <Text size="sm" fw={600}>
                     Stundenvorschau: {Number(hours.data.total_minutes) / 60} Std. an{' '}
-                    {hours.data.days.length} Tagen · {form.values.performed ? 'Ist' : 'Geplant'}
+                    {hours.data.days.length} Tagen je Firma · {form.values.contractor_ids.length}{' '}
+                    Firmen · {form.values.performed ? 'Ist' : 'Geplant'}
                   </Text>
                 )}
               </>

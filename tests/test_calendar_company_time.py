@@ -104,3 +104,54 @@ class CalendarCompanyTimeTest(unittest.TestCase):
         self.assertEqual(len(self.entries(person)), 2); self.assertEqual(person['total_minutes'], 300)
         self.client.delete('/api/calendar-events/'+str(first['id']),json={'time_action':'delete'})
         self.assertEqual(self.entries(person)[0]['calendar_event_id'], second['id'])
+
+    def test_multiple_companies_preserve_existing_hours_manual_entries_and_backups(self):
+        import tempfile
+        from pathlib import Path
+        import project_backups
+        event=self.event();path='/api/calendar-events/'+str(event['id'])
+        person=self.people()[0];original=self.entries(person)[0]
+        manual=self.client.post('/api/time-entries',json=dict(person_id=person['id'],worked_on='2026-11-23',minutes=45,description='Manuell')).json['entry']
+        changed=self.client.patch(path,json=dict(contractor_ids=[self.company,self.second]))
+        self.assertEqual(changed.status_code,200,changed.json)
+        self.assertEqual(set(changed.json['event']['contractor_ids']),{self.company,self.second})
+        self.assertEqual(next(x for x in self.entries(person) if x['calendar_event_id'])['id'],original['id'])
+        second=next(p for p in self.people() if p['contractor_id']==self.second)
+        second_entry=self.entries(second)[0]
+        self.assertEqual(second_entry['minutes'],150)
+        # Repeated saves never duplicate either company's daily time entry.
+        self.assertEqual(self.client.patch(path,json=dict(contractor_ids=[self.company,self.second])).status_code,200)
+        self.assertEqual(len(self.entries(second)),1)
+        invalid=self.client.patch(path,json=dict(contractor_ids=[self.company,self.company]))
+        self.assertEqual(invalid.status_code,400)
+        other=self.client.post('/api/projects',json={'title':'Fremdes Projekt'}).json['project']['id']
+        foreign=self.client.post('/api/contractors',headers={'X-PHB-Project':str(other)},json={'name':'Fremdfirma'}).json['contractor']['id']
+        self.assertEqual(self.client.patch(path,json=dict(contractor_ids=[self.company,foreign])).status_code,400)
+        self.assertEqual(set(self.client.get(path).json['event']['contractor_ids']),{self.company,self.second})
+        # Roundtrip verifies both company associations and their individual generated entries.
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder);(root/'backups').mkdir();archive=project_backups.create(b.db,root,1,dict(folder=str(root/'backups'),keep=5))
+            project_backups.restore(archive,b.db,root,1)
+            self.assertEqual(set(self.client.get(path).json['event']['contractor_ids']),{self.company,self.second})
+            self.assertEqual(self.entries(second)[0]['id'],second_entry['id'])
+        removed=self.client.patch(path,json=dict(contractor_ids=[self.second],all_day=True))
+        self.assertEqual(removed.status_code,200,removed.json)
+        self.assertEqual([x['id'] for x in self.entries(person)],[manual['id']])
+        remaining=self.entries(second)[0];self.assertEqual(remaining['id'],second_entry['id']);self.assertEqual(remaining['minutes'],480);self.assertTrue(remaining['calendar_flat_rate'])
+
+        # Archives written before the new column still restore the original time IDs.
+        import hashlib,json,zipfile
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder);(root/'backups').mkdir()
+            archive=project_backups.create(b.db,root,1,dict(folder=str(root/'backups'),keep=5))
+            with zipfile.ZipFile(archive) as source:files={name:source.read(name) for name in source.namelist()}
+            data=json.loads(files['project-data.json'])
+            for row in data['tables']['calendar_company_time']:row.pop('contractor_id')
+            files['project-data.json']=json.dumps(data).encode()
+            manifest=json.loads(files['backup-manifest.json']);manifest['files']['project-data.json']={'sha256':hashlib.sha256(files['project-data.json']).hexdigest(),'bytes':len(files['project-data.json'])}
+            files['backup-manifest.json']=json.dumps(manifest).encode();legacy=root/'legacy.zip'
+            with zipfile.ZipFile(legacy,'w') as target:
+                for name,raw in files.items():target.writestr(name,raw)
+            project_backups.restore(legacy,b.db,root,1)
+            self.assertEqual(self.entries(second)[0]['id'],second_entry['id'])
+            self.assertEqual(self.client.get(path).json['event']['contractor_ids'],[self.second])

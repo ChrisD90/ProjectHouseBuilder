@@ -257,6 +257,10 @@ def load_rows(path, db, owner):
         if total > MAX_ROWS: raise ValueError('Zu viele Datensätze im Backup.')
         for row in rows:
             if name=='offer' and 'payment_completed' not in row:row={**row,'payment_completed':False}
+            if name=='calendar_company_time' and 'contractor_id' not in row:
+                companies=[item['contractor_id'] for item in payload['tables'].get('calendar_event_company',[]) if item['event_id']==row['event_id']]
+                if len(companies)!=1:raise ValueError('Alte Kalenderstunden haben keine eindeutige Firmenzuordnung.')
+                row={**row,'contractor_id':companies[0]}
             if name=='calendar_preferences' and 'work_json' not in row:row={**row,'work_json':'{}'}
             if name=='finance_loan_drawdown' and 'payouts_json' not in row:row={**row,'payouts_json':'[]'}
             if name=='self_work_plan' and 'calendar_event_id' not in row:row={**row,'calendar_event_id':None}
