@@ -22,7 +22,7 @@ function receiptDate(value){
  if(!/^\d{4}-\d{2}-\d{2}$/.test(value||''))return value||'Ohne Datum';
  return window.PHBDisplay.date(value);
 }
-let receiptRecovery=null;
+let receiptRecovery=null,receiptReviewBaseline='',receiptRefreshAfterPayment=false,receiptPaymentRefreshView=false;
 let selected=null,list=[],overview=null,currentReceipt=null;
 let receiptSearchText='',receiptLaborFilter='all',receiptYearFilter='',receiptKindFilter='all',receiptPaymentFilter='all',receiptCancellationFilter='all';
 const receiptDialog=$('receiptWorkflowDialog');
@@ -106,11 +106,35 @@ function applyTillMode(enabled){
    $('receiptReviewTitle').textContent=$('receiptWorkflowTitle').textContent;
    if(currentReceipt?.status==='Entwurf')$('receiptReviewHelp').textContent=enabled?'Lieferant, Bonnummer, Datum und Beträge prüfen. Erst beim bestätigten Buchen wird der Kassenzettel als bezahlt erfasst.':'Rechnungsdaten und Zuordnung prüfen. Die Zahlung erfasst du nach dem Buchen separat.';
  }
- $('book').textContent=enabled?'Kassenzettel buchen':'Verbindlich buchen';
- $('payReceipt').textContent=enabled?'Finanzierung zuordnen (optional)':'Zahlung erfassen';
+ $('book').textContent=enabled?'Kassenzettel buchen':$('review').elements.namedItem('kind').value==='Gutschrift'?'Gutschrift buchen':'Buchen & weiter';
+ $('payReceipt').textContent=enabled?'Finanzierung verwalten':'Zahlung erfassen';
  const paymentStep=receiptDialog.querySelector('[data-flow-step="2"] .phb-flow-step-label');
  if(paymentStep)paymentStep.textContent=enabled?'Finanzierung (optional)':'Bezahlen';
 }
+function updateReceiptContext(payment=false){
+ const x=currentReceipt;if(!x)return;
+ receiptDialog.dataset.receiptView=payment?'payment':'data';
+ $('receiptContextBar').hidden=!receiptDialog.classList.contains('is-reviewing');
+ const status=$('receiptContextStatus'),due=Number(x.counted_amount??x.gross_amount??0),paid=Number(x.paid_amount||0);
+ const state=x.status==='Storniert'?'cancelled':x.status==='Entwurf'?'draft':due>0&&paid+0.005<due?'unpaid':'paid';
+ status.dataset.state=state;status.textContent=x.status==='Storniert'?'Storniert':x.status==='Entwurf'?'Entwurf':state==='unpaid'?(paid>0?'Teilbezahlt':'Unbezahlt'):due<=0?'Gebucht':'Bezahlt';
+ $('receiptContextIdentity').textContent=[x.supplier,x.invoice_number].filter(Boolean).join(' · ')||x.filename;
+ $('receiptContextIdentity').title=[x.supplier,x.invoice_number,x.filename].filter(Boolean).join(' · ');
+ $('receiptDataTab').setAttribute('aria-pressed',String(!payment));$('receiptPaymentTab').setAttribute('aria-pressed',String(payment));
+ $('receiptPaymentTab').disabled=receiptBusy||paymentBusy||x.status!=='Gebucht'||due<=0||(!payment&&reviewHasChanges());
+ $('receiptPaymentTab').title=x.status!=='Gebucht'?'Nach dem Buchen verfügbar':reviewHasChanges()?'Rechnungsdaten zuerst speichern':'';
+ $('bookReceiptOnly').hidden=x.status!=='Entwurf'||$('review').elements.namedItem('kind').value!=='Rechnung';
+ const changed=reviewHasChanges();
+ if(x.kind!=='Kassenzettel')$('payReceipt').textContent=changed?'Speichern & weiter':paid+0.005>=due?'Zahlungen ansehen':'Zahlung erfassen';
+}
+function reviewHasChanges(){return !!receiptReviewBaseline&&PHBFlow.signature($('review'))!==receiptReviewBaseline;}
+function showReceiptData(){
+ if(paymentBusy||receiptBusy)return;
+ $('receiptPaymentsPanel').hidden=true;$('review').hidden=false;$('receiptReviewLayout').hidden=false;receiptFlow.stage(1);updateReceiptContext(false);
+}
+$('receiptDataTab').onclick=showReceiptData;
+$('receiptPaymentTab').onclick=async()=>{if(receiptBusy||paymentBusy)return;try{await showReceiptPayments();}catch(error){notice(error.message,true);}};
+$('review').addEventListener('input',()=>updateReceiptContext(false));$('review').addEventListener('change',()=>updateReceiptContext(false));
 function showReceiptPreview(item){
  const pane=$('receiptPdfPane'),frame=$('receiptPdfFrame'),image=$('receiptImagePreview');
  const name=item?.original_name||item?.filename||'';
@@ -121,7 +145,7 @@ function showReceiptPreview(item){
  frame.hidden=!isPdf;image.hidden=!isImage;
  const pdfUrl=window.PHBPDF?.fitWidth(url)||url;if(isPdf&&frame.getAttribute('src')!==pdfUrl)frame.src=pdfUrl;
  if(isImage)image.src=url;
- $('receiptPdfDownload').href='/api/receipts/'+item.id+'/download';
+ $('receiptPdfDownload').href=url;$('receiptPdfDownload').textContent='Original öffnen';$('receiptPdfDownload').title=name;
 }
 
 let uploading=false,receiptBusy=false,paymentBusy=false,receiptNavigationVersion=0;
@@ -323,11 +347,11 @@ $('receiptTaxRate').addEventListener('change',calculateReceiptTax);
 function updateLaborHint(source,amount){
  const badge=$('receiptLaborSource');
  if(amount!==null&&amount!==undefined&&amount!==''){
-   badge.textContent=source==='Manuell'?'Manuell eingetragen'
-     :source==='Erkannt'?'Automatisch erkannt – prüfen':'Lohnkosten erfasst';
+   badge.textContent=source==='Manuell'?'Manuell'
+     :source==='Erkannt'?'Erkannt · prüfen':'Lohnkosten erfasst';
    badge.classList.toggle('recognized',source==='Erkannt');
  }else{
-   badge.textContent='Noch nicht erfasst';
+   badge.textContent='Keine Angabe';
    badge.classList.remove('recognized');
  }
 }
@@ -460,7 +484,7 @@ $('receiptProcessingMode')?.addEventListener('change',updateReceiptUploadMode);
 $('receiptAnalysisMode').addEventListener('change',updateReceiptUploadMode);
 
 async function api(path,opts={}){const res=await fetch(path,opts);let data=await res.json();if(!res.ok){const error=new Error(data.error||'Anfrage fehlgeschlagen');error.status=res.status;error.code=data.code;throw error;}return data}
-function notice(msg,err=false){for(const id of ['message','receiptSaveStatus']){$(id).textContent=msg;$(id).classList.toggle('error',err)}}
+function notice(msg,err=false){$('message').textContent=msg;$('message').classList.toggle('error',err);$('receiptSaveStatus').textContent='';}
 function inputs({booking=false}={}){
  PHBUI.currency.normalizeForm($('review'));
   const result=Object.fromEntries(new FormData($('review')));
@@ -497,7 +521,7 @@ async function reload(keepId=selected,reopen=true){
  else [r,c]=await Promise.all([api('/api/receipts'),api('/api/costs')]);
  overview=c;list=r.receipts;
  // A status refresh must never replace inputs entered while its request was in flight.
- if(!receiptBusy&&receiptDialog.open&&receiptFlow.dirty())return;
+ if(!receiptBusy&&!receiptRefreshAfterPayment&&receiptDialog.open&&receiptFlow.dirty())return;
  $('receiptTrade').innerHTML='<option value="">Ohne Gewerk</option>'+(r.trades||[]).map(name=>`<option value="${safe(name)}">${safe(name)}</option>`).join('');
  if(!receiptPageId)$('stats').innerHTML=`<span>Entwürfe: <b>${r.drafts}</b></span><span>Gebucht brutto: <b>${money(r.booked_gross)}</b></span><span>Bezahlt: <b>${money(r.paid)}</b></span><span>Lohnanteil erfasst: <b>${list.filter(x=>x.labor_amount!==null).length} Belege</b></span>`;
  $('categories').innerHTML=r.categories.map(x=>`<option value="${safe(x)}">${safe(x)}</option>`).join('');
@@ -515,10 +539,10 @@ async function reload(keepId=selected,reopen=true){
 }
 async function open(id,loaded=null){
  const version=++receiptNavigationVersion;
- try{let x=loaded||await api('/api/receipts/'+id);if(version!==receiptNavigationVersion||(!receiptBusy&&receiptDialog.open&&selected===id&&receiptFlow.dirty()))return;receiptRecovery?.dispose();receiptRecovery=null;selected=id;currentReceipt=x;document.querySelectorAll('.entry').forEach(b=>b.classList.toggle('active',Number(b.dataset.id)===id));
+ try{let x=loaded||await api('/api/receipts/'+id);if(version!==receiptNavigationVersion||(!receiptBusy&&!receiptRefreshAfterPayment&&receiptDialog.open&&selected===id&&receiptFlow.dirty()))return;receiptRecovery?.dispose();receiptRecovery=null;selected=id;currentReceipt=x;document.querySelectorAll('.entry').forEach(b=>b.classList.toggle('active',Number(b.dataset.id)===id));
  $('review').elements.namedItem('kind').value=x.kind||'Rechnung';
  if(x.kind==='Kassenzettel'&&x.status==='Entwurf')await loadTillFinancing(x);
- if(selected!==id||version!==receiptNavigationVersion||(!receiptBusy&&receiptDialog.open&&receiptFlow.dirty()))return;
+ if(selected!==id||version!==receiptNavigationVersion||(!receiptBusy&&!receiptRefreshAfterPayment&&receiptDialog.open&&receiptFlow.dirty()))return;
  $('review').hidden=false;$('placeholder').hidden=true;$('editorTitle').textContent=x.filename;
  $('receiptReviewLayout').hidden=false;
  $('receiptReviewStage').hidden=true;
@@ -541,7 +565,7 @@ async function open(id,loaded=null){
  $('cancelReceipt').hidden=x.status!=='Gebucht';$('reopenCancelledReceipt').hidden=x.status!=='Storniert';$('markReceiptPaid').hidden=x.status!=='Gebucht'||x.paid_amount>=x.counted_amount;
  for(const button of $('review').querySelectorAll('button[type=submit]')){
    button.hidden=false;
-   button.textContent=x.status==='Entwurf'?'Entwurf zwischenspeichern':'Änderungen speichern';
+   button.textContent=x.status==='Entwurf'?'Entwurf speichern':'Speichern';
  }
  $('receiptCreateCompany').hidden=x.status!=='Entwurf';
  $('receiptReviewState').textContent=x.status;
@@ -570,6 +594,8 @@ async function open(id,loaded=null){
  if(!receiptPageId){const address=new URL(location.href);address.searchParams.set('receipt_id',String(id));history.replaceState(null,'',address);window.PHBEmbed?.syncURL();}
  $('raw').textContent=x.ocr_text||'Keine Textdaten erkannt. Manuelle Eingabe erforderlich.';
  receiptFlow.snapshot(); // Automatically filled invoice fields form the clean baseline.
+ receiptReviewBaseline=PHBFlow.signature($('review'));
+ $('receiptNotesDetails').open=!!x.notes;updateReceiptContext(false);
  receiptRecovery=window.PHBState?.bind($('review'),'receipt:'+id+':'+x.created_at+':review');
  const returned=new URLSearchParams(location.search).get('new_company_id');
  if(returned && !x.supplier && !x.contractor_id && [...$('receiptSupplierCompany').options].some(option=>option.value===returned)){
@@ -577,13 +603,18 @@ async function open(id,loaded=null){
   notice('Neue Firma als Lieferant vorgeschlagen. Bitte die Zuordnung prüfen und anschließend speichern.');
  }
 
- $('rawDetails').hidden=!x.ocr_text; $('warnings').textContent=(x.warnings||[]).join(' · ');notice('');
+ $('rawDetails').hidden=!x.ocr_text; $('warnings').textContent=(x.warnings||[]).join(' · ');$('receiptRecognitionSummary').textContent='Erkennung & Hinweise'+(x.warnings?.length?' ('+x.warnings.length+')':'');$('receiptRecognitionDetails').hidden=!x.ocr_text&&!x.warnings?.length;$('receiptRecognitionDetails').open=false;notice('');
+ if(receiptPaymentRefreshView){$('review').hidden=true;$('receiptPaymentsPanel').hidden=false;updateReceiptContext(true);}
  if(version===receiptNavigationVersion&&new URLSearchParams(location.search).get('financing')==='1')await showReceiptPayments();
  }catch(e){notice(e.message,true)}
 }
 
 let paymentState=null,assigningPayment=null;
 const paymentForm=$('receiptPaymentForm');
+$('receiptReviewLayout').insertBefore($('receiptPaymentsPanel'),$('receiptPdfPane'));
+paymentForm.prepend($('receiptPaymentAmount').closest('label'),paymentForm.elements.namedItem('payment_date').closest('label'));
+PHBUI.currency.bind(paymentForm);
+let paymentMaximum=0;
 const currentPaymentReceipt=()=>paymentState?.receipts.find(r=>r.id===selected);
 function assignmentLimit(){
  if(!assigningPayment)return 0;
@@ -593,26 +624,39 @@ function assignmentLimit(){
  }
  return Number(paymentState.payments.find(p=>p.id===assigningPayment)?.amount||0);
 }
-function paymentAccountOptions(){
+function validatePaymentAmount(){
+ const input=$('receiptPaymentAmount'),amount=PHBUI.currency.parse(input.value),source=$('receiptPaymentSource').value;
+ const invalid=Number.isFinite(amount)&&amount>paymentMaximum+0.005;
+ const message=invalid?'Höchstens '+money(paymentMaximum)+' verfügbar. Betrag oder Quelle anpassen.':'';
+ input.setCustomValidity(message);$('receiptPaymentAmountHint').textContent=message;
+ $('submitReceiptPayment').disabled=!currentPaymentReceipt()||!Number.isFinite(amount)||amount<=0||invalid||(assigningPayment&&source==='unassigned');
+}
+function paymentAccountOptions({resetAmount=false}={}){
  if(!paymentState)return;
- const source=$('receiptPaymentSource').value,receipt=currentPaymentReceipt();
- const deferred=source==='unassigned';
+ const source=$('receiptPaymentSource').value,receipt=currentPaymentReceipt(),deferred=source==='unassigned';
  $('receiptPaymentAccountWrap').hidden=deferred;$('receiptPaymentAccount').required=!deferred;
  const accounts=source==='loan'?paymentState.loans:source==='equity'?paymentState.equity:[];
  const available=a=>Number(source==='loan'?a.balance?.unallocated_drawn:a.balance?.available)||0;
  const select=$('receiptPaymentAccount'),previous=select.value;
- select.innerHTML=accounts.map(a=>'<option value="'+a.id+'">'+safe(a.name)+' · bestätigt verfügbar '+money(available(a))+(available(a)>0.005?'':' · derzeit keine freien Mittel')+'</option>').join('');
+ select.innerHTML=accounts.map(a=>'<option value="'+a.id+'">'+safe(a.name)+' · '+money(available(a))+'</option>').join('');
  const selected=accounts.find(a=>String(a.id)===previous)||accounts.find(a=>available(a)>0.005)||accounts[0];
  if(selected)select.value=String(selected.id);
  const limit=assigningPayment?assignmentLimit():Number(receipt?.open||0);
- const maximum=deferred?limit:Math.min(limit,available(selected||{}));
- $('receiptPaymentAmount').value=maximum>0?PHBUI.currency.format(maximum):'';
- $('submitReceiptPayment').disabled=!receipt||maximum<=0||(assigningPayment&&deferred);
- $('submitReceiptPayment').textContent=assigningPayment?'Bestehende Zahlung zuordnen':'Zahlung verbindlich verbuchen';
- $('receiptPaymentMessage').textContent=deferred?'Die Rechnung wird bezahlt markiert. Die Finanzierungsquelle kannst du später zuordnen.':
-  !accounts.length?(source==='loan'?'Noch kein Kredit angelegt. Unter Finanzierung kannst du einen Kredit erfassen.':'Noch kein Eigenkapitalkonto angelegt.'):
-  maximum>0?(assigningPayment?'Nur die Finanzierungsquelle wird ergänzt; der bezahlte Betrag bleibt unverändert.':''):
-  source==='loan'?'Der Kredit ist auswählbar. Eine Zahlung daraus ist möglich, sobald ein Mittelabruf von der Bank bestätigt wurde.':'Das Konto ist auswählbar, hat aber derzeit keine frei verfügbaren Mittel.';
+ paymentMaximum=deferred?limit:Math.min(limit,available(selected||{}));
+ // Changing an account must never silently turn a partial payment into the full amount.
+ if(resetAmount)$('receiptPaymentAmount').value=paymentMaximum>0?PHBUI.currency.format(paymentMaximum):'';
+ $('receiptPaymentCapacity').textContent=deferred?'':'Für diese Zahlung verfügbar: '+money(paymentMaximum);
+ $('submitReceiptPayment').textContent=assigningPayment?'Zuordnung speichern':'Zahlung buchen';
+ $('receiptPaymentMessage').textContent=deferred?'Finanzierung kann später zugeordnet werden.':
+  !accounts.length?(source==='loan'?'Noch kein Kredit angelegt.':'Noch kein Eigenkapitalkonto angelegt.'):
+  paymentMaximum<=0?(source==='loan'?'Für diesen Kredit ist noch kein bestätigter, freier Mittelabruf vorhanden.':'Auf diesem Konto sind keine freien Mittel verfügbar.'):'';
+ validatePaymentAmount();
+}
+$('receiptPaymentAmount').addEventListener('input',validatePaymentAmount);
+async function reloadAfterPayment(){
+ receiptRefreshAfterPayment=true;receiptPaymentRefreshView=!$('receiptPaymentsPanel').hidden;
+ try{await reload(selected);if(receiptPaymentRefreshView)await showReceiptPayments();}
+ finally{receiptRefreshAfterPayment=false;receiptPaymentRefreshView=false;}
 }
 async function showReceiptPayments(){
  if(!selected||list.find(r=>r.id===selected)?.status!=='Gebucht')return;
@@ -621,12 +665,13 @@ async function showReceiptPayments(){
  if(version!==receiptNavigationVersion||selected!==receiptId)return;
  paymentState=finance;assigningPayment=null;
  const receipt=currentPaymentReceipt();if(!receipt)throw Error('Gebuchte Rechnung nicht gefunden.');
+ if(currentReceipt?.id===receiptId)currentReceipt.paid_amount=receipt.paid;
  const allocations=paymentState.payments.filter(p=>p.receipt_id===selected);
  const legacy=Math.max(0,Number(receipt.paid)-allocations.reduce((sum,p)=>sum+Number(p.amount),0));
- $('receiptPaymentsPanel').hidden=false;receiptFlow.stage(2);$('receiptReviewLayout').hidden=true;$('receiptReviewStage').hidden=true;
- $('receiptPaymentTitle').textContent='Zahlung / Finanzierung verwalten';
+ $('receiptPaymentsPanel').hidden=false;receiptFlow.stage(2);$('receiptReviewLayout').hidden=false;$('review').hidden=true;$('receiptReviewStage').hidden=true;updateReceiptContext(true);
+ $('receiptPaymentTitle').textContent=receipt.open>0?'Zahlung erfassen':'Zahlungen & Finanzierung';
  const unassigned=legacy+allocations.filter(p=>p.source==='unassigned').reduce((sum,p)=>sum+Number(p.amount),0);
- $('receiptPaymentTotals').innerHTML='<span>Rechnungsbetrag: <b>'+money(receipt.gross)+'</b></span><span>Bereits bezahlt: <b>'+money(receipt.paid)+'</b></span><span>Noch offen: <b>'+money(receipt.open)+'</b></span><span>Nicht zugewiesen: <b>'+money(unassigned)+'</b></span>';
+ $('receiptPaymentTotals').innerHTML='<span>Rechnungsbetrag: <b>'+money(receipt.gross)+'</b></span><span>Bereits bezahlt: <b>'+money(receipt.paid)+'</b></span><span>Noch offen: <b>'+money(receipt.open)+'</b></span>'+(unassigned>0.005?'<span class="receipt-unassigned-total">Finanzierung noch offen: <b>'+money(unassigned)+'</b></span>':'');
  paymentForm.hidden=receipt.open<=0;paymentForm.elements.namedItem('payment_date').disabled=false;paymentForm.elements.namedItem('notes').disabled=false;$('receiptPaymentSource').value='unassigned';
  $('receiptPaymentSource').querySelector('[value=unassigned]').disabled=false;
  $('receiptPaymentHistory').innerHTML='<h4>Erfasste Zahlungen</h4>'+allocations.map(p=>{
@@ -637,24 +682,12 @@ async function showReceiptPayments(){
    '<button type="button" data-undo-finance-payment="'+p.id+'">Zahlung zurücknehmen</button></div></div>';
  }).join('')+(legacy>0.005?'<div class="receipt-payment-history-row"><span>'+money(legacy)+' · Nicht zugewiesen (bisherige Zahlung)</span><button type="button" data-assign-payment="legacy">Finanzierung zuordnen</button></div>':'')+
  (!allocations.length&&legacy<=0.005?'<p class="note">Noch keine Zahlungen erfasst.</p>':'');
- paymentForm.elements.namedItem('payment_date').value=new Date().toLocaleDateString('sv-SE');paymentAccountOptions();receiptFlow.snapshot();
+ paymentForm.elements.namedItem('payment_date').value=new Date().toLocaleDateString('sv-SE');paymentAccountOptions({resetAmount:true});$('receiptPaymentHistorySummary').textContent='Erfasste Zahlungen ('+(allocations.length+(legacy>0.005?1:0))+')';$('receiptPaymentHistoryDetails').open=receipt.open<=0||unassigned>0.005;receiptFlow.snapshot();
 }
-$('payReceipt').onclick=async()=>{try{await showReceiptPayments();}catch(error){notice(error.message,true);}};
-$('closeReceiptPayment').onclick=()=>{if(paymentBusy)return;$('receiptPaymentsPanel').hidden=true;receiptFlow.stage(1);$('receiptReviewLayout').hidden=false;$('receiptReviewStage').hidden=true;};
-$('receiptPaymentSource').onchange=paymentAccountOptions;
-$('receiptPaymentAccount').onchange=()=>{
- if(!paymentState)return;
- const source=$('receiptPaymentSource').value;
- const accounts=source==='loan'?paymentState.loans:paymentState.equity;
- const account=accounts.find(a=>String(a.id)===$('receiptPaymentAccount').value);
- const available=Number(source==='loan'?account?.balance?.unallocated_drawn:account?.balance?.available)||0;
- const maximum=Math.min(assigningPayment?assignmentLimit():Number(currentPaymentReceipt()?.open||0),available);
- $('receiptPaymentAmount').value=maximum>0?PHBUI.currency.format(maximum):'';
- $('submitReceiptPayment').disabled=maximum<=0;
- $('receiptPaymentMessage').textContent=maximum>0
-  ?(assigningPayment?'Nur die Finanzierungsquelle wird ergänzt; der bezahlte Betrag bleibt unverändert.':'')
-  :source==='loan'?'Für diesen Kredit sind noch keine bestätigten, freien Mittel verfügbar.':'Auf diesem Eigenkapitalkonto sind keine freien Mittel verfügbar.';
-};
+$('payReceipt').onclick=async()=>{if(receiptBusy||paymentBusy)return;try{if(reviewHasChanges())await saveReceiptChanges({payAfter:true});else await showReceiptPayments();}catch(error){notice(error.message,true);}};
+$('closeReceiptPayment').onclick=showReceiptData;
+$('receiptPaymentSource').onchange=()=>paymentAccountOptions();
+$('receiptPaymentAccount').onchange=()=>paymentAccountOptions();
 $('markReceiptPaid').onclick=async()=>{
  if(receiptBusy||paymentBusy||!selected)return;
  paymentBusy=true;const button=$('markReceiptPaid');button.disabled=true;
@@ -663,8 +696,8 @@ $('markReceiptPaid').onclick=async()=>{
   if(!receipt||receipt.open<=0)return;
   if(!await PHBUI.confirm('Offenen Betrag von '+money(receipt.open)+' als bezahlt markieren? Finanzierung zunächst „Nicht zugewiesen“.'))return;
   await api('/api/financing/payments',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({receipt_id:selected,source:'unassigned',amount:receipt.open,payment_date:new Date().toLocaleDateString('sv-SE')})});
-  await reload(selected);notice('Als bezahlt markiert · Finanzierung nicht zugewiesen.');
- }catch(error){notice(error.message,true);}finally{paymentBusy=false;button.disabled=false;}
+  await reloadAfterPayment();notice('Als bezahlt markiert · Finanzierung nicht zugewiesen.');
+ }catch(error){notice(error.message,true);}finally{paymentBusy=false;button.disabled=false;updateReceiptContext(!$('receiptPaymentsPanel').hidden);}
 };
 $('receiptPaymentHistory').addEventListener('click',async event=>{
  if(paymentBusy)return;
@@ -677,7 +710,7 @@ $('receiptPaymentHistory').addEventListener('click',async event=>{
   if(existing)paymentForm.elements.namedItem('payment_date').value=existing.payment_date;
   paymentForm.elements.namedItem('notes').disabled=true;
   $('receiptPaymentSource').querySelector('[value=unassigned]').disabled=true;
-  $('receiptPaymentSource').value=paymentState.loans.length?'loan':'equity';paymentAccountOptions();return;
+  $('receiptPaymentSource').value=paymentState.loans.length?'loan':'equity';paymentAccountOptions({resetAmount:true});return;
  }
  const undo=event.target.closest('[data-undo-finance-payment]'),unassign=event.target.closest('[data-unassign-payment]');
  if(!undo&&!unassign)return;
@@ -686,11 +719,14 @@ $('receiptPaymentHistory').addEventListener('click',async event=>{
  try{
   const id=undo?.dataset.undoFinancePayment||unassign.dataset.unassignPayment;
   await api('/api/financing/payments/'+id+(unassign?'/unassign':''),{method:unassign?'POST':'DELETE'});
-  await reload(selected);await showReceiptPayments();
- }catch(error){notice(error.message,true);}finally{paymentBusy=false;}
+  await reloadAfterPayment();
+ }catch(error){notice(error.message,true);}finally{paymentBusy=false;updateReceiptContext(!$('receiptPaymentsPanel').hidden);}
 });
 paymentForm.onsubmit=async event=>{
  event.preventDefault();if(!selected||!paymentState||paymentBusy)return;
+ paymentBusy=true;const wasAssignment=!!assigningPayment;const states=[...paymentForm.querySelectorAll('input,select,button')].map(node=>[node,node.disabled]);
+ let committed=false;let locked=false;const release=()=>{if(locked){for(const [node,disabled] of states)node.disabled=disabled;locked=false;}};
+ $('submitReceiptPayment').disabled=true;
  try{
   const data=Object.fromEntries(new FormData(paymentForm));data.amount=PHBUI.currency.parse(data.amount);
   if(!Number.isFinite(data.amount)||data.amount<=0)throw Error('Gültigen Zahlungsbetrag eingeben.');
@@ -699,12 +735,12 @@ paymentForm.onsubmit=async event=>{
    data[data.source==='loan'?'loan_id':'equity_id']=account;
   }
   data.receipt_id=selected;if(assigningPayment&&assigningPayment!=='legacy')data.payment_id=assigningPayment;
+  locked=true;paymentForm.inert=true;for(const [node] of states)node.disabled=true;
   if(!await PHBUI.confirm(assigningPayment?money(data.amount)+' einer Finanzierungsquelle zuordnen? Keine erneute Zahlung.':money(data.amount)+' als Zahlung erfassen'+(data.source==='unassigned'?' – Finanzierung nicht zugewiesen':'')+'?'))return;
-  paymentBusy=true;$('submitReceiptPayment').disabled=true;
   await api('/api/financing/payments'+(assigningPayment?'/assign':''),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
-  await reload(selected);await showReceiptPayments();$('receiptPaymentMessage').textContent='Gespeichert. Zahlungsstand aktualisiert.';
- }catch(error){$('receiptPaymentMessage').textContent=error.message;}
- finally{paymentBusy=false;$('submitReceiptPayment').disabled=false;}
+  committed=true;release();await reloadAfterPayment();$('receiptPaymentMessage').textContent=wasAssignment?'Zuordnung gespeichert.':'Zahlung gespeichert.';
+ }catch(error){if(committed){paymentState=null;paymentForm.hidden=true;$('receiptPaymentTotals').textContent='Gespeichert · Zahlungsstand bitte über den Reiter Zahlung neu laden.';} $('receiptPaymentMessage').textContent=(committed?'Der Vorgang wurde gespeichert; bitte nicht erneut buchen. Anzeige konnte nicht aktualisiert werden: ':'')+error.message;}
+ finally{release();paymentForm.inert=false;paymentBusy=false;validatePaymentAmount();updateReceiptContext(!$('receiptPaymentsPanel').hidden);}
 };
 
 $('upload').onsubmit=async e=>{
@@ -750,24 +786,22 @@ async function receiptAction(action,button,success){
  finally{
   receiptBusy=false;
   for(const [node,disabled] of states)if(!ok||node.tagName==='BUTTON')node.disabled=disabled;
-  button.disabled=false;
+  button.disabled=false;updateReceiptContext(!$('receiptPaymentsPanel').hidden);
  }
  return ok;
 }
-$('review').onsubmit=async e=>{
- e.preventDefault();
- if(receiptBusy)return;
- let fields;try{fields=inputs();}catch(error){notice(error.message,true);return;}
- const draft=$('book').hidden===false;
+async function saveReceiptChanges({payAfter=false}={}){
+ if(receiptBusy)return false;
+ let fields;try{fields=inputs();}catch(error){notice(error.message,true);return false;}
  receiptRecovery?.saving();
- await receiptAction(async()=>{
-  await api('/api/receipts/'+selected,{
-   method:'PATCH',headers:{'Content-Type':'application/json'},
-   body:JSON.stringify(fields)
-  });
+ const saved=await receiptAction(async()=>{
+  await api('/api/receipts/'+selected,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(fields)});
   receiptRecovery?.saved();
- },e.submitter||$('saveReceiptDraft'),draft?'Entwurf gespeichert. Du kannst später weiterprüfen oder eine Firma anlegen.':'Änderungen gespeichert.');
-};
+ },$('saveReceiptDraft'),currentReceipt?.status==='Entwurf'?'Entwurf gespeichert.':'Gespeichert.');
+ if(saved&&payAfter)await showReceiptPayments();
+ return saved;
+}
+$('review').onsubmit=async e=>{e.preventDefault();await saveReceiptChanges();};
 $('receiptCreateCompany').onclick=async event=>{
  event.preventDefault();
  if(!selected||receiptBusy)return;
@@ -778,15 +812,15 @@ $('receiptCreateCompany').onclick=async event=>{
  }),$('saveReceiptDraft'),'Entwurf gespeichert.');
  if(saved){const target='/stammdaten?receipt_id='+id+'&new_company=1#firmen';if(window.PHBEmbed)window.parent.PHBReactBridge.navigate(target);else location.assign(target);}
 };
-$('book').onclick=async()=>{
- if(!selected||receiptBusy)return;
+async function bookReceipt(continuePayment=true){
+ if(!selected||receiptBusy||paymentBusy)return;
  if(!$('review').reportValidity())return;
  let fields;try{fields=inputs({booking:true});}catch(error){notice(error.message,true);return;}
  // A cancelled confirmation must never mutate the draft.
  const till=fields.kind==='Kassenzettel';
  const sourceLabel=tillFinanceSelect.selectedOptions[0]?.textContent||'Nicht zugewiesen';
- if(!await PHBUI.confirm(till?'Kassenzettel verbindlich buchen und '+money(fields.gross_amount)+' als beim Einkauf bezahlt erfassen? Finanzierungsquelle: '+sourceLabel+'.':'Rechnungsdaten speichern und den Beleg verbindlich buchen? Unbezahlte Rechnungen bleiben offen.'))return;
- await receiptAction(async()=>{
+ if(!await PHBUI.confirm(till?'Kassenzettel verbindlich buchen und '+money(fields.gross_amount)+' als beim Einkauf bezahlt erfassen? Finanzierungsquelle: '+sourceLabel+'.':continuePayment&&fields.kind==='Rechnung'?'Rechnung verbindlich buchen und die Zahlung öffnen? Es wird noch keine Zahlung erfasst.':'Beleg verbindlich buchen? Eine Zahlung wird dabei nicht erfasst.'))return;
+ const booked=await receiptAction(async()=>{
   try{
    await api('/api/receipts/'+selected+(till?'/book-till':''),{
     method:till?'POST':'PATCH',headers:{'Content-Type':'application/json'},
@@ -796,8 +830,11 @@ $('book').onclick=async()=>{
    if(till&&error.code==='http_404')throw Error('Der laufende App-Server unterstützt die gemeinsame Kassenzettel- und Finanzierungsbuchung noch nicht. Bitte die App neu starten und erneut buchen. Es wurde nichts gebucht.');
    throw error;
   }
- },$('book'),till?'Kassenzettel gebucht und als bezahlt erfasst · '+sourceLabel+'.':'Rechnung gebucht. Zahlungen kannst du anschließend separat erfassen.');
-};
+  receiptRecovery?.saved();
+ },$('book'),till?'Kassenzettel gebucht und bezahlt · '+sourceLabel+'.':fields.kind==='Gutschrift'?'Gutschrift gebucht.':'Rechnung gebucht · noch unbezahlt.');
+ if(booked&&continuePayment&&fields.kind==='Rechnung'){try{await showReceiptPayments();}catch(error){notice('Rechnung ist gebucht. Die Zahlung konnte nicht geöffnet werden: '+error.message,true);}}
+}
+$('book').onclick=()=>bookReceipt(true);$('bookReceiptOnly').onclick=()=>bookReceipt(false);
 $('unbook').onclick=async()=>{
  if(!selected||receiptBusy||!await PHBUI.confirm('Buchung zurücknehmen? Die Belegausgaben werden aus der Übersicht entfernt.'))return;
  await receiptAction(()=>api('/api/receipts/'+selected+'/unbook',{method:'POST'}),$('unbook'),'Buchung zurückgenommen.');

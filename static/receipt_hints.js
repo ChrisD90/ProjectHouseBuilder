@@ -66,6 +66,10 @@
   ['receiptBookingHint',field('kind'),'Buchung und Zahlung'],
  ];
  for(const [id,anchor,title] of mapping)hint(byID(id),anchor,title);
+ // Creating a missing supplier is an action, not explanatory help.
+ const create=byID('receiptCreateCompany'),caption=byID('receiptSupplierCompany')?.closest('label')?.querySelector('.receipt-field-caption');
+ if(create&&caption){create.classList.add('receipt-create-company');create.textContent='+';create.title='Entwurf speichern und Firma anlegen';create.setAttribute('aria-label','Entwurf speichern und Firma anlegen');caption.append(create);}
+
  for(const [selector,anchor,title] of [
   ['#receiptSupplierCompany ~ small',byID('receiptSupplierCompany'),'Firma aus Stammdaten'],
   ['[name="supplier"] ~ small',field('supplier'),'Lieferant oder Händler'],

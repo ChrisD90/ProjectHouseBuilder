@@ -1,0 +1,77 @@
+/* One compact review layout; the existing journal/upload styles remain separate. */
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact{--receipt-gap:8px}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact.is-reviewing #editorTitle{display:none}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact.is-reviewing .editor{padding:0;border:0;background:transparent;box-shadow:none}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact .receipt-context-bar{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0 12px;border-bottom:1px solid var(--ui-line);margin-bottom:12px;font-size:12px}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact .receipt-context-bar[hidden]{display:none}
+.receipt-context-bar>div{display:flex;align-items:center;gap:8px;min-width:0}
+#receiptContextIdentity{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:45ch;color:var(--ui-muted)}
+.receipt-context-status{border-radius:20px;padding:3px 8px;background:var(--ui-soft);font-weight:600;white-space:nowrap}
+.receipt-context-status[data-state=unpaid]{color:var(--ui-danger,#b74848);background:color-mix(in srgb,var(--ui-danger,#b74848) 10%,var(--ui-surface))}
+.receipt-context-status[data-state=paid]{color:var(--brand-success);background:color-mix(in srgb,var(--brand-success) 10%,var(--ui-surface))}
+.receipt-review-tabs{display:flex;gap:3px;padding:3px;border:1px solid var(--ui-line);border-radius:8px;background:var(--ui-soft);flex-shrink:0}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact .receipt-review-tabs button{font-size:12px;min-height:28px;padding:4px 10px;background:transparent;border:1px solid transparent;color:var(--ui-muted);box-shadow:none}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact .receipt-review-tabs button[aria-pressed=true]{background:var(--ui-surface);border-color:var(--ui-line);color:var(--ui-ink)}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact #review .fields{display:grid;grid-template-columns:1fr;gap:10px}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact #review :is(.receipt-assignment,.receipt-billing){padding:10px;border:1px solid var(--ui-line);border-radius:8px;background:var(--ui-surface)}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact #review :is(h3,#receiptAssignmentTitle){font-size:13px;font-weight:650;margin:0 0 8px}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact :is(#review,#receiptPaymentForm) label{font-size:12px;gap:4px;margin:0;min-width:0}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact :is(#review,#receiptPaymentForm) :is(input:not([type=checkbox]),select,textarea){min-height:32px;padding:6px 8px;font-size:12px;min-width:0;width:100%;box-sizing:border-box}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact #review .receipt-assignment-fields{grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--receipt-gap)}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact #review .receipt-assignment-fields>.full{grid-column:auto}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact #review :is(.receipt-billing-grid,.receipt-date-fields,.receipt-amount-fields){gap:var(--receipt-gap)}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact #review .receipt-invoice-fields{gap:var(--receipt-gap);margin-top:8px}
+.receipt-identification-fields{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr);gap:8px}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact #review .receipt-date-fields{display:contents}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact #review .receipt-labor{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px;margin:0;padding:0;border:0;border-radius:0;background:transparent}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact #review .receipt-labor-source{font-size:10px;padding:3px 5px;margin-bottom:8px;max-width:24ch}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact #receiptGross{font-weight:650}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact :is(.receipt-notes,.receipt-recognition,.receipt-payment-history-disclosure,.receipt-payment-note) summary{cursor:pointer;font-size:12px;font-weight:600;padding:7px 0;color:var(--ui-muted)}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact :is(.receipt-notes,.receipt-payment-note) label{margin-top:5px}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact .receipt-review-actions{position:sticky;bottom:0;z-index:3;display:flex;align-items:center;gap:8px;padding:9px 0;margin-top:8px;background:var(--ui-surface);border-top:1px solid var(--ui-line)}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact .receipt-primary-actions{position:static;padding:0;display:flex;align-items:center;gap:6px;flex-wrap:nowrap}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact .receipt-draft-actions{display:flex;align-items:center;gap:6px;flex-wrap:nowrap}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact .receipt-review-actions button{min-height:32px;padding:6px 10px;font-size:12px;white-space:nowrap}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact .receipt-secondary-actions{position:relative}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact .receipt-secondary-actions summary{font-size:12px;padding:7px 4px;white-space:nowrap}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact .receipt-secondary-actions>div{position:absolute;bottom:100%;left:0;z-index:5;min-width:230px;padding:8px;border:1px solid var(--ui-line);border-radius:8px;background:var(--ui-surface);box-shadow:var(--ui-shadow-raised)}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact #delete{display:inline-flex;align-items:center;justify-content:center;width:32px;padding:0}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact .receipt-recognition{margin-top:10px;border-top:1px solid var(--ui-line);font-size:12px}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact .receipt-payment-panel{margin:0;padding:12px;max-width:900px;background:var(--ui-surface);border:1px solid var(--ui-line);border-radius:8px}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact #receiptPaymentsPanel>.receipt-stage-label{display:none}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact .receipt-payment-heading{margin:0 0 10px;padding:0}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact #receiptPaymentTitle{font-size:14px;margin:0}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact .receipt-payment-totals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 12px}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact .receipt-payment-totals>span{display:flex;flex-direction:column;gap:3px;padding:8px;font-size:11px;background:var(--ui-soft);border-radius:6px}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact .receipt-payment-totals b{font-size:15px}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact .receipt-payment-totals .receipt-unassigned-total{grid-column:1/-1;flex-direction:row;align-items:center;background:transparent;padding:0;color:var(--ui-muted)}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact .receipt-payment-totals .receipt-unassigned-total b{font-size:11px}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact .receipt-payment-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact .receipt-payment-fields small{font-size:11px;line-height:1.4;color:var(--ui-muted)}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact #receiptPaymentAmountHint:not(:empty){color:var(--ui-danger,#b74848)}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact .receipt-payment-history{margin-top:0;padding-top:8px}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact .receipt-payment-history h4{display:none}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact .receipt-payment-back{margin-top:12px;padding-top:8px}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact .receipt-payment-history-row{padding:8px;font-size:12px;gap:8px}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact .receipt-payment-history-row button{font-size:11px;padding:5px 7px}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact .receipt-info{width:16px;height:16px;min-width:16px;min-height:16px;flex-basis:16px;font-size:10px}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact #receiptPdfPane header{padding:7px 10px;font-size:12px}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact #receiptPdfDownload{font-size:11px}
+body.phb-app.phb-receipt-detail-page #receiptWorkflowDialog.receipt-compact>.phb-flow-steps{display:none}
+body.phb-app.phb-receipt-detail-page #receiptWorkflowDialog.receipt-compact>.phb-workflow-head{padding-bottom:10px}
+body.phb-app.phb-receipt-detail-page #receiptWorkflowDialog.receipt-compact>.phb-workflow-body{padding-top:0}
+body.phb-app.phb-receipt-detail-page #receiptWorkflowDialog.receipt-compact.is-reviewing .receipt-review-layout{gap:16px}
+@media(max-width:650px){
+ .receipt-identification-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.receipt-identification-fields>label:first-child{grid-column:1/-1}
+ body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact .receipt-context-bar{flex-wrap:wrap}
+ body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact .receipt-primary-actions{margin-left:auto;flex-wrap:wrap}
+ body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact .receipt-review-actions button{flex:0 0 auto}
+}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact .receipt-create-company{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0;border:1px solid var(--ui-line);border-radius:4px;text-decoration:none;font-size:15px;line-height:1;margin-left:3px;color:var(--ui-accent)}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact [hidden]{display:none!important}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact .receipt-notes{margin:0}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact .receipt-payment-history-disclosure{margin-top:8px}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact .receipt-draft-actions{order:1}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact :is(#book,#payReceipt){order:2}
+body.phb-app.phb-receipt-detail-page #receiptWorkflowDialog.receipt-compact .receipt-payment-back{display:none}
+body.phb-app.phb-page-belege #receiptWorkflowDialog.receipt-compact[data-receipt-view=payment] .receipt-recognition{display:none}
