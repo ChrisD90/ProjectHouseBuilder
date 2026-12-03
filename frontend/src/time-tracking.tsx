@@ -1,3 +1,4 @@
+import { useAsyncAction } from './use-async-action';
 import { displayDate } from './presentation';
 import { companyChoices } from './presentation';
 import {
@@ -29,7 +30,7 @@ import {
 } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Editor, ErrorBox, api, error, success, useConfirm } from './core';
+import { Editor, ErrorBox, api, success, useConfirm } from './core';
 import { PageHeader } from './page-layout';
 import { FilterSelect, SearchField, useViewState } from './ui';
 import { SortSelect, compareText } from './list-sorting';
@@ -97,8 +98,7 @@ export function TimeTracking() {
     [editingPerson, setEditingPerson] = useState<number | null>(null);
   const [entryEditor, setEntryEditor] = useState(false),
     [editingEntry, setEditingEntry] = useState<number | null>(null);
-  const [busy, setBusy] = useState(false),
-    [failure, setFailure] = useState<unknown>(null);
+  const { busy, failure, setFailure, run } = useAsyncAction();
   const people = useQuery({
     queryKey: ['time-tracking'],
     queryFn: () =>
@@ -181,9 +181,7 @@ export function TimeTracking() {
   }
   async function savePerson() {
     if (personForm.validate().hasErrors) return;
-    setBusy(true);
-    setFailure(null);
-    try {
+    await run(async () => {
       const result = await api<{ person: Person }>(
         '/api/time-people' + (editingPerson ? '/' + editingPerson : ''),
         editingPerson ? 'PATCH' : 'POST',
@@ -199,17 +197,11 @@ export function TimeTracking() {
       setPersonEditor(false);
       setSelected(result.person.id);
       success('Gespeichert.');
-    } catch (e) {
-      setFailure(e);
-    } finally {
-      setBusy(false);
-    }
+    });
   }
   async function saveEntry() {
     if (entryForm.validate().hasErrors || selected === null) return;
-    setBusy(true);
-    setFailure(null);
-    try {
+    await run(async () => {
       await api(
         '/api/time-entries' + (editingEntry ? '/' + editingEntry : ''),
         editingEntry ? 'PATCH' : 'POST',
@@ -224,11 +216,7 @@ export function TimeTracking() {
       entryForm.resetDirty();
       setEntryEditor(false);
       success('Stunden gespeichert.');
-    } catch (e) {
-      setFailure(e);
-    } finally {
-      setBusy(false);
-    }
+    });
   }
   async function removeEntry(entry: Entry) {
     if (
@@ -237,15 +225,10 @@ export function TimeTracking() {
       ))
     )
       return;
-    setBusy(true);
-    try {
+    await run(async () => {
       await api('/api/time-entries/' + entry.id, 'DELETE');
       await refresh();
-    } catch (e) {
-      error(e);
-    } finally {
-      setBusy(false);
-    }
+    });
   }
   async function removePerson() {
     if (
@@ -255,17 +238,12 @@ export function TimeTracking() {
       ))
     )
       return;
-    setBusy(true);
-    try {
+    await run(async () => {
       await api('/api/time-people/' + person.id, 'DELETE');
       setSelected(null);
       await refresh();
       success('Gelöscht.');
-    } catch (e) {
-      error(e);
-    } finally {
-      setBusy(false);
-    }
+    });
   }
   const filtered = (people.data?.people || []).filter(
     (p) =>
@@ -294,7 +272,7 @@ export function TimeTracking() {
           Person oder Firma hinzufügen
         </Button>
       </PageHeader>
-      <ErrorBox value={people.error} />
+      <ErrorBox value={people.error || (!personEditor && !entryEditor ? failure : null)} />
       <Paper withBorder radius="md" p="sm" mb="md">
         <Group gap="sm" wrap="nowrap">
           <SearchField
@@ -424,7 +402,7 @@ export function TimeTracking() {
           )
         }
       >
-        <ErrorBox value={details.error} />
+        <ErrorBox value={details.error || (!personEditor && !entryEditor ? failure : null)} />
         {details.isPending ? (
           <Loader />
         ) : (

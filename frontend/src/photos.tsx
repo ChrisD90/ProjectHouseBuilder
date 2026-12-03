@@ -1,6 +1,7 @@
+import { useAsyncAction } from './use-async-action';
 import { PhotoBulk } from './photo-bulk';
 import { PhotoUpload, usePhotoFormats } from './photo-upload';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from '@mantine/form';
 import {
@@ -60,7 +61,7 @@ function usePhotos(source?: PhotoSource) {
             ? '?source_type=' + encodeURIComponent(source.type) + '&source_id=' + source.id
             : ''),
       ),
-    staleTime: 0,
+    staleTime: 30000,
   });
 }
 function useTags() {
@@ -73,13 +74,18 @@ function usePhotoChanges() {
       cache.invalidateQueries({ queryKey: ['photos'] }),
       cache.invalidateQueries({ queryKey: ['photo-tags'] }),
       cache.invalidateQueries({ queryKey: ['photo-detail'] }),
+      cache.invalidateQueries({ queryKey: ['photo-counts'] }),
     ]);
     window.dispatchEvent(new Event('phb-photos-changed'));
   };
 }
 export function SourcePhotos({ type, id }: { type: string; id: number }) {
-  const query = usePhotos({ type, id }),
-    count = query.data?.photos?.length || 0;
+  const query = useQuery({
+    queryKey: ['photo-counts', projectID],
+    queryFn: () => api('/api/photos/counts'),
+    staleTime: 30000,
+  });
+  const count = query.data?.counts?.[type + ':' + id] || 0;
   return (
     <Tooltip label={'Fotos · ' + count}>
       <ActionIcon
@@ -157,7 +163,12 @@ export function SourcePhotoSection({
                   aria-label={'Foto öffnen: ' + photo.title}
                   onClick={() => open(photo.id)}
                 >
-                  <img src={projectURL(photo.thumbnail_url)} alt={photo.title} loading="lazy" />
+                  <img
+                    src={projectURL(photo.thumbnail_url)}
+                    alt={photo.title}
+                    loading="lazy"
+                    decoding="async"
+                  />
                   <Text size="xs" fw={500} truncate>
                     {photo.title}
                   </Text>
@@ -267,58 +278,62 @@ function PhotoCollection({
     [bulkMessage, setBulkMessage] = useState(''),
     [selected, setSelected] = useState<number[]>([]),
     [detail, setDetail] = useState<number | null>(initialPhotoId || null),
-    [manageTags, setManageTags] = useState(false),
-    [busy, setBusy] = useState(false),
-    [failure, setFailure] = useState<unknown>(null);
+    [manageTags, setManageTags] = useState(false);
   const formats = usePhotoFormats();
   const query = usePhotos(pick ? undefined : source),
     tags = useTags(),
-    changed = usePhotoChanges(),
-    operation = useRef(false);
+    changed = usePhotoChanges();
+  const { busy, failure, run } = useAsyncAction({ onSuccess: changed });
   useEffect(() => {
     onLayerChange?.(detail !== null || manageTags || uploadOpen || bulkIds !== null || busy);
     return () => onLayerChange?.(false);
   }, [detail, manageTags, uploadOpen, bulkIds, busy, onLayerChange]);
-  async function run(fn: () => Promise<void>) {
-    if (operation.current) return;
-    operation.current = true;
-    setBusy(true);
-    setFailure(null);
-    try {
-      await fn();
-      await changed();
-    } catch (e) {
-      setFailure(e);
-    } finally {
-      operation.current = false;
-      setBusy(false);
-    }
-  }
-  const rows: Row[] = (query.data?.photos || [])
-    .filter(
-      (p: Row) =>
-        (!search ||
-          [p.title, p.description, p.filename, ...p.tags.map((t: Row) => t.name)]
-            .join(' ')
-            .toLocaleLowerCase('de')
-            .includes(search.toLocaleLowerCase('de'))) &&
-        tagIds.every((id) => p.tags.some((t: Row) => String(t.id) === id)),
-    )
-    .sort((a: Row, b: Row) =>
-      sort === 'taken_new'
-        ? photoDay(b).localeCompare(photoDay(a)) ||
-          b.created_at.localeCompare(a.created_at) ||
-          b.id - a.id
-        : sort === 'taken_old'
-          ? photoDay(a).localeCompare(photoDay(b)) ||
-            a.created_at.localeCompare(b.created_at) ||
-            a.id - b.id
-          : sort === 'az'
-            ? a.title.localeCompare(b.title, 'de')
-            : sort === 'old'
-              ? a.created_at.localeCompare(b.created_at)
-              : b.created_at.localeCompare(a.created_at),
+  const rows: Row[] = useMemo(
+    () =>
+      (query.data?.photos || [])
+        .filter(
+          (p: Row) =>
+            (!search ||
+              [p.title, p.description, p.filename, ...p.tags.map((t: Row) => t.name)]
+                .join(' ')
+                .toLocaleLowerCase('de')
+                .includes(search.toLocaleLowerCase('de'))) &&
+            tagIds.every((id) => p.tags.some((t: Row) => String(t.id) === id)),
+        )
+        .sort((a: Row, b: Row) =>
+          sort === 'taken_new'
+            ? photoDay(b).localeCompare(photoDay(a)) ||
+              b.created_at.localeCompare(a.created_at) ||
+              b.id - a.id
+            : sort === 'taken_old'
+              ? photoDay(a).localeCompare(photoDay(b)) ||
+                a.created_at.localeCompare(b.created_at) ||
+                a.id - b.id
+              : sort === 'az'
+                ? a.title.localeCompare(b.title, 'de')
+                : sort === 'old'
+                  ? a.created_at.localeCompare(b.created_at)
+                  : b.created_at.localeCompare(a.created_at),
+        ),
+    [query.data?.photos, search, tagIds, sort],
+  );
+
+  const [shownCount, setShownCount] = useState(60);
+  const scrollRoot = useRef<HTMLDivElement>(null),
+    more = useRef<HTMLButtonElement>(null);
+  useEffect(() => setShownCount(60), [search, tagIds, sort, source?.type, source?.id]);
+  useEffect(() => {
+    if (!more.current || !scrollRoot.current || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) setShownCount((count) => count + 60);
+      },
+      { root: scrollRoot.current, rootMargin: '300px' },
     );
+    observer.observe(more.current);
+    return () => observer.disconnect();
+  }, [shownCount, rows.length]);
+  const selectedIds = useMemo(() => new Set(selected), [selected]);
   const selecting = pick || bulkMode;
   const visibleIds = new Set(rows.map((row) => row.id));
   const visibleSelection = selected.filter((id) => visibleIds.has(id));
@@ -480,7 +495,7 @@ function PhotoCollection({
             {rows.length} Fotos · Unterstützt:{' '}
             {(formats.data?.formats || []).map((format: Row) => format.label).join(', ') ||
               'Formate werden geladen …'}{' '}
-            · Originale bleiben auch unter Dokumente erhalten.
+            · Originale bleiben unverändert gespeichert.
           </Text>
           {pick && (
             <Group>
@@ -504,15 +519,15 @@ function PhotoCollection({
               </Button>
             </Group>
           )}
-          <div className="photo-scroll">
+          <div className="photo-scroll" ref={scrollRoot}>
             <SimpleGrid cols={{ base: 2, sm: 3, lg: 5 }} spacing="sm">
-              {rows.map((p) => (
+              {rows.slice(0, shownCount).map((p) => (
                 <Paper
                   withBorder
                   key={p.id}
                   className={
                     'photo-card' +
-                    (selecting && selected.includes(p.id) ? ' photo-card-selected' : '')
+                    (selecting && selectedIds.has(p.id) ? ' photo-card-selected' : '')
                   }
                 >
                   <UnstyledButton
@@ -520,7 +535,7 @@ function PhotoCollection({
                     onClick={() =>
                       selecting
                         ? setSelected(
-                            selected.includes(p.id)
+                            selectedIds.has(p.id)
                               ? selected.filter((x) => x !== p.id)
                               : selected.length < 500
                                 ? [...selected, p.id]
@@ -531,13 +546,18 @@ function PhotoCollection({
                     aria-label={
                       selecting ? 'Foto auswählen: ' + p.title : 'Foto öffnen: ' + p.title
                     }
-                    aria-pressed={selecting ? selected.includes(p.id) : undefined}
+                    aria-pressed={selecting ? selectedIds.has(p.id) : undefined}
                   >
                     <div className="photo-image-wrap">
-                      <img src={projectURL(p.thumbnail_url)} alt={p.title} loading="lazy" />
+                      <img
+                        src={projectURL(p.thumbnail_url)}
+                        alt={p.title}
+                        loading="lazy"
+                        decoding="async"
+                      />
                       {selecting && (
                         <Checkbox
-                          checked={selected.includes(p.id)}
+                          checked={selectedIds.has(p.id)}
                           readOnly
                           tabIndex={-1}
                           aria-hidden
@@ -585,6 +605,16 @@ function PhotoCollection({
                 </Paper>
               ))}
             </SimpleGrid>
+            {shownCount < rows.length && (
+              <Button
+                ref={more}
+                variant="subtle"
+                fullWidth
+                onClick={() => setShownCount((count) => count + 60)}
+              >
+                Weitere Fotos anzeigen ({rows.length - shownCount})
+              </Button>
+            )}
             {!rows.length && (
               <Paper withBorder p="xl">
                 <Stack align="center" gap="sm">
@@ -637,15 +667,13 @@ function PhotoDetails({ id, onClose }: { id: number; onClose: () => void }) {
       queryKey: ['photo-sources', projectID],
       queryFn: () => api('/api/photos/sources'),
     });
-  const [busy, setBusy] = useState(false),
-    [failure, setFailure] = useState<unknown>(null),
-    [targets, setTargets] = useState<string[]>([]),
+  const [targets, setTargets] = useState<string[]>([]),
     [ready, setReady] = useState(false);
   const changed = usePhotoChanges(),
     ask = useConfirm(),
     confirming = useConfirmVisible(),
-    navigate = useNavigate(),
-    operation = useRef(false);
+    navigate = useNavigate();
+  const { busy, failure, run } = useAsyncAction({ onSuccess: changed });
   const form = useForm({
       initialValues: {
         title: '',
@@ -672,21 +700,6 @@ function PhotoDetails({ id, onClose }: { id: number; onClose: () => void }) {
   async function close() {
     if (!busy && (!form.isDirty() || (await ask('Ungespeicherte Fotodaten verwerfen?')))) onClose();
   }
-  async function run(fn: () => Promise<void>) {
-    if (operation.current) return;
-    operation.current = true;
-    setBusy(true);
-    setFailure(null);
-    try {
-      await fn();
-      await changed();
-    } catch (e) {
-      setFailure(e);
-    } finally {
-      operation.current = false;
-      setBusy(false);
-    }
-  }
   return (
     <Modal
       opened
@@ -695,7 +708,8 @@ function PhotoDetails({ id, onClose }: { id: number; onClose: () => void }) {
       zIndex={430}
       closeOnClickOutside={false}
       closeOnEscape={!busy && !confirming}
-      withCloseButton={!busy}
+      trapFocus={!confirming}
+      closeButtonProps={{ disabled: busy }}
       onClose={() => void close()}
     >
       <ErrorBox value={failure || query.error} />
@@ -704,7 +718,7 @@ function PhotoDetails({ id, onClose }: { id: number; onClose: () => void }) {
       ) : (
         <div className="photo-detail">
           <div className="photo-detail-image">
-            <img src={projectURL(p.image_url)} alt={p.title} />
+            <img src={projectURL(p.image_url)} alt={p.title} decoding="async" />
             <Button
               component="a"
               href={projectURL(p.original_url)}
@@ -828,7 +842,7 @@ function PhotoDetails({ id, onClose }: { id: number; onClose: () => void }) {
         </div>
       )}
       <Group justify="space-between" mt="md">
-        <Tooltip label="Das Original bleibt unter Dokumente erhalten. Verknüpfte Fotos zuerst lösen.">
+        <Tooltip label="Das Original bleibt im Projektspeicher erhalten. Verknüpfte Fotos zuerst lösen.">
           <Button
             variant="subtle"
             color="red"
@@ -838,7 +852,7 @@ function PhotoDetails({ id, onClose }: { id: number; onClose: () => void }) {
               void run(async () => {
                 if (
                   !(await ask(
-                    'Foto aus der Bibliothek entfernen? Das Original bleibt unter Dokumente erhalten.',
+                    'Foto aus der Bibliothek entfernen? Das Original bleibt im Projektspeicher erhalten.',
                   ))
                 )
                   return;
@@ -880,34 +894,25 @@ function TagManager({ onClose }: { onClose: () => void }) {
     ask = useConfirm(),
     confirming = useConfirmVisible();
   const [name, setName] = useState(''),
-    [id, setID] = useState<number | null>(null),
-    [busy, setBusy] = useState(false),
-    [failure, setFailure] = useState<unknown>(null),
-    operation = useRef(false);
-  async function run(fn: () => Promise<void>) {
-    if (operation.current) return;
-    operation.current = true;
-    setBusy(true);
-    setFailure(null);
-    try {
-      await fn();
-      await changed();
-    } catch (e) {
-      setFailure(e);
-    } finally {
-      operation.current = false;
-      setBusy(false);
-    }
-  }
+    [id, setID] = useState<number | null>(null);
+  const { busy, failure, run } = useAsyncAction({ onSuccess: changed });
+  const dirtyTag =
+    id !== null ? name !== query.data?.tags?.find((tag: Row) => tag.id === id)?.name : !!name;
+  useDirtyGuard(dirtyTag);
   return (
     <Modal
       opened
       title="Foto-Tags verwalten"
+      trapFocus={!confirming}
+      closeButtonProps={{ disabled: busy }}
       zIndex={460}
       closeOnClickOutside={false}
       closeOnEscape={!busy && !confirming}
       onClose={() => {
-        if (!busy) onClose();
+        if (!busy)
+          void (async () => {
+            if (!dirtyTag || (await ask('Ungespeicherte Tagänderungen verwerfen?'))) onClose();
+          })();
       }}
     >
       <Stack>

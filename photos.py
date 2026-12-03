@@ -12,7 +12,9 @@ from pathlib import Path
 from uuid import uuid4
 from flask import jsonify, request, send_file
 from PIL import Image, ImageOps, UnidentifiedImageError
-from sqlalchemy import select, event
+from sqlalchemy import select, event, func
+from sqlalchemy.orm import lazyload
+from photo_previews import preview_key, cached_preview
 from multi_projects import ProjectSession, current_project_id
 from project_documents import plain
 from project_lifecycle import sqlite_write_lock
@@ -116,13 +118,13 @@ def register_photos(r):
         kind=body.get('source_type');ident=body.get('source_id')
         if optional and not kind and ident is None:return None
         target(kind,ident);return kind,ident
-    def wire(p):
+    def wire(p, resolved=None):
         doc=p.document
         if not doc or doc.project_id!=current_project_id():raise ValueError('Ungültige Foto-Dateizuordnung.')
         return dict(id=p.id,title=p.title,description=p.description,taken_on=stored_capture_date(r.PROJECT_DOCUMENT_ROOT,doc.stored_name),revision=p.revision,created_at=p.created_at.isoformat(),filename=doc.original_name,document_id=doc.id,
                     tags=[dict(id=x.tag.id,name=x.tag.name) for x in p.tag_links if x.tag.project_id==current_project_id()],
-                    links=[{**(info(x.source_type,x.source_id) or dict(type=x.source_type,id=x.source_id,label='Objekt nicht mehr vorhanden',url='')),'link_id':x.id} for x in p.links],
-                    thumbnail_url=f'/api/photos/{p.id}/image?size=thumb',image_url=f'/api/photos/{p.id}/image',original_url=f'/api/photos/{p.id}/original')
+                    links=[{**((resolved.get((x.source_type,x.source_id)) if resolved is not None else info(x.source_type,x.source_id)) or dict(type=x.source_type,id=x.source_id,label='Objekt nicht mehr vorhanden',url='')),'link_id':x.id} for x in p.links],
+                    thumbnail_url=f'/api/photos/{p.id}/image?size=thumb&v={p.digest}',image_url=f'/api/photos/{p.id}/image?v={p.digest}',original_url=f'/api/photos/{p.id}/original')
     def ensure_photo(doc):
         if doc.extension.lower() not in IMAGE_EXTENSIONS:return None
         found=db.session.scalar(select(ProjectPhoto).where(ProjectPhoto.digest==doc.digest))
@@ -167,6 +169,26 @@ def register_photos(r):
     @app.get('/api/photos/formats')
     def photo_formats():return jsonify(capabilities())
 
+    def resolve_sources(photos):
+        grouped={}
+        for item in photos:
+            for link in item.links:grouped.setdefault(link.source_type,set()).add(link.source_id)
+        resolved={}
+        for kind,ids in grouped.items():
+            if kind not in sources:continue
+            model,label,url=sources[kind];ordered=list(ids)
+            for start in range(0,len(ordered),400):
+                for obj in db.session.scalars(select(model).options(lazyload('*')).where(model.id.in_(ordered[start:start+400]))):
+                    resolved[(kind,obj.id)]=dict(type=kind,id=obj.id,kind=getattr(obj,'kind',''),label=label(obj),url=url(obj))
+        return resolved
+
+    @app.get('/api/photos/counts')
+    def photo_counts():
+        rows=db.session.execute(select(PhotoObjectLink.source_type,PhotoObjectLink.source_id,func.count(PhotoObjectLink.id))
+            .join(ProjectPhoto,ProjectPhoto.id==PhotoObjectLink.photo_id)
+            .group_by(PhotoObjectLink.source_type,PhotoObjectLink.source_id))
+        return jsonify(counts={kind+':'+str(ident):count for kind,ident,count in rows})
+
     @app.get('/api/photos')
     def photo_list():
         query=select(ProjectPhoto).order_by(ProjectPhoto.created_at.desc(),ProjectPhoto.id.desc())
@@ -174,14 +196,16 @@ def register_photos(r):
             if request.args.get('source_type'):
                 kind=request.args['source_type'];ident=int(request.args.get('source_id','0'));target(kind,ident)
                 query=query.where(ProjectPhoto.id.in_(select(PhotoObjectLink.photo_id).where(PhotoObjectLink.source_type==kind,PhotoObjectLink.source_id==ident)))
-            return jsonify(photos=[wire(x) for x in db.session.scalars(query).unique()])
+            items=list(db.session.scalars(query).unique());resolved=resolve_sources(items)
+            return jsonify(photos=[wire(x,resolved) for x in items])
         except (ValueError,TypeError) as exc:return jsonify(error=str(exc)),400
     @app.get('/api/photos/sources')
     def photo_sources():
-        return jsonify(sources=[info(kind,obj.id) for kind,(model,_,__) in sources.items() for obj in db.session.scalars(select(model).order_by(model.id.desc()))])
+        return jsonify(sources=[dict(type=kind,id=obj.id,kind=getattr(obj,'kind',''),label=label(obj),url=url(obj)) for kind,(model,label,url) in sources.items() for obj in db.session.scalars(select(model).options(lazyload('*')).order_by(model.id.desc()))])
     @app.get('/api/photo-tags')
     def tag_list():
-        return jsonify(tags=[dict(id=x.id,name=x.name,count=db.session.query(PhotoTagging).filter_by(tag_id=x.id).count()) for x in db.session.scalars(select(PhotoTag).order_by(PhotoTag.name))])
+        counts=select(PhotoTagging.tag_id,func.count(PhotoTagging.id).label('total')).group_by(PhotoTagging.tag_id).subquery()
+        return jsonify(tags=[dict(id=tag.id,name=tag.name,count=count or 0) for tag,count in db.session.execute(select(PhotoTag,counts.c.total).outerjoin(counts,PhotoTag.id==counts.c.tag_id).order_by(PhotoTag.name))])
     @app.post('/api/photo-tags')
     @app.route('/api/photo-tags/<int:ident>',methods=['PATCH','DELETE'])
     def tag_edit(ident=None):
@@ -396,14 +420,19 @@ def register_photos(r):
     @app.get('/api/photos/<int:ident>/image')
     def photo_image(ident):
         try:
-            p=photo(ident);path=file_path(p);edge=360 if request.args.get('size')=='thumb' else 1800
-            with warnings.catch_warnings():
-                warnings.simplefilter('error',Image.DecompressionBombWarning)
-                with Image.open(path) as image:
-                    image=ImageOps.exif_transpose(image);image.thumbnail((edge,edge));out=BytesIO()
-                    if image.mode not in ('RGB','RGBA'):image=image.convert('RGBA' if 'transparency' in image.info else 'RGB')
-                    image.save(out,format='WEBP',quality=85,icc_profile=image.info.get('icc_profile'))
-            out.seek(0);response=send_file(out,mimetype='image/webp',etag=p.digest+'-'+str(edge),max_age=86400);response.headers['X-Content-Type-Options']='nosniff';response.cache_control.public=False;response.cache_control.private=True;return response
+            p=db.session.scalar(select(ProjectPhoto).options(lazyload(ProjectPhoto.tag_links),lazyload(ProjectPhoto.links)).where(ProjectPhoto.id==ident))
+            if p is None:raise ValueError('Foto nicht gefunden.')
+            path=file_path(p);edge=360 if request.args.get('size')=='thumb' else 1800
+            key=preview_key(path,current_project_id(),p.id,p.digest,edge)
+            # Authenticate and validate the original first, even for conditional/cache hits.
+            if request.if_none_match.contains(key):
+                response=app.response_class(status=304);response.set_etag(key)
+            else:
+                directory=r.PROJECT_DOCUMENT_ROOT.parent.parent/'.runtime'/'photo-previews'/str(current_project_id())
+                raw=cached_preview(directory,key,path,edge)
+                response=send_file(BytesIO(raw),mimetype='image/webp',etag=key,max_age=86400)
+            response.headers['X-Content-Type-Options']='nosniff';response.cache_control.public=False;response.cache_control.private=True;response.cache_control.max_age=0;response.cache_control.must_revalidate=True
+            return response
         except (ValueError,OSError,Image.DecompressionBombWarning,Image.DecompressionBombError):return jsonify(error='Das Originalfoto fehlt oder ist nicht lesbar.'),404
     @app.get('/api/photos/<int:ident>/original')
     def photo_original(ident):

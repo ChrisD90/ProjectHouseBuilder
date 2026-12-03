@@ -148,3 +148,28 @@ Fotoänderungen verwenden Revisionskennungen gegen veraltete Schreibstände.
 Schreiboperationen teilen die Projektsperre. Bilder eines anderen Projekts können
 weder abgerufen noch zugeordnet werden. Die Originaldateien des Nutzers werden
 nicht durch Tests oder Migrationen bearbeitet.
+
+## Ladeverhalten und Vorschau-Cache
+
+Die Galerie baut zunächst 60 Kacheln auf und ergänzt beim Scrollen automatisch
+weitere Gruppen. Suche, Sortierung und Sammelauswahl beziehen sich weiterhin auf
+alle geladenen Fotometadaten. Bild-Decodierung erfolgt asynchron. Wiederkehrende
+Objekt-Fotozähler verwenden eine gemeinsam abgefragte Zählübersicht statt einzelner
+vollständiger Fotolisten. Metadaten werden kurz im Browser zwischengespeichert und
+nach Uploads oder Änderungen gezielt invalidiert.
+
+Die API lädt Verknüpfungsziele gebündelt je Objekttyp; Tagzähler entstehen in einer
+Gruppenabfrage. Vorschaubilder und große Ansichten werden einmalig als WebP erzeugt
+und unter `.runtime/photo-previews/<Projekt-ID>/` neben dem Datenverzeichnis
+abgelegt. Der Schlüssel berücksichtigt Projekt, Foto, Dateisignatur, Inhaltshash
+und Vorschaugröße. Gleichzeitige Abrufe derselben Vorschau teilen eine Erzeugung;
+Dateien werden atomar ersetzt. JPEGs nutzen verkleinertes Decodieren, sofern der
+Decoder es unterstützt.
+
+Der Cache ist vollständig regenerierbar, gehört nicht in Backups und verändert
+keine Originale. Seine Bereinigung begrenzt ihn pro Projekt auf ungefähr 512 MiB
+bzw. 4.000 Dateien (Prüfung höchstens einmal pro Minute). Kann er nicht geschrieben
+werden, wird die Vorschau weiterhin direkt erzeugt. Browser dürfen nur abgeleitete
+Bilder privat mit ETag zwischenspeichern und müssen jeden erneuten Abruf validieren.
+Auch ein Cache-Treffer prüft zuerst die aktuelle Projektzuordnung und das Original.
+Originaldownloads und die übrigen APIs behalten `no-store`.

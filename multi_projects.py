@@ -142,7 +142,11 @@ def install_project_scope(app, db, Project):
     @app.after_request
     def scope_response(response):
         if request.path.startswith('/api/'):
-            response.headers['Cache-Control']='no-store'
+            # Only derived photos may use private conditional caching. Every reuse
+            # revalidates project ownership and original availability at the server.
+            if request.endpoint=='photo_image' and response.status_code in (200,304):
+                response.headers['Cache-Control']='private, max-age=0, must-revalidate'
+            else:response.headers['Cache-Control']='no-store'
             response.vary.add('X-PHB-Project')
             if current_project_id()!=1 and response.is_json:
                 from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode

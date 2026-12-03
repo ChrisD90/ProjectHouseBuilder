@@ -1,3 +1,4 @@
+import { useAsyncAction } from './use-async-action';
 import { SourcePhotoSection } from './photos';
 import { DraftTools } from './draft-tools';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -191,7 +192,6 @@ export function Rooms() {
   const [params, setParams] = useSearchParams();
   const [opened, setOpened] = useState(false),
     [id, setId] = useState<number | null>(null),
-    [busy, setBusy] = useState(false),
     [showPoints, setShowPoints] = useState(false),
     [search, setSearch] = useState(''),
     [savedRoute, setSavedRoute] = useState<number | null>(null);
@@ -250,10 +250,10 @@ export function Rooms() {
     const row = rows.find((x) => String(x.id) === target);
     if (row && !opened) edit(row);
   }, [params.get('record'), query.dataUpdatedAt]);
+  const { busy, run } = useAsyncAction({ onError: error });
   async function save() {
     if (!valid || !form.values.title.trim()) return;
-    setBusy(true);
-    try {
+    await run(async () => {
       const result = await api(
         '/api/companion/records' + (id ? '/' + id : ''),
         id ? 'PATCH' : 'POST',
@@ -273,11 +273,7 @@ export function Rooms() {
       setSavedRoute(result.record.id);
       await cache.invalidateQueries({ queryKey: ['companion'] });
       success('Raum gespeichert.');
-    } catch (e) {
-      error(e);
-    } finally {
-      setBusy(false);
-    }
+    });
   }
   async function remove() {
     if (
@@ -287,8 +283,7 @@ export function Rooms() {
       ))
     )
       return;
-    setBusy(true);
-    try {
+    await run(async () => {
       await api(
         '/api/companion/records/' + id,
         'DELETE',
@@ -299,11 +294,7 @@ export function Rooms() {
       setOpened(false);
       await cache.invalidateQueries({ queryKey: ['companion'] });
       success('Raum gelöscht.');
-    } catch (e) {
-      error(e);
-    } finally {
-      setBusy(false);
-    }
+    });
   }
   return (
     <Stack>

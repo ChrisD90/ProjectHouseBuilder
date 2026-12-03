@@ -17,11 +17,16 @@ export async function api<T = Row>(
   extraHeaders: Record<string, string> = {},
   options: { readOnly?: boolean } = {},
 ): Promise<T> {
+  method = method.toUpperCase();
+  const readOnly =
+    method === 'POST' &&
+    (/^\/api\/finance-scenarios\/\d+\/preview$/.test(path) ||
+      path === '/api/calendar-hours/preview');
   const form = body instanceof FormData;
   const headers: Record<string, string> = { 'X-PHB-Project': String(projectID), ...extraHeaders };
   if (body !== undefined && !form) headers['Content-Type'] = 'application/json';
   if (ai) headers['X-PHB-AI'] = '1';
-  const mutation = !options.readOnly && !['GET', 'HEAD'].includes(method);
+  const mutation = !options.readOnly && !readOnly && !['GET', 'HEAD', 'OPTIONS'].includes(method);
   if (mutation) writes++;
   try {
     const r = await fetch(path, {

@@ -54,7 +54,7 @@ def capture_exif(image):
     return exif.tobytes()
 
 
-@lru_cache(maxsize=512)
+@lru_cache(maxsize=4096)
 def _file_capture_date(path,modified,size):
     # File signature changes on restore; cached dates never outlive a replaced file.
     try:

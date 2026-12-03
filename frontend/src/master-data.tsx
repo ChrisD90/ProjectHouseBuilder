@@ -1,3 +1,4 @@
+import { useAsyncAction } from './use-async-action';
 import { notifyCompanyFavorites } from './presentation';
 import './master-data.css';
 import {
@@ -76,8 +77,6 @@ export function MasterData() {
     [tab, setTab] = useState<string | null>('companies'),
     [record, setRecord] = useState<Row | null>(null),
     [opened, setOpened] = useState(false),
-    [busy, setBusy] = useState(false),
-    [failure, setFailure] = useState<unknown>(null),
     [reference, setReference] = useState<{
       kind: string;
       id?: number;
@@ -140,12 +139,11 @@ export function MasterData() {
       setParams(next, { replace: true });
     }
   }
+  const { busy, failure, setFailure, run } = useAsyncAction();
   async function save() {
     if (busy) return;
     if (form.validate().hasErrors) return;
-    setBusy(true);
-    setFailure(null);
-    try {
+    await run(async () => {
       const savedCompany = await api(
         '/api/contractors' + (record ? '/' + record.id : ''),
         record ? 'PUT' : 'POST',
@@ -160,11 +158,7 @@ export function MasterData() {
           () => navigate('/belege/' + receipt + '?new_company_id=' + savedCompany.contractor.id),
           0,
         );
-    } catch (e) {
-      setFailure(e);
-    } finally {
-      setBusy(false);
-    }
+    });
   }
   async function remove() {
     if (busy) return;
@@ -173,22 +167,16 @@ export function MasterData() {
       !(await ask('Firma endgültig löschen? Verknüpfte Firmen können nicht gelöscht werden.'))
     )
       return;
-    setBusy(true);
-    try {
+    await run(async () => {
       await api('/api/contractors/' + record.id, 'DELETE');
       closeCompany();
       await cache.invalidateQueries({ queryKey: ['master'] });
-    } catch (e) {
-      setFailure(e);
-    } finally {
-      setBusy(false);
-    }
+    });
   }
   async function referenceSave() {
     if (busy) return;
     if (!reference) return;
-    setBusy(true);
-    try {
+    await run(async () => {
       await api(
         '/api/' + reference.kind + (reference.id ? '/' + reference.id : ''),
         reference.id ? 'PATCH' : 'POST',
@@ -196,11 +184,7 @@ export function MasterData() {
       );
       setReference(null);
       await cache.invalidateQueries({ queryKey: ['master'] });
-    } catch (e) {
-      error(e);
-    } finally {
-      setBusy(false);
-    }
+    });
   }
   async function restore(kind: string) {
     if (
@@ -219,9 +203,7 @@ export function MasterData() {
   }
   async function researchCompany() {
     if (busy) return;
-    setBusy(true);
-    setFailure(null);
-    try {
+    await run(async () => {
       const selection = (window as any).PHBReactBridge.ai.selection();
       const data = await api(
         '/api/contractors/research',
@@ -236,11 +218,7 @@ export function MasterData() {
       setResults(data.results);
       if (!data.results.length)
         setFailure(new Error('Keine belegten Treffer gefunden. Namen oder Ort präzisieren.'));
-    } catch (e) {
-      setFailure(e);
-    } finally {
-      setBusy(false);
-    }
+    });
   }
   const data = query.data || { companies: [], trades: [], categories: [] };
   const filtered = (data.companies as Row[]).filter((c) =>
@@ -584,6 +562,7 @@ export function MasterData() {
             referenceSave();
           }}
         >
+          <ErrorBox value={failure} />
           <TextInput
             label="Name"
             required

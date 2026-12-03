@@ -1,3 +1,4 @@
+import { useAsyncAction } from './use-async-action';
 import { displayDate } from './presentation';
 import { companyChoices } from './presentation';
 import {
@@ -114,8 +115,7 @@ export function ProjectCalendar() {
     [selected, setSelected] = useState<number | null>(null);
   const [scope, setScope] = useState<string>('one'),
     [keepHours, setKeepHours] = useState(true);
-  const [busy, setBusy] = useState(false),
-    [failure, setFailure] = useState<unknown>(null);
+
   const days = calendarDays(anchor, view);
   const events = useQuery({
     queryKey: ['calendar-events', days[0], days.at(-1)],
@@ -209,6 +209,7 @@ export function ProjectCalendar() {
     processedRoute.current = '';
     setParams(next, { replace: true });
   }, [opened]);
+  const { busy, failure, setFailure, run } = useAsyncAction();
   async function repeat() {
     if (
       !selected ||
@@ -218,8 +219,7 @@ export function ProjectCalendar() {
       ))
     )
       return;
-    setBusy(true);
-    try {
+    await run(async () => {
       await api('/api/calendar-events/' + selected + '/repeat', 'POST', {
         confirm: true,
         count: Number(repeatCount),
@@ -227,17 +227,11 @@ export function ProjectCalendar() {
       });
       await cache.invalidateQueries({ queryKey: ['calendar-events'] });
       success('Terminserie angelegt.');
-    } catch (e) {
-      setFailure(e);
-    } finally {
-      setBusy(false);
-    }
+    });
   }
   async function save(values: EventForm) {
     if (busy) return;
-    setBusy(true);
-    setFailure(null);
-    try {
+    await run(async () => {
       const impact = selected
         ? await api('/api/calendar-events/' + selected + '/impact?scope=' + scope)
         : null;
@@ -293,40 +287,28 @@ export function ProjectCalendar() {
         ),
       );
       success('Termin gespeichert.');
-    } catch (e) {
-      setFailure(e);
-    } finally {
-      setBusy(false);
-    }
+    });
   }
   async function remove() {
-    if (!selected || busy) return;
-    let impact;
-    try {
-      impact = await api('/api/calendar-events/' + selected + '/impact?scope=' + scope);
-    } catch (e) {
-      setFailure(e);
-      return;
-    }
-    if (
-      !(await ask({
-        title: 'Termin löschen',
-        confirmLabel: 'Löschen',
-        message:
-          impact.event_count +
-          ' Termin(e) löschen? ' +
-          impact.confirmed_minutes / 60 +
-          ' erfasste Stunden werden ' +
-          (keepHours ? 'als unabhängige Ist-Stunden erhalten.' : 'gemeinsam gelöscht.') +
-          ' ' +
-          impact.planned_minutes / 60 +
-          ' geplante Stunden entfallen.',
-      }))
-    )
-      return;
-    setBusy(true);
-    setFailure(null);
-    try {
+    if (!selected) return;
+    await run(async () => {
+      const impact = await api('/api/calendar-events/' + selected + '/impact?scope=' + scope);
+      if (
+        !(await ask({
+          title: 'Termin löschen',
+          confirmLabel: 'Löschen',
+          message:
+            impact.event_count +
+            ' Termin(e) löschen? ' +
+            impact.confirmed_minutes / 60 +
+            ' erfasste Stunden werden ' +
+            (keepHours ? 'als unabhängige Ist-Stunden erhalten.' : 'gemeinsam gelöscht.') +
+            ' ' +
+            impact.planned_minutes / 60 +
+            ' geplante Stunden entfallen.',
+        }))
+      )
+        return;
       await api('/api/calendar-events/' + selected, 'DELETE', {
         scope,
         time_action: keepHours ? 'keep' : 'delete',
@@ -340,11 +322,7 @@ export function ProjectCalendar() {
         ),
       );
       success('Termin gelöscht.');
-    } catch (e) {
-      setFailure(e);
-    } finally {
-      setBusy(false);
-    }
+    });
   }
   const selectedTrade = trades.data?.trades.find((item) => String(item.id) === trade);
   const matchesFilters = (event: CalendarEvent) =>

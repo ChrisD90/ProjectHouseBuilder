@@ -237,3 +237,45 @@ class PhotoIntegrityTest(unittest.TestCase):
         foreign=self.client.post('/api/photos',headers={'X-PHB-Project':str(other)},data={'files':(BytesIO(self.raw),'Eigenes.png')})
         self.assertEqual(foreign.status_code,201,foreign.json);self.assertEqual(foreign.json['files'][0]['status'],'created')
         self.assertNotEqual(foreign.json['photos'][0]['id'],repeat.json['photos'][0]['id'])
+
+    def test_derivative_cache_conditional_requests_and_counts_are_project_safe(self):
+        import photo_previews
+        work=b.ProjectWork(kind='note',title='Baufortschritt',body='')
+        b.db.session.add(work);b.db.session.commit();wid=work.id
+        p=self.upload(('work',wid));url='/api/photos/'+str(p['id'])+'/image?size=thumb'
+        original=self.store/b.db.session.get(b.ProjectDocument,p['document_id']).stored_name
+        before=original.read_bytes()
+        with patch.object(photo_previews,'render_preview',wraps=photo_previews.render_preview) as render:
+            first=self.client.get(url);self.assertEqual(first.status_code,200);etag=first.headers['ETag']
+            cached=self.client.get(url);self.assertEqual(cached.data,first.data);self.assertEqual(render.call_count,1)
+            conditional=self.client.get(url,headers={'If-None-Match':etag});self.assertEqual(conditional.status_code,304);self.assertEqual(render.call_count,1)
+            self.assertIn('private',first.headers['Cache-Control'])
+            counts=self.client.get('/api/photos/counts').json['counts'];self.assertEqual(counts['work:'+str(wid)],1)
+            other=self.client.post('/api/projects',json={'title':'Anderes Projekt'}).json['project']['id'];headers={'X-PHB-Project':str(other),'If-None-Match':etag}
+            self.assertEqual(self.client.get(url,headers=headers).status_code,404)
+            self.assertEqual(self.client.get('/api/photos/counts',headers=headers).json['counts'],{})
+            original.unlink()
+            self.assertEqual(self.client.get(url,headers={'If-None-Match':etag}).status_code,404,'Cache must never bypass original-file checks')
+            original.write_bytes(before)
+            rebuilt=self.client.get(url,headers={'If-None-Match':etag});self.assertEqual(rebuilt.status_code,200);self.assertNotEqual(rebuilt.headers['ETag'],etag)
+            self.assertEqual(render.call_count,2);self.assertEqual(original.read_bytes(),before)
+        self.assertFalse(any('photo-previews' in str(path) for path in self.store.rglob('*')))
+
+    def test_photo_lists_batch_shared_references_instead_of_one_query_per_photo(self):
+        from sqlalchemy import event
+        work=b.ProjectWork(kind='note',title='Gemeinsame Notiz',body='')
+        b.db.session.add(work);b.db.session.commit();wid=work.id
+        self.upload(('work',wid))
+        statements=[]
+        def count(connection,cursor,statement,parameters,context,executemany):
+            if statement.lstrip().upper().startswith('SELECT'):statements.append(statement)
+        event.listen(b.db.engine,'before_cursor_execute',count)
+        try:
+            self.client.get('/api/photos');baseline=len(statements)
+            for index in range(12):
+                out=BytesIO();Image.new('RGB',(20,20),(index,20,20)).save(out,format='PNG');self.raw=out.getvalue();self.upload(('work',wid))
+            b.db.session.remove();statements.clear()
+            result=self.client.get('/api/photos');self.assertEqual(len(result.json['photos']),13)
+            self.assertLessEqual(len(statements),baseline+2,'Queries must not grow with repeated references to the same object')
+            self.assertTrue(all(item['links'][0]['label']=='Notiz · Gemeinsame Notiz' for item in result.json['photos']))
+        finally:event.remove(b.db.engine,'before_cursor_execute',count)

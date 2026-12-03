@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react';
+import { useAsyncAction } from './use-async-action';
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   Alert,
@@ -38,11 +39,9 @@ export function PhotoBulk({
     [objects, setObjects] = useState<string[]>([]),
     [tagAction, setTagAction] = useState<string | null>('add'),
     [roomAction, setRoomAction] = useState<string | null>('add'),
-    [objectAction, setObjectAction] = useState<string | null>('add'),
-    [busy, setBusy] = useState(false),
-    [failure, setFailure] = useState<unknown>(null);
-  const lock = useRef(false),
-    ask = useConfirm(),
+    [objectAction, setObjectAction] = useState<string | null>('add');
+  const { busy, failure, run } = useAsyncAction();
+  const ask = useConfirm(),
     confirming = useConfirmVisible(),
     dirty = names.length + rooms.length + objects.length > 0;
   useDirtyGuard(dirty);
@@ -55,11 +54,8 @@ export function PhotoBulk({
   const options = (rows: Row[]) =>
     rows.map((item) => ({ value: item.type + ':' + item.id, label: item.label }));
   async function save() {
-    if (lock.current || !dirty) return;
-    lock.current = true;
-    setBusy(true);
-    setFailure(null);
-    try {
+    if (!dirty) return;
+    await run(async () => {
       const convert = (values: string[]) =>
         values.map((value) => {
           const [type, id] = value.split(':');
@@ -78,13 +74,11 @@ export function PhotoBulk({
           ...(objectAction === 'remove' ? objects : []),
         ]),
       });
+      setNames([]);
+      setRooms([]);
+      setObjects([]);
       await onSaved(result);
-    } catch (e) {
-      setFailure(e);
-    } finally {
-      lock.current = false;
-      setBusy(false);
-    }
+    });
   }
   return (
     <Modal

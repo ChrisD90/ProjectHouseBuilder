@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react';
+import { useAsyncAction } from './use-async-action';
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   Alert,
@@ -46,11 +47,9 @@ export function PhotoUpload({
     [names, setNames] = useState<string[]>([]),
     [targets, setTargets] = useState<string[]>(initial),
     [compression, setCompression] = useState<string | null>('original'),
-    [busy, setBusy] = useState(false),
-    [failure, setFailure] = useState<unknown>(null),
     [report, setReport] = useState<Row[]>([]);
-  const lock = useRef(false),
-    ask = useConfirm(),
+  const { busy, failure, run } = useAsyncAction();
+  const ask = useConfirm(),
     confirming = useConfirmVisible();
   const dirty = files.length > 0;
   useDirtyGuard(dirty);
@@ -65,11 +64,8 @@ export function PhotoUpload({
       onClose();
   }
   async function submit() {
-    if (lock.current || !files.length) return;
-    lock.current = true;
-    setBusy(true);
-    setFailure(null);
-    try {
+    if (!files.length) return;
+    await run(async () => {
       const body = new FormData();
       files.forEach((file) => body.append('files', file));
       body.set('compression', compression || 'original');
@@ -87,12 +83,7 @@ export function PhotoUpload({
       setReport(result.files || []);
       setFiles([]);
       await onUploaded(result);
-    } catch (e) {
-      setFailure(e);
-    } finally {
-      lock.current = false;
-      setBusy(false);
-    }
+    });
   }
   return (
     <Modal
