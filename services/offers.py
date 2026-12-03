@@ -734,9 +734,53 @@ def register(runtime: ModuleType):
         except (ValueError,TypeError,InvalidOperation) as exc:
             runtime.db.session.rollback();return runtime.jsonify(error=str(exc)),400
 
+    def _apply_editor_totals(offer, values):
+        """Keep position IDs and financial references while editing a simple total."""
+        from decimal import Decimal, ROUND_HALF_UP
+        amounts = {key: runtime._offer_amount(values.get(key), key) for key in ('gross', 'net', 'vat')}
+        if all(amounts[key] == getattr(offer, key) for key in amounts):
+            if amounts['net'] == amounts['gross'] == amounts['vat'] == 0 and str(values.get('amount_tax_rate')) in ('19','7','0'):
+                offer.tax_rate = float(values['amount_tax_rate'])
+            return
+        if any(value is None for value in amounts.values()):
+            raise ValueError('Bitte Brutto, Netto und Umsatzsteuer vollständig eingeben.')
+        gross, net, vat = (Decimal(str(amounts[key])) for key in ('gross', 'net', 'vat'))
+        if gross != net + vat:
+            raise ValueError('Brutto muss Netto plus Umsatzsteuer entsprechen.')
+        selected = str(values.get('amount_tax_rate'))
+        if selected not in ('19', '7', '0', 'manual'):
+            raise ValueError('Bitte einen gültigen Umsatzsteuersatz auswählen.')
+        if selected != 'manual':
+            expected = (net * Decimal(selected) / 100).quantize(Decimal('.01'), rounding=ROUND_HALF_UP)
+            if abs(vat - expected) > Decimal('.01') or (selected == '0' and vat != 0):
+                raise ValueError('Die Beträge passen nicht zum ausgewählten Umsatzsteuersatz.')
+        included = [p for p in offer.positions if not p.optional]
+        if net != Decimal(str(offer.net if offer.net is not None else -1)):
+            if len(included) != 1 or Decimal(str(included[0].quantity or 1)) != 1:
+                raise ValueError('Die Nettosumme bitte über die Einzelpositionen ändern.')
+            included[0].net_amount = float(net)
+            included[0].unit_price = float(net)
+        position_net = sum((Decimal(str(p.net_amount)) for p in included if p.net_amount is not None), Decimal(0))
+        if not included or any(p.net_amount is None for p in included) or position_net != net:
+            raise ValueError('Bitte die Nettobeträge der Einzelpositionen zuerst prüfen.')
+        groups = {}
+        for p in included:
+            name = p.section or 'Weitere Leistungen'
+            groups[name] = groups.get(name, Decimal(0)) + Decimal(str(p.net_amount))
+        for section in offer.sections:
+            section.net = float(groups.pop(section.name, Decimal(0)))
+            section.gross = float((Decimal(str(section.net)) * gross / net).quantize(Decimal('.01'), rounding=ROUND_HALF_UP)) if net else 0
+        for index, (name, amount) in enumerate(groups.items(), len(offer.sections)):
+            offer.sections.append(runtime.OfferSection(name=name, net=float(amount), gross=float((amount * gross / net).quantize(Decimal('.01'), rounding=ROUND_HALF_UP)) if net else 0, sort_order=index, selected=False))
+        values.update(amounts)
+        offer.tax_rate = float(selected) if selected != 'manual' else float(vat / net * 100) if net else 0
+        offer.reconciled = True
+
     @runtime.app.patch('/api/offers/<int:offer_id>/draft')
     def offer_draft_update(offer_id):
-        offer = runtime.db.session.get(runtime.Offer, offer_id)
+        from project_lifecycle import sqlite_write_lock
+        sqlite_write_lock(runtime.db.session.connection());runtime.db.session.expire_all()
+        offer = runtime.db.session.scalar(runtime.select(runtime.Offer).where(runtime.Offer.id == offer_id).with_for_update())
         if not offer:
             return (runtime.jsonify(error='Angebot nicht gefunden.'), 404)
         if offer.status not in ('Entwurf', 'Angebot', 'Abgelehnt', 'Angenommen', 'Beauftragt'):
@@ -746,9 +790,14 @@ def register(runtime: ModuleType):
             return (runtime.jsonify(error='Bitte gültige Angebotsdaten senden.'), 400)
         if 'positions' in values and offer.status != 'Entwurf':
             return (runtime.jsonify(error='Positionen bestehender Angebote bitte über den Positionsdialog bearbeiten.'), 409)
+        if 'amounts_token' in values and values['amounts_token'] != positions_token(offer):
+            return runtime.jsonify(error='Die Positionen wurden inzwischen geändert. Bitte den aktuellen Stand laden; deine Eingaben bleiben erhalten.'),409
         try:
             positions = runtime._validated_offer_positions(values['positions']) if 'positions' in values else None
-            if offer.status != 'Entwurf' and any(key in values and runtime._offer_amount(values[key],key) != getattr(offer,key) for key in ('gross','net','vat')):
+            if 'amounts_token' in values:
+                if positions is not None:raise ValueError('Positionen und Gesamtsumme bitte getrennt bearbeiten.')
+                _apply_editor_totals(offer, values)
+            elif offer.status != 'Entwurf' and any(key in values and runtime._offer_amount(values[key],key) != getattr(offer,key) for key in ('gross','net','vat')):
                 return runtime.jsonify(error='Angebotsbeträge bitte über Positionen bearbeiten.'),409
             own_ids = values.get('own_work_position_ids')
             if 'own_work_position_ids' in values:

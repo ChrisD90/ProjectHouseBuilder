@@ -14,3 +14,5 @@ tax.value='manual';fields.gross.value='1234';context.calculateOfferAmounts(form,
 tax.value='19';fields.gross.value='';context.calculateOfferAmounts(form,'gross');assert.equal(fields.net.value,'');assert.equal(fields.vat.value,'');
 assert.equal(context.offerTaxRate({net:1000,gross:1190}),19);assert.equal(context.offerTaxRate({net:1000,gross:1070}),7);assert.equal(context.offerTaxRate({net:1000,gross:1050}),'manual');assert.equal(context.offerTaxRate({net:1000,gross:1000}),0);
 console.log('PASS actual offer amount calculation: gross/net, 19/7/0%, cent rounding, manual mode, clearing and inferred tax.');
+
+assert.equal(context.offerTaxRate({net:0.01,gross:0.01,vat:0,tax_rate:0}),0);

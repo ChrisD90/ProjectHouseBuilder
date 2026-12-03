@@ -20,16 +20,15 @@
      <button type="submit" class="primary">Dateien analysieren</button><p class="offer-import-status" id="offerImportStatus" role="status">Die Dateien werden nacheinander analysiert. Im Vordergrund öffnet sich danach die Prüfung automatisch. Im Hintergrund kannst du weiterarbeiten und später über die Warteschlange prüfen.</p></form>
    <form id="offerManualForm" class="offer-entry-form offer-manual-form" hidden>
     <label>Firma / Anbieter <select name="contractor_id" id="offerManualContractor" data-offer-company required><option value="">Firma aus Stammdaten auswählen</option></select><small>Fehlt die Firma, kannst du sie hier ausdrücklich neu anlegen.</small></label>
-    <label>Bruttogesamtsumme (€) <input name="gross" inputmode="decimal" required placeholder="z. B. 8.500,00"></label><label>Umsatzsteuer<select data-offer-tax aria-label="Umsatzsteuersatz"><option value="19">19 %</option><option value="7">7 %</option><option value="0">0 %</option><option value="manual">Manuell / gemischt</option></select></label>
+    <label>Bruttogesamtsumme (€) <input name="gross" inputmode="decimal" required placeholder="z. B. 8.500,00"></label><label>Umsatzsteuer<select data-offer-tax aria-label="Umsatzsteuersatz"><option value="19">19 %</option><option value="7">7 %</option><option value="0">0 % / keine Umsatzsteuer</option><option value="manual">Manuell / gemischt</option></select></label>
+    <label>Netto (€) <input name="net" inputmode="decimal"></label><label>MwSt. (€) <input name="vat" inputmode="decimal"></label>
     <label>Gewerk / Kategorie <select name="category" id="offerManualCategory" required></select></label>
     <label>Kostenplanposition (optional) <select name="budget_line_id" id="offerManualBudget"></select></label>
     <label class="offer-wide">Angebots-PDF anhängen (optional)<input name="file" type="file" accept=".pdf,application/pdf"><small>Wird als Original gespeichert. Deine manuell eingetragenen Werte bleiben maßgeblich; es erfolgt keine automatische Analyse.</small></label>
     <details class="offer-manual-more"><summary>Weitere Angaben (optional)</summary><div class="offer-optional-fields">
       <label>Angebotsnummer <input name="number" maxlength="100"></label>
-      <label>Datum <input name="issued" maxlength="20" placeholder="TT.MM.JJJJ"></label>
-      <label>Gültig bis <input name="expires" maxlength="20" placeholder="TT.MM.JJJJ"></label>
-      <label>Netto (€) <input name="net" inputmode="decimal"></label>
-      <label>MwSt. (€) <input name="vat" inputmode="decimal"></label>
+      <label>Datum <input name="issued" type="date"></label>
+      <label>Gültig bis <input name="expires" type="date"></label>
       <label class="offer-wide">Notizen <textarea name="notes" rows="2" maxlength="2000"></textarea></label>
     </div></details>
     <div class="offer-manual-actions phb-dialog-actions"><button class="primary" type="submit">Angebot speichern</button><span id="offerManualStatus" class="offer-import-status" role="status">Das Angebot erscheint direkt in der Liste. Es wird noch nicht beauftragt.</span></div>
@@ -131,7 +130,7 @@
    </div>
   </details>
 </main></div></div>
-<script src="/static/offer-selection.js"></script><script src="/static/offers.js"></script><dialog id="phbAIDialog" class="phb-ai-dialog" aria-labelledby="phbAITitle">
+<script src="/static/offer-selection.js"></script><script src="/static/offer-dates.js"></script><script src="/static/offers.js"></script><dialog id="phbAIDialog" class="phb-ai-dialog" aria-labelledby="phbAITitle">
   <form method="dialog"><button class="phb-ai-close" aria-label="Schließen">×</button></form>
   <h2 id="phbAITitle">ChatGPT verbinden</h2>
   <p id="phbAIConnection">Verbindung wird geprüft …</p>

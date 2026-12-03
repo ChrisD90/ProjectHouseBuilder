@@ -26,6 +26,7 @@ export function changedQueries(path: string): string[] {
       'companion-company',
     ],
     offers: [
+      'expiring-offers',
       'finance-scenario',
       'finance-scenarios',
       'inbox-offers',

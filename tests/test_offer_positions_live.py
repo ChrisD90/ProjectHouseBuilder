@@ -56,3 +56,32 @@ class OfferPositionsLiveTest(unittest.TestCase):
         self.assertEqual(b.db.session.get(b.Offer,first['id']).gross,119)
         with project_context(owner):
             obj=b.db.session.get(b.Offer,foreign['id']);self.assertEqual(obj.gross,119);self.assertEqual(len(obj.positions),1);self.assertEqual(obj.positions[0].project_id,owner)
+
+    def test_editor_totals_preserve_positions_and_order_with_atomic_conflict_checks(self):
+        offer=self.create();ident=offer['positions'][0]['id']
+        def edit(current, **changes):
+            return self.client.patch('/api/offers/'+str(offer['id'])+'/draft',json={
+                'amounts_token':current['positions_token'],'amount_tax_rate':'19',
+                'gross':238,'net':200,'vat':38,**changes})
+        changed=edit(offer);self.assertEqual(changed.status_code,200,changed.json)
+        current=changed.json['offer'];self.assertEqual(current['positions'][0]['id'],ident)
+        self.assertEqual(current['positions'][0]['net_amount'],200)
+        self.assertEqual(current['positions'][0]['unit_price'],200)
+        stale=edit(offer,notes='must not persist');self.assertEqual(stale.status_code,409)
+        failed=edit(current,gross=240,net=201,vat=39,category='invalid')
+        self.assertEqual(failed.status_code,400,failed.json)
+        b.db.session.expire_all();obj=b.db.session.get(b.Offer,offer['id'])
+        self.assertEqual((obj.gross,obj.net,obj.positions[0].net_amount),(238,200,200))
+        self.assertNotEqual(obj.notes,'must not persist')
+        accepted=self.client.post('/api/offers/'+str(offer['id'])+'/accept',data={'confirm':'true','mode':'offer'})
+        self.assertEqual(accepted.status_code,201,accepted.json)
+        free=edit(accepted.json['offer'],amount_tax_rate='0',gross=200,net=200,vat=0)
+        self.assertEqual(free.status_code,200,free.json);self.assertEqual(free.json['offer']['gross'],200)
+        self.assertEqual(free.json['offer']['agreed_gross'],238)
+        split=self.save(free.json['offer'],[{**free.json['offer']['positions'][0],'net_amount':100},dict(description='Zweite Position',net_amount=100)],tax_rate=0)
+        self.assertEqual(split.status_code,200,split.json)
+        blocked=edit(split.json['offer']);self.assertEqual(blocked.status_code,200,blocked.json)
+        # Changing a multi-position net amount must never silently redistribute it.
+        blocked=edit(blocked.json['offer'],gross=357,net=300,vat=57)
+        self.assertEqual(blocked.status_code,400,blocked.json)
+        b.db.session.expire_all();self.assertEqual(b.db.session.get(b.Offer,offer['id']).net,200)

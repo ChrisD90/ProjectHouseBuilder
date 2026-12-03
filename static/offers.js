@@ -245,7 +245,7 @@
     const form=$('offerPositionsForm'),rate=offerTaxRate(o);
     $('offerPositionsTitle').textContent='Positionen · '+o.vendor;
     form.innerHTML=`<div class="offer-position-totals offer-wide">
-      <label>Umsatzsteuersatz<select name="position_tax" data-position-tax>${[19,7,0,'manual'].map(v=>`<option value="${v}" ${v===rate?'selected':''}>${v==='manual'?'Manuell / gemischt':v+' %'}</option>`).join('')}</select></label>
+      <label>Umsatzsteuersatz<select name="position_tax" data-position-tax>${[19,7,0,'manual'].map(v=>`<option value="${v}" ${v===rate?'selected':''}>${v==='manual'?'Manuell / gemischt':v===0?'0 % / keine Umsatzsteuer':v+' %'}</option>`).join('')}</select></label>
       <label>Netto (€)<input name="net" inputmode="decimal" readonly aria-label="Positionssumme netto"></label>
       <label>Umsatzsteuer (€)<input name="vat" inputmode="decimal" value="${o.vat==null?'':esc(o.vat)}" aria-label="Positionssumme Umsatzsteuer"></label>
       <label>Brutto (€)<input name="gross" inputmode="decimal" readonly aria-label="Positionssumme brutto"></label>
@@ -426,7 +426,7 @@
     submit.disabled=true;
     $('closeOfferEdit').disabled=true;
     try{
-      // Amounts and positions are saved together in the independent positions dialog.
+      // Totals and the single included position are saved atomically with metadata.
       const diy=$('offerEditExtras').querySelector('form[data-offer-diy]');
       if(diy)payload.own_work_position_ids=[...diy.querySelectorAll('[data-diy-position]:checked')].map(input=>Number(input.value));
       const savedId=editingOfferId;
@@ -531,6 +531,8 @@
 
 
   function offerTaxRate(o){
+    const stored=Number(o.tax_rate);
+    if(o.tax_rate!=null&&[19,7,0].includes(stored)&&o.net!=null&&o.gross!=null&&Math.abs(Math.round(Number(o.net)*100*(1+stored/100))-Math.round(Number(o.gross)*100))<=1)return stored;
     if(o.net>0&&o.gross!=null){
       return [19,7,0].find(rate=>Math.abs(Math.round(Number(o.net)*100*(1+rate/100))-Math.round(Number(o.gross)*100))<=1)??'manual';
     }
@@ -538,7 +540,7 @@
   }
   function taxField(o){
     const rate=offerTaxRate(o);
-    return `<label>Umsatzsteuer<select data-offer-tax aria-label="Umsatzsteuersatz">${[19,7,0,'manual'].map(value=>`<option value="${value}" ${value===rate?'selected':''}>${value==='manual'?'Manuell / gemischt':value+' %'}</option>`).join('')}</select></label>`;
+    return `<label>Umsatzsteuer<select name="amount_tax_rate" data-offer-tax aria-label="Umsatzsteuersatz">${[19,7,0,'manual'].map(value=>`<option value="${value}" ${value===rate?'selected':''}>${value==='manual'?'Manuell / gemischt':value===0?'0 % / keine Umsatzsteuer':value+' %'}</option>`).join('')}</select></label>`;
   }
   function calculateOfferAmounts(form, source){
     const select=form.querySelector('[data-offer-tax]');if(!select||select.value==='manual')return;
@@ -556,12 +558,27 @@
     const form=event.target.form;if(!form?.querySelector('[data-offer-tax]'))return;
     if(['gross','net'].includes(event.target.name))calculateOfferAmounts(form,event.target.name);
     else if(event.target.name==='vat')form.querySelector('[data-offer-tax]').value='manual';
+    if(form.id==='offerEditForm'&&form.querySelector('[data-offer-tax]').value==='manual'&&['gross','net','vat'].includes(event.target.name)){
+      const cents=name=>Math.round(PHBUI.currency.parse(form.elements.namedItem(name).value)*100);
+      const vat=cents('vat'),net=event.target.name==='gross'?cents('gross')-vat:cents('net');
+      if(Number.isFinite(vat)&&Number.isFinite(net)&&net>=0){
+        if(event.target.name==='gross')form.elements.net.value=PHBUI.currency.format(net/100);
+        else form.elements.gross.value=PHBUI.currency.format((net+vat)/100);
+      }
+    }
   });
   document.addEventListener('change',event=>{
     if(!event.target.matches('[data-offer-tax]'))return;
-    const form=event.target.form,source=form.dataset.offerAmountSource||(form.elements.gross.value?'gross':'net');
+    const form=event.target.form,source=form.elements.gross.readOnly?'net':form.dataset.offerAmountSource||(form.elements.gross.value?'gross':'net');
+    if(form.id==='offerEditForm'){form.elements.vat.readOnly=event.target.value!=='manual';form.querySelector('[data-offer-vat]').hidden=event.target.value!=='manual';}
     calculateOfferAmounts(form,source);if(form.matches('[data-review],[data-version-review]'))checkPositions(form);
   });
+  function offerDateField(name, title, value){
+    const iso=window.PHBOfferDates.iso(value);
+    // Unrecognized historical/OCR text stays visible until explicitly corrected.
+    return `<label>${title}<input name="${name}" type="${iso===null?'text':'date'}" value="${esc(iso===null?value:iso)}" ${iso===null?'placeholder="Datum korrigieren (TT.MM.JJJJ)"':''}></label>`;
+  }
+  function editableOfferTotal(o){const included=(o.positions||[]).filter(p=>!p.optional);return included.length===1&&Number(included[0].quantity||1)===1;}
   function editFields(o){
     const recognized=o.vendor==='Firma nicht erkannt'?'':o.vendor;
     return `<div class="offer-field-row offer-field-row-two">
@@ -569,12 +586,15 @@
       <label>Kategorie / Gewerk<select name="category" required>${categoryOptions(o.category)}</select></label>
     </div><div class="offer-field-row offer-field-row-three">
       <label>Angebotsnummer<input name="number" value="${esc(o.number)}" maxlength="100"></label>
-      <label>Datum<input name="issued" value="${esc(o.issued)}" maxlength="20" placeholder="TT.MM.JJJJ"></label>
-      <label>Gültig bis<input name="expires" value="${esc(o.expires)}" maxlength="20" placeholder="TT.MM.JJJJ"></label>
+      ${offerDateField('issued','Datum',o.issued)}
+      ${offerDateField('expires','Gültig bis',o.expires)}
     </div><div class="offer-field-row offer-field-row-three offer-amount-row">
-      <label>Brutto (€)<input aria-label="Angebot brutto" value="${o.gross==null?'':esc(PHBUI.currency.format(o.gross))}" readonly disabled></label>
-      <label>Umsatzsteuer (€)<input aria-label="Angebot Umsatzsteuer" value="${o.vat==null?'':esc(PHBUI.currency.format(o.vat))}" readonly disabled></label>
-      <label>Netto (€)<input aria-label="Angebot netto" value="${o.net==null?'':esc(PHBUI.currency.format(o.net))}" readonly disabled></label>
+      <input type="hidden" name="amounts_token" value="${esc(o.positions_token)}">
+      <label>Brutto (€)<input name="gross" aria-label="Angebot brutto" inputmode="decimal" value="${o.gross==null?'':esc(PHBUI.currency.format(o.gross))}" ${editableOfferTotal(o)?'':'readonly'}></label>
+      ${taxField(o)}
+      <label>Netto (€)<input name="net" aria-label="Angebot netto" inputmode="decimal" value="${o.net==null?'':esc(PHBUI.currency.format(o.net))}" ${editableOfferTotal(o)?'':'readonly'}></label>
+      <label data-offer-vat ${offerTaxRate(o)==='manual'?'':'hidden'}>Umsatzsteuer (€)<input name="vat" aria-label="Angebot Umsatzsteuer" inputmode="decimal" value="${o.vat==null?'':esc(PHBUI.currency.format(o.vat))}" ${offerTaxRate(o)==='manual'?'':'readonly'}></label>
+      ${!editableOfferTotal(o)?'<small class="offer-wide">Die Nettosumme stammt aus den Einzelpositionen. Beträge über „Positionen“ ändern.</small>':''}
     </div><label>Notizen<textarea name="notes" rows="3" maxlength="2000">${esc(o.notes)}</textarea></label>`;
   }
   function fields(o) {
@@ -588,8 +608,8 @@
       <label>Kostenplanposition <select name="budget_line_id">${budgetOptions(o.budget_line_id)}</select></label>
       <details class="offer-extra-fields offer-wide"><summary>Weitere Angaben (optional)</summary><div class="offer-extra-grid">
         <label>Angebotsnummer<input name="number" value="${esc(o.number)}" maxlength="100"></label>
-        <label>Datum<input name="issued" value="${esc(o.issued)}" maxlength="20" placeholder="TT.MM.JJJJ"></label>
-        <label>Gültig bis<input name="expires" value="${esc(o.expires)}" maxlength="20" placeholder="TT.MM.JJJJ"></label>
+        ${offerDateField('issued','Datum',o.issued)}
+        ${offerDateField('expires','Gültig bis',o.expires)}
         <label class="offer-wide">Notiz<textarea name="notes" rows="2" maxlength="2000">${esc(o.notes)}</textarea></label>
       </div></details>`;
   }
@@ -929,6 +949,11 @@
   }
   const readForm=form=>{
     const fields=Object.fromEntries(new FormData(form).entries());
+    for(const key of ['issued','expires'])if(key in fields){
+      const iso=window.PHBOfferDates.iso(fields[key]);
+      if(iso===null)throw Error('Bitte ein gültiges Datum für '+(key==='issued'?'das Angebot':'„Gültig bis“')+' eingeben.');
+      fields[key]=iso;
+    }
     for(const key of ['gross','net','vat']){
       if(fields[key]==null||fields[key]==='')continue;
       const value=PHBUI.currency.parse(fields[key]);

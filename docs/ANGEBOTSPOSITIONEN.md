@@ -1,6 +1,6 @@
 # Angebotspositionen
 
-„Positionen“ ersetzt „Nachträge & Änderungen“ im Kopf der Angebotsbearbeitung. Der gestapelte Dialog erlaubt Positionen zu ergänzen, zu bearbeiten und zu entfernen. Menge × Einzelpreis aktualisiert den Positionsbetrag. Nettosumme, Umsatzsteuer und Bruttosumme werden gemeinsam gespeichert; optionale Positionen zählen nicht zur Angebotssumme. Gemischte Steuern unterstützen einen ausdrücklich eingegebenen Umsatzsteuerbetrag. Mögliche Eigenleistungen werden ebenfalls dort markiert. In der normalen Angebotsbearbeitung sind die Beträge nur noch lesbar.
+„Positionen“ ersetzt „Nachträge & Änderungen“ im Kopf der Angebotsbearbeitung. Der gestapelte Dialog erlaubt Positionen zu ergänzen, zu bearbeiten und zu entfernen. Menge × Einzelpreis aktualisiert den Positionsbetrag. Nettosumme, Umsatzsteuer und Bruttosumme werden gemeinsam gespeichert; optionale Positionen zählen nicht zur Angebotssumme. Gemischte Steuern unterstützen einen ausdrücklich eingegebenen Umsatzsteuerbetrag. Mögliche Eigenleistungen werden ebenfalls dort markiert. Bei mehreren Einzelpositionen bleibt die Nettosumme in der normalen Angebotsbearbeitung nur lesbar. Ein Angebot mit genau einer nicht optionalen Pauschalposition (Menge 1) erlaubt dort inzwischen auch die direkte Änderung von Brutto und Netto; die bestehende Position wird dabei atomar mitgespeichert.
 
 Die Schnittstelle `PUT /api/offers/<id>/positions` prüft Projektzugehörigkeit, bestehende Positions-IDs, Zahlen, mindestens eine nicht optionale Position und einen Fingerabdruck gegen zwischenzeitliche Änderungen. Vorhandene Positions-IDs bleiben erhalten. In einer Förderplanung ausgewählte Positionen müssen dort zunächst abgewählt werden, bevor sie entfernt werden können. Speichern erfolgt atomar. Ein bereits verbindlich angenommener Auftragswert und bestehende Rechnungs-/Zahlungszuordnungen werden dadurch nicht überschrieben; der Dialog zeigt diesen Unterschied ausdrücklich an.
 
@@ -50,3 +50,30 @@ Bei Konflikten, Dubletten und fehlerhaften Zeilen beginnt die Aktion mit „Bitt
 Auch im Positionseditor werden ungültige Beträge und fehlende Beschreibungen direkt an der Position markiert. Eine feste Übersicht mit Sprunglinks zeigt sie oberhalb des Scrollbereichs; „Speichern“ bleibt gesperrt. Servermeldungen stehen ebenfalls oben.
 
 Validiert mit den beiden Import-Integritätsprüfungen und `tests/browser_offer_import_feedback.cjs`: offene Konflikte/Dubletten sperren die Übernahme, ausdrückliches Überspringen und Korrekturen entsperren sie, Dropdowns überdecken keinen Positionstext, ungültige Positionsdaten sperren Speichern und gültige Korrekturen lassen sich speichern.
+
+
+## Datum, Steuerberechnung und Angebotsfristen
+
+Angebotsdatum und „Gültig bis“ haben in manueller Erfassung, Analyseprüfung und
+Bearbeitung eine native Kalenderauswahl. Gespeichert werden ISO-Daten; die ruhende
+Anzeige nutzt die zentralen Datumseinstellungen. Bereits vorhandene deutsche und
+mit Schrägstrichen geschriebene Daten werden für den Kalender verlustfrei umgewandelt.
+Nicht interpretierbarer alter OCR-Text bleibt sichtbar und muss vor dem Speichern
+explizit korrigiert werden. Es gibt keine pauschale Datenmigration.
+
+Die Bearbeitung bietet 19 %, 7 %, 0 % / keine Umsatzsteuer sowie manuelle/gemischte
+Steuern. Bei einer einzelnen Pauschalposition berechnen Eingaben in Brutto oder Netto
+die übrigen Beträge in Cent. Bei mehreren Positionen bleibt Netto die Positionssumme;
+der Steuersatz berechnet daraus Brutto. Die Schnittstelle prüft den Positionsstand
+unter Schreibsperre, aktualisiert vorhandene Positions-IDs und Abschnittssummen in
+derselben Transaktion und erhält angenommene Auftragswerte und Rechnungsbezüge.
+
+Im globalen Projektheader erscheint ein Hinweis mit Zähler, sobald offene Angebote
+innerhalb von sieben Tagen ablaufen (einschließlich heute). Die Liste führt direkt
+zur Angebotsbearbeitung. Angenommene, abgelehnte und Entwurfsangebote zählen nicht.
+Der Hinweis wird bei laufender App minütlich sowie nach Angebotsänderungen aktualisiert;
+es handelt sich um eine Benachrichtigung innerhalb der App, keinen Betriebssystemdienst.
+
+Validierung: Produktionsbuild, vier gezielte Positions-/Finanzintegritätsprüfungen,
+Brutto-/Netto-Berechnungscheck und `tests/browser_offer_dates_tax.cjs` für Kalender,
+Datumseinstellungen, Ablaufhinweis mit Direktlink und Speicherung samt Sammelposition.

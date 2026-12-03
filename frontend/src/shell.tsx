@@ -74,6 +74,7 @@ import { TimeTracking } from './time-tracking';
 import { SelfWorkPage } from './self-work';
 import { DocumentInbox } from './document-inbox';
 import { UnpaidReceipts } from './unpaid-receipts';
+import { ExpiringOffers } from './expiring-offers';
 const items = [
   ['/uebersicht', 'Übersicht', IconLayoutDashboard],
   ['/projektunterlagen', 'Unterlagen', IconFolderOpen],
@@ -569,6 +570,7 @@ export function App() {
                 <WorkshopQuickAccess />
                 <DocumentInbox bridge={services.bridge} />
                 <UnpaidReceipts />
+                <ExpiringOffers />
                 <Tooltip label="Verarbeitung & Prüfung">
                   <Button
                     size="xs"
