@@ -682,6 +682,7 @@ export function useServices(navigate: (url: string) => void) {
   return {
     ai: aiQuery.data || {},
     modelLabel,
+    currentModel,
     openAI: () => {
       setAiOpen(true);
       void cache.invalidateQueries({ queryKey: ['ai'] });

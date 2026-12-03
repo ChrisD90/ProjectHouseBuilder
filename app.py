@@ -663,6 +663,8 @@ ProjectPhoto, PhotoTag, PhotoTagging, PhotoObjectLink = register_photos(__import
 
 from finance_scenarios import register as register_finance_scenarios
 FinanceScenario = register_finance_scenarios(__import__('sys').modules[__name__])
+from general_assistant import register as register_general_assistant
+register_general_assistant(__import__('sys').modules[__name__])
 
 # Backup settings belong to the server; a browser can only select reachable/mounted paths.
 PlanningBrowserState, planning_get, planning_put, planning_pop = register_planning_state(db)

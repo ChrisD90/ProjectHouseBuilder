@@ -1,3 +1,4 @@
+import { GeneralAssistant } from './general-assistant';
 import { PhotoProvider, PhotosPage } from './photos';
 import { ReceiptPage } from './receipt-page';
 import {
@@ -781,6 +782,12 @@ export function App() {
           {projectInfo.data?.project && !projectInfo.data.project.archived && (
             <ProjectTour title={projectInfo.data.project.title} />
           )}
+          <GeneralAssistant
+            connected={!!services.ai.sharing}
+            model={services.currentModel}
+            modelLabel={services.modelLabel}
+            theme={logoTheme}
+          />
           {services.overlays}
         </AppShell>
       </ProjectWorkProvider>
