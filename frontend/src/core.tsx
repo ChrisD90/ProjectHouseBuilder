@@ -1,3 +1,4 @@
+import { RecoveryNotice, SaveStatus, type RecoveryDraft } from './recovery-draft';
 import { SourcePhotos, type PhotoSource } from './photos';
 import { usePhotoOverlay } from './photo-context';
 import { Alert, Button, Group, Modal, Stack, Text, TextInput } from '@mantine/core';
@@ -178,6 +179,8 @@ export function Editor({
   headerActions,
   photoSource,
   snapshotRevision,
+  recovery,
+  saveError,
 }: {
   opened: boolean;
   title: string;
@@ -195,6 +198,8 @@ export function Editor({
   headerActions?: React.ReactNode;
   photoSource?: PhotoSource | null;
   snapshotRevision?: number;
+  recovery?: RecoveryDraft;
+  saveError?: unknown;
 }) {
   const photoOverlay = usePhotoOverlay();
   const ask = useConfirm(),
@@ -227,7 +232,10 @@ export function Editor({
       zIndex={zIndex}
       opened={opened}
       onClose={async () => {
-        if (!busy && (!dirty || (await ask('Ungespeicherte Änderungen verwerfen?')))) onClose();
+        if (!busy && (!dirty || (await ask('Ungespeicherte Änderungen verwerfen?')))) {
+          recovery?.clear();
+          onClose();
+        }
       }}
       title={title}
       closeOnClickOutside={false}
@@ -246,10 +254,14 @@ export function Editor({
           </Group>,
           header,
         )}
+      {recovery && <RecoveryNotice draft={recovery} />}
+      {dirty !== undefined && (
+        <SaveStatus busy={busy} dirty={dirty} failure={saveError} localAt={recovery?.localAt} />
+      )}
       {dirty && changes && original && <ChangePreview original={original} changes={changes} />}
       <fieldset
         ref={bindFieldset}
-        disabled={busy}
+        disabled={busy || !!recovery?.pending}
         style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
       >
         {children}

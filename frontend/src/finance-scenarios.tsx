@@ -1,3 +1,4 @@
+import { useRecoveryDraft, RecoveryNotice, SaveStatus } from './recovery-draft';
 import { ScenarioNumberInput } from './scenario-number-input';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -315,6 +316,9 @@ function ScenarioDetail({
       accept(query.data);
   }, [query.data, saved, dirty]);
   useDirtyGuard(dirty);
+  const recovery = useRecoveryDraft('scenario:' + id, draft || {}, !!draft, dirty, (values) =>
+    setDraft(values),
+  );
   useEffect(() => {
     if (!draft || !dirty) {
       setCalculating(false);
@@ -348,7 +352,9 @@ function ScenarioDetail({
     setBusy(true);
     setFailure(null);
     try {
-      accept((await api(endpoint + '/' + id, 'PUT', draft)).scenario);
+      const response = await api(endpoint + '/' + id, 'PUT', draft);
+      recovery.clear();
+      accept(response.scenario);
       await cache.invalidateQueries({ queryKey: ['finance-scenarios', projectID] });
     } catch (e) {
       setFailure(e);
@@ -535,6 +541,8 @@ function ScenarioDetail({
         bereits bezahlt + offene Planung + Reserve. Die Finanzierung wird nur für die offenen
         Planbeträge aufgeteilt.
       </Text>
+      <RecoveryNotice draft={recovery} />
+      <SaveStatus busy={busy} dirty={dirty} failure={failure} localAt={recovery.localAt} />
       {(draft.lines.some((line: Row) => line.enabled && line.kind === 'income') ||
         summary.income_remaining < 0) && (
         <Text size="sm" c="teal" mb="md">

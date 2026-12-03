@@ -1,3 +1,4 @@
+import { refreshAfterMutation } from './data-sync';
 import { useAsyncAction } from './use-async-action';
 import { PhotoBulk } from './photo-bulk';
 import { PhotoUpload, usePhotoFormats } from './photo-upload';
@@ -70,12 +71,7 @@ function useTags() {
 function usePhotoChanges() {
   const cache = useQueryClient();
   return async () => {
-    await Promise.all([
-      cache.invalidateQueries({ queryKey: ['photos'] }),
-      cache.invalidateQueries({ queryKey: ['photo-tags'] }),
-      cache.invalidateQueries({ queryKey: ['photo-detail'] }),
-      cache.invalidateQueries({ queryKey: ['photo-counts'] }),
-    ]);
+    await refreshAfterMutation(cache, '/api/photos');
     window.dispatchEvent(new Event('phb-photos-changed'));
   };
 }

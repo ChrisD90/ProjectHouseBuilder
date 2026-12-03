@@ -124,6 +124,7 @@
     }
     delete data._versions;
    }
+   if(response.ok&&write&&!url.pathname.startsWith('/api/ai/')&&!url.pathname.endsWith('/preview')&&!url.pathname.includes('/ui-drafts/'))window.PHBState?.emit({project:Number(headers.get('X-PHB-Project')||owner()),path:url.pathname,method});
    if(response.ok&&storage)forget(storage);
    if(!response.ok&&response.status<500&&data?.code!=='operation_pending'&&storage)forget(storage);
    if(data?.code==='edit_conflict'){

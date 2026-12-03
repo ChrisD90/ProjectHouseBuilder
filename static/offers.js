@@ -11,6 +11,7 @@
   }
   function backToOffers(){if(window.PHBEmbed)window.parent.PHBReactBridge.navigate('/angebote');else location.assign(window.PHBProject?.url('/angebote')||'/angebote');}
   let offers = [], categories = [], budgets = [], contractors = [], versionDrafts = [];
+  let reviewRecoveries=[];
   const sortKey='phb-offers-sort:'+(window.PHBProject?.id||new URLSearchParams(location.search).get('project_id')||'default');
   const sortOptions=[['default','Gewerk & Status'],['az','A–Z'],['za','Z–A'],['newest','Neueste zuerst'],['oldest','Älteste zuerst'],['amount-desc','Höchster Betrag'],['amount-asc','Niedrigster Betrag'],['status','Status']];
   const sortLabel=document.createElement('label');sortLabel.className='offers-filter offers-sort';sortLabel.textContent='Sortierung';
@@ -174,9 +175,10 @@
   };
   const editDialog=$('offerEditDialog');
   let editingOfferId=null,offerEditBusy=false,editMetadataBaseline='';
+  let offerEditRecovery=null,offerManualRecovery=null,offerPositionsRecovery=null;
   const editFlow=PHBFlow.manage({
     routeParams:offerPageId?[]:['offer_id'],
-    inline:Boolean(offerPageId),onCancel:()=>{if(offerPageId)backToOffers();},
+    inline:Boolean(offerPageId),onCancel:()=>{offerEditRecovery?.discardOwn();if(offerPageId)backToOffers();},
     dialog:'offerEditDialog',forms:['offerEditForm','offerEditExtras'],
     dismiss:['closeOfferEdit'],
     isBusy:()=>offerEditBusy,
@@ -199,6 +201,7 @@
     if(!offerPageId){goOfferPage(id);return;}
     const offer=offers.find(o=>o.id===id);
     if(!offer)return;
+    offerEditRecovery?.dispose();offerEditRecovery=null;
     editingOfferId=id;
     const photoHost=document.querySelector('#offerEditDialog .offer-editor-actions');if(photoHost){photoHost.dataset.photoType='offer';photoHost.dataset.photoId=String(id);}
     $('offerEditTitle').textContent='Angebot '+(offer.number||'#'+offer.id)+' bearbeiten';
@@ -219,6 +222,7 @@
     editFlow.open();
     if($('offerPageStatus'))$('offerPageStatus').hidden=true;
     editMetadataBaseline=PHBFlow.signature($('offerEditForm'));
+    offerEditRecovery=window.PHBState?.bind($('offerEditForm'),'offer:'+id+':'+(offer.created_at||offer.document_id||offer.filename)+':metadata');
   }
   $('reverseOfferAcceptance').onclick=async()=>{
     if(!editingOfferId||offerEditBusy)return;
@@ -236,6 +240,7 @@
     if(offerEditBusy||!editingOfferId)return;
     if(editFlow.dirty()){await PHBUI.alert('Bitte deine Angebotsangaben zuerst speichern oder verwerfen, bevor du Positionen bearbeitest.');return;}
     const o=offers.find(row=>row.id===editingOfferId);if(!o)return;
+    offerPositionsRecovery?.dispose();offerPositionsRecovery=null;
     positionsOffer=o;
     const form=$('offerPositionsForm'),rate=offerTaxRate(o);
     $('offerPositionsTitle').textContent='Positionen · '+o.vendor;
@@ -246,6 +251,11 @@
       <label>Brutto (€)<input name="gross" inputmode="decimal" readonly aria-label="Positionssumme brutto"></label>
     </div>${o.acceptance?`<p class="offer-wide offer-positions-contract-note">Verbindlicher Auftragswert: ${fmt(o.agreed_gross)}. Dieser bleibt bei Änderungen der Angebotspositionen erhalten.</p>`:''}${positionEditor(o,true)}`;
     PHBUI.currency.bind(form);checkPositions(form);$('offerPositionsError').textContent='';positionsFlow.open();
+    offerPositionsRecovery=window.PHBState?.bind(form,'offer:'+o.id+':'+(o.created_at||o.document_id||o.filename)+':positions',{
+      read:()=>({position_tax:form.querySelector('[data-position-tax]').value,vat:form.elements.vat.value,
+        positions:[...form.querySelectorAll('[data-position-row]')].map(row=>({id:row.dataset.positionId?Number(row.dataset.positionId):undefined,...Object.fromEntries([...row.querySelectorAll('[data-position-field]')].map(field=>[field.dataset.positionField,field.type==='checkbox'?field.checked:field.value]))}))}),
+      apply:(value)=>{form.querySelector('[data-position-list]').innerHTML=value.positions.map((row,index)=>positionCard(row,index,false)).join('');form.querySelector('[data-position-tax]').value=value.position_tax;form.elements.vat.value=value.vat;PHBUI.currency.bind(form);checkPositions(form);}
+    });
   };
   $('closeOfferPositions').onclick=()=>{if(!positionsBusy)$('offerPositionsDialog').close();};
   let positionImportPreview=null,positionImportBusy=false,importValidationRun=0,importValidationTimer=null,importValidationOK=false;
@@ -384,17 +394,18 @@
     const form=event.currentTarget;
     if(!validateLivePositions(form)){$('offerPositionsValidation').focus({preventScroll:true});return;}
     if(!form.reportValidity())return;
-    let data;try{data=collectDraft(form);}catch(error){$('offerPositionsError').textContent=error.message;return;}
+    let data;try{data=collectDraft(form);}catch(error){offerPositionsRecovery?.failed();$('offerPositionsError').textContent=error.message;return;}
     if(!data.positions.length||!data.positions.some(p=>!p.optional)){$('offerPositionsError').textContent='Mindestens eine nicht optionale Position ist erforderlich.';return;}
     const controls=[...$('offerPositionsDialog').querySelectorAll('button,input,select,textarea')],prior=controls.map(node=>node.disabled);
     positionsBusy=true;positionsFlow.setBusy(true);editFlow.setBusy(true);controls.forEach(node=>node.disabled=true);$('offerPositionsError').textContent='';
     try{
+      offerPositionsRecovery?.saving();
       const response=await request(offerUrl(positionsOffer.id)+'/positions',{method:'PUT',data:{positions:data.positions,tax_rate:form.querySelector('[data-position-tax]').value,vat:data.vat,positions_token:positionsOffer.positions_token}});
-      await reload();positionsFlow.finish();
+      offerPositionsRecovery?.saved();await reload();positionsFlow.finish();
       $('offerEditFields').innerHTML=editFields(response.offer);PHBUI.currency.bind($('offerEditForm'));renderEditorExtras(response.offer);
       editMetadataBaseline=PHBFlow.signature($('offerEditForm'));editFlow.snapshot();
       for(const node of [editDialog,$('offerEditForm')])window.PHBRequests?.acknowledge(node,offerUrl(response.offer.id));
-    }catch(error){$('offerPositionsError').textContent=error.message;$('offerPositionsError').focus({preventScroll:true});}
+    }catch(error){offerPositionsRecovery?.failed();$('offerPositionsError').textContent=error.message;$('offerPositionsError').focus({preventScroll:true});}
     finally{positionsBusy=false;positionsFlow.setBusy(false);editFlow.setBusy(false);controls.forEach((node,i)=>node.disabled=prior[i]);}
   };
   const closeEdit=()=>{
@@ -419,13 +430,15 @@
       const diy=$('offerEditExtras').querySelector('form[data-offer-diy]');
       if(diy)payload.own_work_position_ids=[...diy.querySelectorAll('[data-diy-position]:checked')].map(input=>Number(input.value));
       const savedId=editingOfferId;
+      offerEditRecovery?.saving();
       await update(savedId,payload);
+      offerEditRecovery?.saved();
       await reload();
       if(offerPageId)openOfferEdit(savedId);
       else{editFlow.finish();$('offerEditPdfFrame').removeAttribute('src');editingOfferId=null;}
       await PHBUI.alert('Angebotsangaben gespeichert.');
     }catch(error){
-      $('offerEditError').textContent=error.message;
+      offerEditRecovery?.failed();$('offerEditError').textContent=error.message;
     }finally{
       offerEditBusy=false;
       controls.forEach((node,index)=>node.disabled=disabled[index]);
@@ -443,6 +456,7 @@
     });
   const openWorkflow=(review=false)=>{
     if(offerUploading)return;
+    if(!review&&!offerManualRecovery)offerManualRecovery=window.PHBState?.bind($('offerManualForm'),'offer:manual:new');
     workflow.classList.toggle('is-reviewing',Boolean(review));
     $('anotherOffer').hidden=!review;
     if(!workflow.open)workflowFlow.open({step:review?1:0});
@@ -859,8 +873,15 @@
     const draftCount=drafts.length+versionDrafts.length;
     $('openOfferDrafts').hidden=draftCount===0;
     $('offerDraftTriggerCount').textContent=String(draftCount);
+    reviewRecoveries.forEach(item=>item?.dispose());reviewRecoveries=[];
     $('offerDrafts').innerHTML=(drafts.length||versionDrafts.length) ? [...drafts.map(renderDraft),...versionDrafts.map(renderVersionDraft)].join('') : '<p class="offer-empty">Keine offenen PDF-Entwürfe. Neue PDF-Dateien kannst du oben hochladen.</p>';
-    $('offerDrafts').querySelectorAll('form[data-review],form[data-version-review]').forEach(checkPositions);
+    $('offerDrafts').querySelectorAll('form[data-review],form[data-version-review]').forEach(form=>{
+      checkPositions(form);const id=Number(form.dataset.review||(form.dataset.versionReview||'').split(':')[0]);const row=offers.find(item=>item.id===id);
+      reviewRecoveries.push(window.PHBState?.bind(form,'offer:'+id+':'+(row?.created_at||'')+':review:'+(form.dataset.versionReview||''),{
+        read:()=>({...window.PHBState.fields(form),__positions:[...form.querySelectorAll('[data-position-row]')].map(row=>({id:row.dataset.positionId?Number(row.dataset.positionId):undefined,...Object.fromEntries([...row.querySelectorAll('[data-position-field]')].map(field=>[field.dataset.positionField,field.type==='checkbox'?field.checked:field.value]))}))}),
+        apply:value=>{const list=form.querySelector('[data-position-list]');if(list&&value.__positions)list.innerHTML=value.__positions.map((row,index)=>positionCard(row,index,false)).join('');PHBUI.currency.bind(form);window.PHBState.apply(form,value);checkPositions(form);}
+      }));
+    });
     const first=drafts.find(o=>o.document_id)||versionDrafts.find(v=>v.document_id);
     if(first && (!currentPreviewDocument ||
         !(drafts.some(o=>o.document_id===currentPreviewDocument)||versionDrafts.some(v=>v.document_id===currentPreviewDocument))))
@@ -970,14 +991,15 @@
     offerUploading=true;const submit=form.querySelector('button[type=submit]');submit.disabled=true;
     inform('offerManualStatus','Angebot wird gespeichert …');
     try {
+      offerManualRecovery?.saving();
       const values=readForm(form),file=form.elements.namedItem('file').files[0];
       if(file){
         const data=new FormData();for(const [key,value] of Object.entries(values))if(key!=='file')data.set(key,value??'');data.set('file',file);
         await request('/api/offers/manual',{method:'POST',formData:data});
       }else{delete values.file;await request('/api/offers/manual',{method:'POST',data:values});}
-      form.reset();await reload();workflowFlow.snapshot();
+      form.reset();offerManualRecovery?.saved();await reload();workflowFlow.snapshot();
       inform('offerManualStatus','Angebot gespeichert. Es wird erst mit deiner Annahme beauftragt.');
-    } catch(err) {inform('offerManualStatus','Fehler: '+err.message,true)}
+    } catch(err) {offerManualRecovery?.failed();inform('offerManualStatus','Fehler: '+err.message,true)}
     finally{offerUploading=false;submit.disabled=false;}
   });
   let companyTarget=null,companyCreating=false;
@@ -1071,9 +1093,9 @@
     try {
       if(form.dataset.versionReview){const [id,v]=form.dataset.versionReview.split(':');await request(offerUrl(id)+'/versions/'+v+'/draft',{method:'PATCH',data:collectDraft(form)});}
       else await update(form.dataset.review,collectDraft(form));
-      await reload();
+      window.PHBState?.binding(form)?.saved();await reload();
     }
-    catch(err){await PHBUI.alert(err.message)}
+    catch(err){window.PHBState?.binding(form)?.failed();await PHBUI.alert(err.message)}
   });
   document.addEventListener('submit',async e=>{
     const form=e.target.closest('form[data-version-upload]');if(!form)return;
@@ -1224,7 +1246,7 @@
         if(!form.reportValidity())return;
         const checked=checkPositions(form);
         if(checked.warning && !await PHBUI.confirm('Einige Positionsbeträge fehlen oder die Positionssumme weicht von der Angebotssumme ab. Trotzdem als geprüft in die Liste übernehmen?'))return;
-        await update(id,collectDraft(form));await changeStatus(id,'Angebot');
+        await update(id,collectDraft(form));window.PHBState?.binding(form)?.saved();await changeStatus(id,'Angebot');
         workflowFlow.finish();
       }
       if(key==='offerAccept'){

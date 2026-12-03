@@ -1,3 +1,5 @@
+import { refreshAfterMutation } from './data-sync';
+import { useRecoveryDraft } from './recovery-draft';
 import { PageHeader } from './page-layout';
 import { displayDate } from './presentation';
 import './work.css';
@@ -125,10 +127,7 @@ export function WorkProvider({ children }: { children: React.ReactNode }) {
     sources.refetch();
   }
   async function changed() {
-    await Promise.all([
-      cache.invalidateQueries({ queryKey: ['work'] }),
-      cache.invalidateQueries({ queryKey: ['projects'] }),
-    ]);
+    await refreshAfterMutation(cache, '/api/project-work');
   }
   async function mutate(row: Row, operation: 'done' | 'archive' | 'delete') {
     if (locking.current) return;
@@ -188,6 +187,13 @@ export function WorkProvider({ children }: { children: React.ReactNode }) {
       setPendingDone(null);
     }
   }
+  const recovery = useRecoveryDraft(
+    'work:' + (item?.id || 'new:' + item?.kind + ':' + item?.source_type + ':' + item?.source_id),
+    form.values,
+    !!item,
+    form.isDirty(),
+    (values) => form.setValues(values),
+  );
   async function save() {
     if (locking.current) return;
     locking.current = true;
@@ -208,6 +214,7 @@ export function WorkProvider({ children }: { children: React.ReactNode }) {
           source_id: v.source_id,
         },
       );
+      recovery.clear();
       setItem(null);
       await changed();
       success(v.kind === 'note' ? 'Notiz gespeichert.' : 'To-do gespeichert.');
@@ -326,10 +333,12 @@ export function WorkProvider({ children }: { children: React.ReactNode }) {
               : 'Neues To-do'
         }
         opened={!!item}
+        recovery={recovery}
         dirty={form.isDirty()}
         changes={form.values}
         original={form.getInitialValues()}
         busy={busy}
+        saveError={failure}
         onClose={() => setItem(null)}
         zIndex={280}
       >

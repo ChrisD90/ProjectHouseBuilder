@@ -22,6 +22,7 @@ function receiptDate(value){
  if(!/^\d{4}-\d{2}-\d{2}$/.test(value||''))return value||'Ohne Datum';
  return window.PHBDisplay.date(value);
 }
+let receiptRecovery=null;
 let selected=null,list=[],overview=null,currentReceipt=null;
 let receiptSearchText='',receiptLaborFilter='all',receiptYearFilter='',receiptKindFilter='all',receiptPaymentFilter='all',receiptCancellationFilter='all';
 const receiptDialog=$('receiptWorkflowDialog');
@@ -125,7 +126,7 @@ function showReceiptPreview(item){
 
 let uploading=false,receiptBusy=false,paymentBusy=false,receiptNavigationVersion=0;
 const receiptFlow=PHBFlow.manage({
- inline:Boolean(receiptPageId),onCancel:()=>{if(receiptPageId)backToReceipts();},
+ inline:Boolean(receiptPageId),onCancel:()=>{receiptRecovery?.discardOwn();if(receiptPageId)backToReceipts();},
  routeParams:receiptPageId?[]:['receipt_id','offer_id','upload','self_work_id','receipt_kind','new_company_id','financing'],
  onClose:()=>{if(!receiptDialog.open){receiptNavigationVersion++;selected=null;linkOffer=null;linkSelfWork=null;}},
  dialog:'receiptWorkflowDialog',
@@ -514,7 +515,7 @@ async function reload(keepId=selected,reopen=true){
 }
 async function open(id,loaded=null){
  const version=++receiptNavigationVersion;
- try{let x=loaded||await api('/api/receipts/'+id);if(version!==receiptNavigationVersion||(!receiptBusy&&receiptDialog.open&&selected===id&&receiptFlow.dirty()))return;selected=id;currentReceipt=x;document.querySelectorAll('.entry').forEach(b=>b.classList.toggle('active',Number(b.dataset.id)===id));
+ try{let x=loaded||await api('/api/receipts/'+id);if(version!==receiptNavigationVersion||(!receiptBusy&&receiptDialog.open&&selected===id&&receiptFlow.dirty()))return;receiptRecovery?.dispose();receiptRecovery=null;selected=id;currentReceipt=x;document.querySelectorAll('.entry').forEach(b=>b.classList.toggle('active',Number(b.dataset.id)===id));
  $('review').elements.namedItem('kind').value=x.kind||'Rechnung';
  if(x.kind==='Kassenzettel'&&x.status==='Entwurf')await loadTillFinancing(x);
  if(selected!==id||version!==receiptNavigationVersion||(!receiptBusy&&receiptDialog.open&&receiptFlow.dirty()))return;
@@ -569,6 +570,7 @@ async function open(id,loaded=null){
  if(!receiptPageId){const address=new URL(location.href);address.searchParams.set('receipt_id',String(id));history.replaceState(null,'',address);window.PHBEmbed?.syncURL();}
  $('raw').textContent=x.ocr_text||'Keine Textdaten erkannt. Manuelle Eingabe erforderlich.';
  receiptFlow.snapshot(); // Automatically filled invoice fields form the clean baseline.
+ receiptRecovery=window.PHBState?.bind($('review'),'receipt:'+id+':'+x.created_at+':review');
  const returned=new URLSearchParams(location.search).get('new_company_id');
  if(returned && !x.supplier && !x.contractor_id && [...$('receiptSupplierCompany').options].some(option=>option.value===returned)){
   $('receiptSupplierCompany').value=returned;$('receiptSupplierCompany').dispatchEvent(new Event('change',{bubbles:true}));
@@ -744,7 +746,7 @@ async function receiptAction(action,button,success){
   await reload(selected);
   ok=true;
   if(success)notice(success);
- }catch(error){notice(error.message,true);}
+ }catch(error){receiptRecovery?.failed();notice(error.message,true);}
  finally{
   receiptBusy=false;
   for(const [node,disabled] of states)if(!ok||node.tagName==='BUTTON')node.disabled=disabled;
@@ -757,11 +759,13 @@ $('review').onsubmit=async e=>{
  if(receiptBusy)return;
  let fields;try{fields=inputs();}catch(error){notice(error.message,true);return;}
  const draft=$('book').hidden===false;
+ receiptRecovery?.saving();
  await receiptAction(async()=>{
   await api('/api/receipts/'+selected,{
    method:'PATCH',headers:{'Content-Type':'application/json'},
    body:JSON.stringify(fields)
   });
+  receiptRecovery?.saved();
  },e.submitter||$('saveReceiptDraft'),draft?'Entwurf gespeichert. Du kannst später weiterprüfen oder eine Firma anlegen.':'Änderungen gespeichert.');
 };
 $('receiptCreateCompany').onclick=async event=>{

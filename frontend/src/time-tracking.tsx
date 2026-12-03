@@ -1,3 +1,4 @@
+import { refreshAfterMutation } from './data-sync';
 import { useAsyncAction } from './use-async-action';
 import { displayDate } from './presentation';
 import { companyChoices } from './presentation';
@@ -143,11 +144,7 @@ export function TimeTracking() {
     },
   });
   useDirtyGuard((personEditor && personForm.isDirty()) || (entryEditor && entryForm.isDirty()));
-  const refresh = () =>
-    Promise.all([
-      cache.invalidateQueries({ queryKey: ['time-tracking'] }),
-      cache.invalidateQueries({ queryKey: ['time-person'] }),
-    ]);
+  const refresh = () => refreshAfterMutation(cache, '/api/time-entries');
   function openPerson(record?: Person) {
     setFailure(null);
     setEditingPerson(record?.id || null);

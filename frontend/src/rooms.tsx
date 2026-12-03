@@ -1,3 +1,5 @@
+import { refreshAfterMutation } from './data-sync';
+import { useRecoveryDraft } from './recovery-draft';
 import { useAsyncAction } from './use-async-action';
 import { SourcePhotoSection } from './photos';
 import { DraftTools } from './draft-tools';
@@ -251,6 +253,13 @@ export function Rooms() {
     if (row && !opened) edit(row);
   }, [params.get('record'), query.dataUpdatedAt]);
   const { busy, run } = useAsyncAction({ onError: error });
+  const recovery = useRecoveryDraft(
+    'room:' + (id || 'new'),
+    form.values,
+    opened,
+    form.isDirty(),
+    (values) => form.setValues(values),
+  );
   async function save() {
     if (!valid || !form.values.title.trim()) return;
     await run(async () => {
@@ -267,11 +276,12 @@ export function Rooms() {
         false,
         version.current ? { 'If-Match': version.current } : {},
       );
+      recovery.clear();
       version.current = result._versions?.['/api/companion/records/' + result.record.id] || '';
       setId(result.record.id);
       form.resetDirty();
       setSavedRoute(result.record.id);
-      await cache.invalidateQueries({ queryKey: ['companion'] });
+      await refreshAfterMutation(cache, '/api/companion/records');
       success('Raum gespeichert.');
     });
   }
@@ -292,7 +302,7 @@ export function Rooms() {
         version.current ? { 'If-Match': version.current } : {},
       );
       setOpened(false);
-      await cache.invalidateQueries({ queryKey: ['companion'] });
+      await refreshAfterMutation(cache, '/api/companion/records');
       success('Raum gelöscht.');
     });
   }
@@ -378,6 +388,7 @@ export function Rooms() {
         }
         title={id ? 'Raum bearbeiten' : 'Raum anlegen'}
         size="min(1150px, calc(96vw / var(--phb-ui-zoom, 1)))"
+        recovery={recovery}
         dirty={form.isDirty()}
         busy={busy}
         onClose={() => setOpened(false)}

@@ -1,3 +1,5 @@
+import { refreshAfterMutation } from './data-sync';
+import { useRecoveryDraft } from './recovery-draft';
 import { FilterSummary } from './ui';
 import type { Row } from './core';
 import { DraftTools } from './draft-tools';
@@ -281,6 +283,13 @@ export function SelfWorkPage() {
       })
       .catch(setFailure);
   }, [params.get('ai_job')]);
+  const recovery = useRecoveryDraft(
+    'self-work:' + (id || 'new'),
+    form.values,
+    opened,
+    form.isDirty(),
+    (values) => form.setValues(values),
+  );
   async function save(archived?: boolean) {
     if (pending.current) return;
     if (form.validate().hasErrors) {
@@ -303,11 +312,9 @@ export function SelfWorkPage() {
         ...form.values,
         ...(archived === undefined ? {} : { archived }),
       });
+      recovery.clear();
       setOpened(false);
-      await cache.invalidateQueries({ queryKey: ['self-work'] });
-      await cache.invalidateQueries({ queryKey: ['cost-dashboard'] });
-      await cache.invalidateQueries({ queryKey: ['projects'] });
-      await cache.invalidateQueries({ queryKey: ['work-sources'] });
+      await refreshAfterMutation(cache, '/api/self-work');
       success('Eigenleistung gespeichert.');
       return saved.plan.id as number;
     } catch (error) {
@@ -330,10 +337,7 @@ export function SelfWorkPage() {
     try {
       await api('/api/self-work/' + id, 'DELETE');
       setOpened(false);
-      await cache.invalidateQueries({ queryKey: ['self-work'] });
-      await cache.invalidateQueries({ queryKey: ['cost-dashboard'] });
-      await cache.invalidateQueries({ queryKey: ['projects'] });
-      await cache.invalidateQueries({ queryKey: ['work-sources'] });
+      await refreshAfterMutation(cache, '/api/self-work');
       success('Eigenleistung gelöscht.');
     } catch (error) {
       setFailure(error);
@@ -663,10 +667,12 @@ export function SelfWorkPage() {
         }
         opened={opened}
         title={id ? 'Eigenleistung bearbeiten' : 'Neue Eigenleistung'}
+        recovery={recovery}
         dirty={form.isDirty()}
         changes={form.values}
         original={form.getInitialValues()}
         busy={busy}
+        saveError={failure}
         suspended={aiOpen}
         closeOnEscape={!draggingStep}
         onClose={() => setOpened(false)}

@@ -9,7 +9,9 @@ import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, RouterProvider } from 'react-router-dom';
 import '../../static/components.css';
 import '../../static/palette.css';
+import '../../static/app-state.js';
 import '../../static/request.js';
+import { DataSync } from './data-sync';
 import '../../static/pdf-preview.js';
 import { DialogProvider } from './core';
 import { workspaceBase } from './project-context';
@@ -114,6 +116,7 @@ function ApplicationProviders() {
     >
       <Notifications position="bottom-right" />
       <QueryClientProvider client={client}>
+        <DataSync />
         <DialogProvider>
           <RouterProvider
             router={createBrowserRouter(

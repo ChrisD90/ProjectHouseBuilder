@@ -42,3 +42,10 @@ details[open]>summary::after{transform:translateY(-50%) rotate(135deg)}
 details>summary:focus-visible{outline:2px solid var(--brand-accent);outline-offset:3px;border-radius:7px}
 .mantine-Accordion-chevron{border:1px solid var(--brand-line);border-radius:7px;background:var(--brand-soft);color:var(--brand-ink)}
 @media(prefers-reduced-motion:reduce){details>summary::before,details>summary::after{transition:none}}
+.phb-save-state{grid-column:1/-1;width:100%;margin:4px 0 8px;color:var(--brand-muted);font-size:12px}
+.phb-save-state>small{display:block;min-height:1.5em}
+.phb-draft-recovery:not(:empty){border:1px solid var(--brand-line-strong);background:var(--brand-soft);padding:10px;border-radius:8px;margin:6px 0}
+.phb-draft-recovery p{margin:0 0 6px;font-size:12px}
+.phb-draft-recovery button{margin:4px 8px 0 0;font:inherit}
+body .phb-draft-recovery label{display:flex!important;flex-direction:row!important;align-items:center;gap:8px;position:static;padding:0;margin:6px 0;font-size:12px}
+body .phb-draft-recovery input[type=checkbox]{position:static!important;display:inline-block!important;width:16px!important;height:16px!important;min-width:16px;flex:0 0 16px;padding:0;margin:0;transform:none;pointer-events:auto}

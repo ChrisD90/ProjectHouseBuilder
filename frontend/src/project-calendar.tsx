@@ -1,3 +1,5 @@
+import { refreshAfterMutation } from './data-sync';
+import { useRecoveryDraft } from './recovery-draft';
 import { useAsyncAction } from './use-async-action';
 import { displayDate } from './presentation';
 import { companyChoices } from './presentation';
@@ -225,10 +227,17 @@ export function ProjectCalendar() {
         count: Number(repeatCount),
         interval_days: Number(repeatDays),
       });
-      await cache.invalidateQueries({ queryKey: ['calendar-events'] });
+      await refreshAfterMutation(cache, '/api/calendar-events');
       success('Terminserie angelegt.');
     });
   }
+  const recovery = useRecoveryDraft(
+    'calendar:' + (selected || 'new'),
+    form.values,
+    opened,
+    form.isDirty(),
+    (values) => form.setValues(values),
+  );
   async function save(values: EventForm) {
     if (busy) return;
     await run(async () => {
@@ -279,13 +288,10 @@ export function ProjectCalendar() {
           contractor_ids: assignment === 'company' ? contractor_ids.map(Number) : [],
         },
       );
+      recovery.clear();
       form.resetDirty();
       setOpened(false);
-      await Promise.all(
-        ['calendar-events', 'time-tracking', 'time-person'].map((key) =>
-          cache.invalidateQueries({ queryKey: [key] }),
-        ),
-      );
+      await refreshAfterMutation(cache, '/api/calendar-events');
       success('Termin gespeichert.');
     });
   }
@@ -316,11 +322,7 @@ export function ProjectCalendar() {
       });
       form.resetDirty();
       setOpened(false);
-      await Promise.all(
-        ['calendar-events', 'time-tracking', 'time-person'].map((key) =>
-          cache.invalidateQueries({ queryKey: [key] }),
-        ),
-      );
+      await refreshAfterMutation(cache, '/api/calendar-events');
       success('Termin gelöscht.');
     });
   }
@@ -647,8 +649,10 @@ export function ProjectCalendar() {
         photoSource={selected ? { type: 'event', id: selected } : null}
         opened={opened}
         title={selected ? 'Termin bearbeiten' : 'Termin erstellen'}
+        recovery={recovery}
         dirty={form.isDirty()}
         busy={busy}
+        saveError={failure}
         suspended={dossierEditing}
         onClose={() => setOpened(false)}
       >

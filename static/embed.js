@@ -11,7 +11,7 @@
  document.addEventListener('focusin',e=>{const form=e.target.form;if(form&&!guarded(form)&&!forms.has(form))forms.set(form,signature(form));},true);
  const mark=e=>{if(e.target.form&&!guarded(e.target.form))changed.add(e.target.form);};
  document.addEventListener('input',mark,true);document.addEventListener('change',mark,true);
- document.addEventListener('phb-write-complete',event=>{const form=event.detail.form;if(form){forms.set(form,signature(form));changed.delete(form);}bridge.changed?.();});
+ document.addEventListener('phb-write-complete',event=>{const form=event.detail.form;if(form){forms.set(form,signature(form));changed.delete(form);}if(!window.PHBState)bridge.changed?.();});
  document.addEventListener('click',event=>{
   const link=event.target.closest('a[href]');if(!link||event.defaultPrevented||event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||link.target||link.hasAttribute('download'))return;
   const url=new URL(link.href,location.href);url.pathname=url.pathname.replace(/^\/p\/[1-9]\d*(?=\/)/,'');if(url.origin!==location.origin||!(routes.has(url.pathname)||/^\/(angebote|belege)\/[1-9]\d*$/.test(url.pathname)))return;
