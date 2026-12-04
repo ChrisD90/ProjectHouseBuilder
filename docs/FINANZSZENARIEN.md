@@ -110,3 +110,18 @@ mit Links/Rechts verstellen und mit Home auf ihre Standardbreite zurücksetzen.
 Die Spaltenbreiten werden lokal im Browser gespeichert. In der Finanzierungsspalte
 erscheinen ausschließlich Quellen mit einem positiven zugewiesenen Betrag samt
 Einzelsumme; der noch offene Betrag bleibt zusätzlich sichtbar.
+
+
+## Mehrfachübernahme aus dem Projekt
+
+„Position hinzufügen → Aus Projekt“ bietet eine suchbare Mehrfachauswahl mit
+„Alle auswählen“, „Auswahl leeren“ und einer Summe der ausgewählten Bruttobeträge.
+Mehrere Angebote und Vorhaben werden mit einem Klick in die Tabelle aufgenommen.
+Die Änderung aktualisiert den lokalen Szenarioentwurf gemeinsam; es gibt keine
+Folge einzelner Updates, die sich gegenseitig überschreiben könnten.
+
+Bestehende Planbeträge, Steuersätze, IDs und Finanzierungsaufteilungen bleiben
+erhalten. Bereits aktive Zeilen stehen nicht erneut zur Auswahl. Die Übernahme
+wird zusammen mit dem übrigen Szenario gespeichert und ändert keine echten
+Angebote, Eigenleistungen oder Finanzierungsbuchungen. Die gezielte Prüfung dafür
+steht in `tests/browser_scenario_bulk_add.cjs`.

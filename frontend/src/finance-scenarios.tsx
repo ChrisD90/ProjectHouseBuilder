@@ -619,14 +619,17 @@ function ScenarioDetail({
           disabled={disabled}
           updateLine={updateLine}
           onAdd={(value) => {
-            if (typeof value === 'string') {
-              const selected = draft.lines.find((line: Row) => line.id === value);
-              if (selected)
+            if (typeof value === 'string' || Array.isArray(value)) {
+              const ids = new Set(Array.isArray(value) ? value : [value]);
+              const selected = draft.lines.filter((line: Row) => !line.enabled && ids.has(line.id));
+              if (selected.length)
                 setDraft({
                   ...draft,
                   lines: [
-                    ...draft.lines.filter((line: Row) => line.id !== value),
-                    { ...selected, enabled: true },
+                    ...draft.lines.filter(
+                      (line: Row) => !selected.some((chosen: Row) => chosen.id === line.id),
+                    ),
+                    ...selected.map((line: Row) => ({ ...line, enabled: true })),
                   ],
                 });
             } else

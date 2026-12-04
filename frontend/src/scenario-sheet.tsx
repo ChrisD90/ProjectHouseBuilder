@@ -1,5 +1,14 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type CSSProperties } from 'react';
-import { ActionIcon, Button, Group, Select, Stack, Text, TextInput, Tooltip } from '@mantine/core';
+import {
+  ActionIcon,
+  Button,
+  Group,
+  MultiSelect,
+  Stack,
+  Text,
+  TextInput,
+  Tooltip,
+} from '@mantine/core';
 import {
   IconCashBanknote,
   IconFileDescription,
@@ -61,7 +70,7 @@ export function ScenarioSheet({
   accounts: Row[];
   disabled: boolean;
   updateLine: (id: string, patch: Row) => void;
-  onAdd: (value: string | ScenarioAddition) => void;
+  onAdd: (value: string | string[] | ScenarioAddition) => void;
   onRemove: (line: Row) => void;
   onFinance: (id: string) => void;
 }) {
@@ -470,26 +479,26 @@ function AddScenarioPosition({
   original: Map<string, Row>;
   full: boolean;
   onClose: () => void;
-  onAdd: (value: string | ScenarioAddition) => void;
+  onAdd: (value: string | string[] | ScenarioAddition) => void;
 }) {
   const [mode, setMode] = useState(candidates.length ? 'project' : 'free'),
-    [selected, setSelected] = useState<string | null>(null),
+    [selected, setSelected] = useState<string[]>([]),
     [title, setTitle] = useState(''),
     [amount, setAmount] = useState<number | string>(0),
     [rate, setRate] = useState<number | string>(19);
   const ask = useConfirm(),
-    dirty = !!selected || !!title || Number(amount) !== 0 || rate !== 19;
+    dirty = selected.length > 0 || !!title || Number(amount) !== 0 || rate !== 19;
   useDirtyGuard(dirty);
   const valid =
     mode === 'project'
-      ? !!selected
+      ? selected.length > 0
       : !!title.trim() &&
         !full &&
         amount !== '' &&
         Number(amount) >= 0 &&
         Number.isFinite(Number(amount)) &&
         (mode === 'income' || rate === '' || (Number(rate) >= 0 && Number(rate) <= 100));
-  const chosen = candidates.find((line) => line.id === selected);
+  const chosen = candidates.filter((line) => selected.includes(line.id));
   return (
     <Editor opened title="Position hinzufügen" size="lg" dirty={dirty} onClose={onClose}>
       <Stack gap="sm">
@@ -511,11 +520,12 @@ function AddScenarioPosition({
         </div>
         {mode === 'project' ? (
           <>
-            <Select
-              label="Angebot oder Vorhaben"
+            <MultiSelect
+              label="Angebote und Vorhaben"
               placeholder="Suchen und auswählen"
               searchable
               clearable
+              hidePickedOptions
               value={selected}
               onChange={setSelected}
               data={candidates.map((line) => ({
@@ -531,7 +541,29 @@ function AddScenarioPosition({
               nothingFoundMessage="Keine weiteren Positionen vorhanden"
               comboboxProps={{ zIndex: 300 }}
             />
-            {chosen && (
+            {candidates.length > 1 && (
+              <Group gap="xs">
+                <Button
+                  size="compact-xs"
+                  variant="subtle"
+                  onClick={() => setSelected(candidates.map((line) => line.id))}
+                >
+                  Alle auswählen
+                </Button>
+                {selected.length > 0 && (
+                  <Button size="compact-xs" variant="subtle" onClick={() => setSelected([])}>
+                    Auswahl leeren
+                  </Button>
+                )}
+                {chosen.length > 0 && (
+                  <Text size="xs" c="dimmed">
+                    {chosen.length} ausgewählt ·{' '}
+                    {money(chosen.reduce((sum, line) => sum + Number(line.amount || 0), 0))} brutto
+                  </Text>
+                )}
+              </Group>
+            )}
+            {chosen.length > 0 && (
               <Text size="xs" c="dimmed">
                 Der bisherige Planbetrag, MwSt-Satz und die Finanzierungsaufteilung dieser Position
                 bleiben erhalten. Alles lässt sich anschließend in der Tabelle kalkulieren.
@@ -604,7 +636,7 @@ function AddScenarioPosition({
           <Button
             disabled={!valid}
             onClick={() => {
-              if (mode === 'project' && selected) onAdd(selected);
+              if (mode === 'project' && selected.length) onAdd(selected);
               else if (valid)
                 onAdd({
                   title: title.trim(),
@@ -614,7 +646,9 @@ function AddScenarioPosition({
                 });
             }}
           >
-            Hinzufügen
+            {mode === 'project' && selected.length > 1
+              ? `${selected.length} Positionen hinzufügen`
+              : 'Hinzufügen'}
           </Button>
         </Group>
       </Stack>

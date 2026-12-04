@@ -18,7 +18,7 @@ const assert=require('node:assert/strict');
   const net=title=>page.getByRole('textbox',{name:title+' Planbetrag netto',exact:true});
   async function addProject(title){
    await page.getByRole('button',{name:'Position hinzufügen',exact:true}).click();const dialog=page.getByRole('dialog',{name:'Position hinzufügen',exact:true});
-   await dialog.getByRole('textbox',{name:'Angebot oder Vorhaben',exact:true}).click();await page.getByRole('option',{name:new RegExp('^'+title+' ·')}).click();await dialog.getByRole('button',{name:'Hinzufügen',exact:true}).click();await expect(gross(title)).toBeVisible();
+   await dialog.getByRole('textbox',{name:'Angebote und Vorhaben',exact:true}).click();await page.getByRole('option',{name:new RegExp('^'+title+' ·')}).click();await dialog.getByRole('button',{name:'Hinzufügen',exact:true}).click();await expect(gross(title)).toBeVisible();
   }
   await page.goto(base+'/p/'+owner+'/szenarien');await page.getByRole('button',{name:'Neues Szenario',exact:true}).click();let dialog=page.getByRole('dialog',{name:'Neues Szenario',exact:true});await dialog.getByRole('textbox').fill('Variante A');await dialog.getByRole('button',{name:'Bestätigen',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Variante A',exact:true})).toBeVisible();await expect(page.getByText('Noch keine Positionen eingeplant',{exact:true})).toBeVisible();await expect(page.locator('.scenario-sheet-body .scenario-sheet-row')).toHaveCount(0);
