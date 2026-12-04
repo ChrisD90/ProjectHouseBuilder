@@ -82,3 +82,24 @@ es handelt sich um eine Benachrichtigung innerhalb der App, keinen Betriebssyste
 Validierung: Produktionsbuild, vier gezielte Positions-/Finanzintegritätsprüfungen,
 Brutto-/Netto-Berechnungscheck und `tests/browser_offer_dates_tax.cjs` für Kalender,
 Datumseinstellungen, Ablaufhinweis mit Direktlink und Speicherung samt Sammelposition.
+
+
+## Übersicht und Anzeige-Filter
+
+Die Positionsliste beginnt mit einer kompakten Übersicht: enthaltenes Netto,
+optionale Zusatzbeträge, darin enthaltene mögliche Eigenleistung und das
+rechnerische Restangebot brutto. Optional zählt nicht zur Angebotssumme;
+Eigenleistung bleibt darin enthalten und wird ausschließlich im Vergleich
+abgezogen. Eigene Material- und Werkzeugkosten kommen im Szenario ggf. hinzu.
+
+Die Zeilen zeigen diese Kennzeichen auch im geschlossenen Zustand. Für optionale
+Zeilen wird der optionale Betrag angezeigt, ersatzweise der erfasste Nettobetrag.
+Suche und Filter (enthalten, optional, Eigenleistung, ohne Eigenleistung) betreffen
+nur die Anzeige. Summen und Speicherung beziehen weiterhin alle Positionen ein.
+Filter machen das Formular nicht ungespeichert. Fehler in ausgeblendeten Zeilen
+sperren weiterhin das Speichern; der Sprung zur Fehlerzeile setzt die Filter zurück.
+Auch neue Positionen werden stets sichtbar angelegt.
+
+`tests/browser_offer_position_overview.cjs` prüft die Summenbedeutung, eine optionale
+Eigenleistung, Speicherung ausgeblendeter Zeilen und den Fehlersprung. Die Übersicht
+verwendet die zentralen Farben für Hell- und Dunkelmodus. Keine Datenmigration.

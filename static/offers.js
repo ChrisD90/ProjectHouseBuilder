@@ -366,7 +366,7 @@
   }
   $('offerPositionsValidation').onclick=event=>{
     const button=event.target.closest('[data-jump-live-position]');if(!button)return;
-    const row=$('offerPositionsForm').querySelectorAll('[data-position-row]')[Number(button.dataset.jumpLivePosition)];if(!row)return;row.open=true;row.scrollIntoView({block:'center',behavior:'smooth'});row.querySelector('[aria-invalid="true"],input').focus({preventScroll:true});
+    const row=$('offerPositionsForm').querySelectorAll('[data-position-row]')[Number(button.dataset.jumpLivePosition)];if(!row)return;resetPositionFilters(row.closest('[data-positions-editor]'));row.open=true;row.scrollIntoView({block:'center',behavior:'smooth'});row.querySelector('[aria-invalid="true"],input').focus({preventScroll:true});
   };
   function calculatePositionTotals(form){
     let cents=0,missing=false;
@@ -384,6 +384,7 @@
   }
   document.addEventListener('input',event=>{
     const form=event.target.closest('#offerPositionsForm');if(!form)return;
+    if(event.target.matches('[data-position-search],[data-position-filter]'))return;
     if(event.target.matches('[data-position-field="quantity"],[data-position-field="unit_price"]')){
       const row=event.target.closest('[data-position-row]'),quantity=readMoney(row.querySelector('[data-position-field="quantity"]').value),price=PHBUI.currency.parse(row.querySelector('[data-position-field="unit_price"]').value);
       if(Number.isFinite(quantity)&&quantity!==null&&Number.isFinite(price))row.querySelector(row.querySelector('[data-position-field="optional"]').checked?'[data-position-field="optional_amount"]':'[data-position-field="net_amount"]').value=PHBUI.currency.format(Math.round(quantity*price*100)/100);
@@ -632,7 +633,7 @@
     const text=p.description||'';
     const moneyInput = val => val==null ? '' : esc(val);
     return `<details class="offer-position-row" data-position-row ${p.id?`data-position-id="${p.id}"`: ''} ${expanded?'open':''}>
-      <summary class="offer-position-title"><strong data-position-label>Pos. ${esc(num)} · ${esc(text||'Neue Position')}</strong><span class="offer-position-amount">${p.optional?'Optional · ':''}${p.net_amount==null?'Betrag offen':fmt(p.net_amount)+' netto'}</span></summary>
+      <summary class="offer-position-title"><strong data-position-label>Pos. ${esc(num)} · ${esc(text||'Neue Position')}</strong><span class="offer-position-flags" data-position-flags></span><span class="offer-position-amount">${p.optional?'Optional · ':''}${p.net_amount==null?'Betrag offen':fmt(p.net_amount)+' netto'}</span></summary>
       <div class="offer-position-fields">
         <label>Positionsnummer<input name="position-${idx}-number" data-position-field="number" value="${esc(num)}" maxlength="30" placeholder="z. B. 3.2"></label>
         <label class="offer-position-description">Leistungsbeschreibung<input name="position-${idx}-description" data-position-field="description" value="${esc(text)}" maxlength="300" placeholder="z. B. Leitungen verlegen" required></label>
@@ -653,14 +654,70 @@
   function positionEditor(o, persistent=false) {
     const positions=o.positions||[];
     return `<section class="offer-positions-editor offer-wide" data-positions-editor>
-      <div class="offer-positions-head"><div><h4>Einzelpositionen prüfen und ergänzen</h4><p>Erkannte Positionen bearbeiten, fehlende Leistungen aus zusätzlichen Formularen eintragen oder falsche Positionen entfernen. ${persistent?'Mindestens eine nicht optionale Position mit Nettobetrag bleibt erforderlich.':'Leere Beträge sind im Analyseentwurf erlaubt.'}</p></div>
+      <div class="offer-positions-head"><div><h4>Einzelpositionen</h4><p>Optional zählt nicht zur Summe. Eigenleistung bleibt enthalten; der Abzug ist ein Planungsszenario.</p></div>
       <button type="button" class="mini" data-position-add>+ Position hinzufügen</button></div>
-      <div class="offer-position-list" data-position-list>${positions.map((p,i)=>positionCard(p,i,i===0)).join('')}</div>
+      <div class="offer-position-overview" data-position-overview aria-live="polite"></div>
+      <div class="offer-position-toolbar">
+        <label class="offer-position-search">${icon('search')}<input type="search" data-position-search aria-label="Positionen suchen" placeholder="Position suchen" data-phb-ignore-dirty="true"></label>
+        <label><select data-position-filter aria-label="Positionsfilter" data-phb-ignore-dirty="true"><option value="all">Alle Positionen</option><option value="included">In Angebotssumme</option><option value="optional">Optional</option><option value="own">Eigenleistung</option><option value="external">Ohne Eigenleistung</option></select></label>
+        <span data-position-visible-count></span>
+      </div>
+      <div class="offer-position-list" data-position-list>${positions.map((p,i)=>positionCard(p,i,!persistent&&i===0)).join('')}</div>
+      <p class="offer-position-empty" data-position-filter-empty hidden>Keine passenden Positionen.</p>
       <p class="offer-position-empty" data-position-empty ${positions.length?'hidden':''}>Keine Positionen vorhanden. Bitte mindestens eine Position ergänzen.</p>
       <div class="offer-positions-reconcile" data-position-summary role="status" aria-live="polite"></div>
-      <p class="offer-positions-footnote">${persistent?'Netto ist die Summe aller nicht optionalen Positionen. Brutto ergibt sich aus Netto und Umsatzsteuer.':'Die Positionen werden netto geprüft. Optionale Leistungen zählen nicht zur Summe. Der Bruttogesamtbetrag des Analyseentwurfs bleibt zur Prüfung separat erhalten.'}</p>
+      <p class="offer-positions-footnote">¹ Vergleich ohne Eigenleistungspositionen. Eigene Material- und Werkzeugkosten kommen ggf. hinzu; die verbindliche Auftragssumme bleibt unverändert.</p>
     </section>`;
   }
+  function positionRows(editor){
+    return [...editor.querySelectorAll('[data-position-row]')].map(row=>{
+      const field=name=>row.querySelector(`[data-position-field="${name}"]`);
+      return {row,number:field('number').value,description:field('description').value,section:field('section').value,
+        optional:field('optional').checked,own_work:field('own_work').checked,
+        net_amount:readMoney(field('net_amount').value),optional_amount:readMoney(field('optional_amount').value)};
+    });
+  }
+  function applyPositionFilters(editor){
+    if(!editor)return;
+    const mode=editor.querySelector('[data-position-filter]').value,query=editor.querySelector('[data-position-search]').value.trim().toLocaleLowerCase('de');
+    const rows=positionRows(editor);let visible=0;
+    for(const p of rows){
+      const matches=(!query||[p.number,p.description,p.section].join(' ').toLocaleLowerCase('de').includes(query))&&
+        (mode==='all'||mode==='included'&&!p.optional||mode==='optional'&&p.optional||mode==='own'&&p.own_work||mode==='external'&&!p.own_work);
+      p.row.hidden=!matches;if(matches)visible++;
+    }
+    editor.querySelector('[data-position-visible-count]').textContent=visible+' / '+rows.length;
+    editor.querySelector('[data-position-filter-empty]').hidden=visible>0||rows.length===0;
+  }
+  function resetPositionFilters(editor){
+    if(!editor)return;editor.querySelector('[data-position-filter]').value='all';editor.querySelector('[data-position-search]').value='';applyPositionFilters(editor);
+  }
+  function updatePositionOverview(form){
+    const editor=form.querySelector('[data-positions-editor]');if(!editor)return;
+    const rows=positionRows(editor),included=rows.filter(p=>!p.optional),optional=rows.filter(p=>p.optional),own=included.filter(p=>p.own_work);
+    const sum=(rows,optional=false)=>{
+      const values=rows.map(p=>optional?p.optional_amount??p.net_amount:p.net_amount),missing=values.some(v=>v==null||!Number.isFinite(v));
+      return fmt(values.reduce((n,v)=>n+(Number.isFinite(v)?Math.round(v*100):0),0)/100)+(missing?' + offen':'');
+    };
+    const gross=PHBUI.currency.parse(form.elements.namedItem('gross')?.value),net=PHBUI.currency.parse(form.elements.namedItem('net')?.value);
+    const scenario=diyPreview({gross,net},rows);
+    const metric=(label,value,note)=>`<div><span>${label}</span><strong>${esc(value)}</strong><small>${note}</small></div>`;
+    editor.querySelector('[data-position-overview]').innerHTML=
+      metric('In Angebotssumme',sum(included),included.length+' Positionen · netto')+
+      metric('Optional zusätzlich',sum(optional,true),optional.length+' Positionen · nicht enthalten')+
+      metric('Davon Eigenleistung',sum(own),own.length+' Positionen · enthalten, netto')+
+      metric('Restangebot im Vergleich',scenario.complete&&gross!=null?fmt(scenario.remaining_gross):'Noch offen','Ohne Eigenleistung · brutto¹');
+    for(const p of rows){
+      p.row.dataset.positionOptional=String(p.optional);p.row.dataset.positionOwn=String(p.own_work);
+      p.row.querySelector('[data-position-label]').textContent=`Pos. ${p.number||'–'} · ${p.description||'Neue Position'}`;p.row.querySelector('[data-position-label]').title=p.description;
+      p.row.querySelector('[data-position-flags]').innerHTML=`<span class="offer-position-pill ${p.optional?'optional':'included'}">${p.optional?'Optional · nicht enthalten':'Enthalten'}</span>`+(p.own_work?'<span class="offer-position-pill own">Eigenleistung</span>':'')+(p.row.dataset.positionInvalid==='true'?'<span class="offer-position-pill error">Bitte prüfen</span>':'');
+      const amount=p.optional?p.optional_amount??p.net_amount:p.net_amount;
+      p.row.querySelector('.offer-position-amount').textContent=amount==null||!Number.isFinite(amount)?'Betrag offen':fmt(amount)+' netto';
+    }
+    PHBUI.decorateSelect(editor.querySelector('[data-position-filter]'),'filter');applyPositionFilters(editor);
+  }
+  document.addEventListener('input',event=>{if(event.target.matches('[data-position-search]'))applyPositionFilters(event.target.closest('[data-positions-editor]'));});
+  document.addEventListener('change',event=>{if(event.target.matches('[data-position-filter]'))applyPositionFilters(event.target.closest('[data-positions-editor]'));});
   function collectDraft(form) {
     const data=readForm(form);
     data.positions=[...form.querySelectorAll('[data-position-row]')].map(row=>{
@@ -692,7 +749,10 @@
   function checkPositions(form) {
     const summary=form.querySelector('[data-position-summary]');
     if (!summary) return {warning:false};
-    if(form.id==='offerPositionsForm'){calculatePositionTotals(form);if(!validateLivePositions(form)){summary.textContent='Bitte die oben markierten Positionen prüfen.';return {warning:true};}}
+    let valid=true;
+    if(form.id==='offerPositionsForm'){calculatePositionTotals(form);valid=validateLivePositions(form);}
+    updatePositionOverview(form);
+    if(!valid){summary.textContent='Bitte die oben markierten Positionen prüfen.';return {warning:true};}
     const positions=collectDraft(form).positions;
     const included=positions.filter(p=>!p.optional);
     const subtotal=included.reduce((acc,p)=>acc+(readMoney(p.net_amount)||0),0);
@@ -710,17 +770,7 @@
       +(different?`<span>Abweichung zur Angebotsnettosumme: ${fmt(subtotal-target)}. Bitte Preise und Gesamtbetrag prüfen.</span>`:'')
       +(matching?'<span>✓ Positionssumme und Angebotsnetto stimmen überein.</span>':'')
       +(!matching&&!different&&target==null?'<span>Für den Nettovergleich bitte auch Angebot netto oder MwSt. prüfen.</span>':'');
-    if(positions.some(p=>p.own_work))summary.innerHTML+=diySummary(diyPreview({gross:formGross,net:formNet},positions));
     form.querySelector('[data-position-empty]').hidden=positions.length>0;
-    for (const row of form.querySelectorAll('[data-position-row]')) {
-      const label=row.querySelector('[data-position-label]');
-      const num=row.querySelector('[data-position-field="number"]').value;
-      const desc=row.querySelector('[data-position-field="description"]').value;
-      const opt=row.querySelector('[data-position-field="optional"]').checked;
-      const amount=readMoney(row.querySelector('[data-position-field="net_amount"]').value);
-      label.textContent=`Pos. ${num||'–'} · ${desc||'Neue Position'}`;
-      row.querySelector('.offer-position-amount').textContent=(opt?'Optional · ':'')+(amount==null||Number.isNaN(amount)?'Betrag offen':fmt(amount)+' netto');
-    }
     return {warning:Boolean(different||missing||invalid),different,missing};
   }
 
@@ -1090,7 +1140,7 @@
     const add=e.target.closest('[data-position-add]');
     if(add){
       const editor=add.closest('[data-positions-editor]');
-      const list=editor.querySelector('[data-position-list]');
+      resetPositionFilters(editor);const list=editor.querySelector('[data-position-list]');
       list.insertAdjacentHTML('beforeend',positionCard({},list.children.length,true));
       list.lastElementChild.querySelector('[data-position-field="description"]').focus();
       checkPositions(add.closest('form'));

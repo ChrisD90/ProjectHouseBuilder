@@ -567,3 +567,36 @@ body.phb-app.phb-page-angebote #offerList .offer-tile-actions>.offer-tile-icon[d
 
 /* Regular tax totals occupy one row; mixed tax exposes its additional amount. */
 #offerEditForm [data-offer-vat][hidden]{display:none!important}
+
+/* Position classification: display filters never change totals or saved rows. */
+body.phb-app .offer-positions-head{align-items:center;margin-bottom:10px;gap:12px}
+body.phb-app .offer-positions-head h4{font-size:14px;margin-bottom:3px;color:var(--ui-ink)}
+body.phb-app .offer-positions-head p{font-size:11px;color:var(--ui-muted)}
+body.phb-app .offer-position-overview{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:10px}
+body.phb-app .offer-position-overview>div{min-width:0;padding:8px 10px;border:1px solid var(--ui-line);border-radius:7px;background:var(--ui-surface)}
+body.phb-app .offer-position-overview :is(span,small){display:block;font-size:11px;color:var(--ui-muted);line-height:1.4}
+body.phb-app .offer-position-overview strong{display:block;font-size:15px;margin:3px 0;color:var(--ui-ink);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+body.phb-app .offer-position-toolbar{display:flex;flex-wrap:nowrap;align-items:center;gap:8px;margin-bottom:10px;min-width:0}
+body.phb-app .offer-position-toolbar label{margin:0;min-width:0}
+body.phb-app .offer-position-search{position:relative;flex:1}
+body.phb-app .offer-position-search>.phb-icon{position:absolute;left:9px;top:50%;transform:translateY(-50%);width:15px;height:15px;color:var(--ui-muted);pointer-events:none}
+body.phb-app .offer-position-toolbar :is(input,select){min-height:32px;height:32px;font-size:12px;min-width:0;width:100%;margin:0}
+body.phb-app .offer-position-toolbar input{padding:5px 8px 5px 30px}
+body.phb-app .offer-position-toolbar>label:not(.offer-position-search){flex:0 0 190px}
+body.phb-app [data-position-visible-count]{font-size:11px;white-space:nowrap;color:var(--ui-muted);font-variant-numeric:tabular-nums}
+body.phb-app .offer-position-title{display:grid;grid-template-columns:minmax(0,1fr) auto max-content;gap:10px;padding-block:10px}
+body.phb-app .offer-position-title strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+body.phb-app .offer-position-flags{display:flex;gap:4px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+body.phb-app .offer-position-pill{padding:3px 6px;border-radius:5px;font-size:10px;line-height:1.2;white-space:nowrap;background:var(--ui-soft);color:var(--ui-muted)}
+body.phb-app .offer-position-pill.included{color:var(--ui-success);background:color-mix(in srgb,var(--ui-success) 10%,var(--ui-surface))}
+body.phb-app .offer-position-pill.optional{color:var(--ui-warning);background:color-mix(in srgb,var(--ui-warning) 10%,var(--ui-surface))}
+body.phb-app .offer-position-pill.own{color:var(--ui-accent);background:var(--ui-soft-accent)}
+body.phb-app .offer-position-pill.error{color:var(--ui-danger);background:color-mix(in srgb,var(--ui-danger) 10%,var(--ui-surface))}
+body.phb-app .offer-position-row[data-position-invalid="true"]>.offer-position-title::after{content:''}
+body.phb-app .offer-positions-editor :is([data-position-row],[data-position-filter-empty])[hidden]{display:none!important}
+@media(max-width:680px){
+ body.phb-app .offer-position-overview{grid-template-columns:repeat(2,minmax(0,1fr))}
+ body.phb-app .offer-position-toolbar>label:not(.offer-position-search){flex-basis:145px}
+ body.phb-app .offer-position-title{grid-template-columns:minmax(0,1fr) max-content;gap:6px}
+ body.phb-app .offer-position-flags{grid-row:2;grid-column:1/-1;justify-content:flex-start}
+}
