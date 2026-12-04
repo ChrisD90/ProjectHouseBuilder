@@ -206,7 +206,7 @@
     const photoHost=document.querySelector('#offerEditDialog .offer-editor-actions');if(photoHost){photoHost.dataset.photoType='offer';photoHost.dataset.photoId=String(id);}
     $('offerEditTitle').textContent='Angebot '+(offer.number||'#'+offer.id)+' bearbeiten';
     $('offerEditFields').innerHTML=editFields(offer);
-    PHBUI.currency.bind($('offerEditForm'));
+    PHBUI.currency.bind($('offerEditForm'));updateOfferAmountHint($('offerEditForm'));
     updateDocumentsCount(offer);
     renderEditorExtras(offer);
     $('offerEditForm').dataset.offerAmountSource='gross';
@@ -250,7 +250,11 @@
       <label>Umsatzsteuer (€)<input name="vat" inputmode="decimal" value="${o.vat==null?'':esc(o.vat)}" aria-label="Positionssumme Umsatzsteuer"></label>
       <label>Brutto (€)<input name="gross" inputmode="decimal" readonly aria-label="Positionssumme brutto"></label>
     </div>${o.acceptance?`<p class="offer-wide offer-positions-contract-note">Verbindlicher Auftragswert: ${fmt(o.agreed_gross)}. Dieser bleibt bei Änderungen der Angebotspositionen erhalten.</p>`:''}${positionEditor(o,true)}`;
-    PHBUI.currency.bind(form);checkPositions(form);$('offerPositionsError').textContent='';positionsFlow.open();
+    PHBUI.currency.bind(form);checkPositions(form);
+    if(o.net!=null&&Math.abs(Number(o.net)-Number(PHBUI.currency.parse(form.elements.net.value)))>0.005){
+      const note=document.createElement('p');note.className='offer-wide offer-error';note.textContent='Separat korrigierter Gesamtbetrag: '+fmt(o.gross)+'. Speichern übernimmt die hier berechnete Positionssumme als neuen Gesamtbetrag.';form.prepend(note);
+    }
+    $('offerPositionsError').textContent='';positionsFlow.open();
     offerPositionsRecovery=window.PHBState?.bind(form,'offer:'+o.id+':'+(o.created_at||o.document_id||o.filename)+':positions',{
       read:()=>({position_tax:form.querySelector('[data-position-tax]').value,vat:form.elements.vat.value,
         positions:[...form.querySelectorAll('[data-position-row]')].map(row=>({id:row.dataset.positionId?Number(row.dataset.positionId):undefined,...Object.fromEntries([...row.querySelectorAll('[data-position-field]')].map(field=>[field.dataset.positionField,field.type==='checkbox'?field.checked:field.value]))}))}),
@@ -402,7 +406,7 @@
       offerPositionsRecovery?.saving();
       const response=await request(offerUrl(positionsOffer.id)+'/positions',{method:'PUT',data:{positions:data.positions,tax_rate:form.querySelector('[data-position-tax]').value,vat:data.vat,positions_token:positionsOffer.positions_token}});
       offerPositionsRecovery?.saved();await reload();positionsFlow.finish();
-      $('offerEditFields').innerHTML=editFields(response.offer);PHBUI.currency.bind($('offerEditForm'));renderEditorExtras(response.offer);
+      $('offerEditFields').innerHTML=editFields(response.offer);PHBUI.currency.bind($('offerEditForm'));updateOfferAmountHint($('offerEditForm'));renderEditorExtras(response.offer);
       editMetadataBaseline=PHBFlow.signature($('offerEditForm'));editFlow.snapshot();
       for(const node of [editDialog,$('offerEditForm')])window.PHBRequests?.acknowledge(node,offerUrl(response.offer.id));
     }catch(error){offerPositionsRecovery?.failed();$('offerPositionsError').textContent=error.message;$('offerPositionsError').focus({preventScroll:true});}
@@ -426,7 +430,7 @@
     submit.disabled=true;
     $('closeOfferEdit').disabled=true;
     try{
-      // Totals and the single included position are saved atomically with metadata.
+      // Corrected totals are saved atomically; detailed OCR positions stay intact.
       const diy=$('offerEditExtras').querySelector('form[data-offer-diy]');
       if(diy)payload.own_work_position_ids=[...diy.querySelectorAll('[data-diy-position]:checked')].map(input=>Number(input.value));
       const savedId=editingOfferId;
@@ -567,16 +571,25 @@
       }
     }
   });
+  document.addEventListener('input',event=>{if(event.target.form?.id==='offerEditForm')updateOfferAmountHint(event.target.form);});
   document.addEventListener('change',event=>{
     if(!event.target.matches('[data-offer-tax]'))return;
     const form=event.target.form,source=form.elements.gross.readOnly?'net':form.dataset.offerAmountSource||(form.elements.gross.value?'gross':'net');
     if(form.id==='offerEditForm'){form.elements.vat.readOnly=event.target.value!=='manual';form.querySelector('[data-offer-vat]').hidden=event.target.value!=='manual';}
-    calculateOfferAmounts(form,source);if(form.matches('[data-review],[data-version-review]'))checkPositions(form);
+    calculateOfferAmounts(form,source);updateOfferAmountHint(form);if(form.matches('[data-review],[data-version-review]'))checkPositions(form);
   });
   function offerDateField(name, title, value){
     const iso=window.PHBOfferDates.iso(value);
     // Unrecognized historical/OCR text stays visible until explicitly corrected.
     return `<label>${title}<input name="${name}" type="${iso===null?'text':'date'}" value="${esc(iso===null?value:iso)}" ${iso===null?'placeholder="Datum korrigieren (TT.MM.JJJJ)"':''}></label>`;
+  }
+  function updateOfferAmountHint(form){
+    const hint=form.querySelector('[data-offer-amount-hint]');if(!hint)return;
+    const subtotal=Number(hint.dataset.positionNet)/100,net=PHBUI.currency.parse(form.elements.net.value);
+    const different=Number.isFinite(net)&&Math.abs(Math.round(net*100)-Math.round(subtotal*100))>0;
+    hint.textContent=hint.dataset.positionMissing==='true'?'Einzelpositionen unvollständig · Gesamtbetrag separat korrigierbar.':
+      'Einzelpositionen: '+fmt(subtotal)+' netto'+(different?' · Abweichung: '+fmt(net-subtotal):'')+'. Positionen bleiben unverändert.';
+    hint.classList.toggle('offer-error',different||hint.dataset.positionMissing==='true');
   }
   function editableOfferTotal(o){const included=(o.positions||[]).filter(p=>!p.optional);return included.length===1&&Number(included[0].quantity||1)===1;}
   function editFields(o){
@@ -590,11 +603,11 @@
       ${offerDateField('expires','Gültig bis',o.expires)}
     </div><div class="offer-field-row offer-field-row-three offer-amount-row">
       <input type="hidden" name="amounts_token" value="${esc(o.positions_token)}">
-      <label>Brutto (€)<input name="gross" aria-label="Angebot brutto" inputmode="decimal" value="${o.gross==null?'':esc(PHBUI.currency.format(o.gross))}" ${editableOfferTotal(o)?'':'readonly'}></label>
+      <label>Brutto (€)<input name="gross" aria-label="Angebot brutto" inputmode="decimal" value="${o.gross==null?'':esc(PHBUI.currency.format(o.gross))}"></label>
       ${taxField(o)}
-      <label>Netto (€)<input name="net" aria-label="Angebot netto" inputmode="decimal" value="${o.net==null?'':esc(PHBUI.currency.format(o.net))}" ${editableOfferTotal(o)?'':'readonly'}></label>
+      <label>Netto (€)<input name="net" aria-label="Angebot netto" inputmode="decimal" value="${o.net==null?'':esc(PHBUI.currency.format(o.net))}"></label>
       <label data-offer-vat ${offerTaxRate(o)==='manual'?'':'hidden'}>Umsatzsteuer (€)<input name="vat" aria-label="Angebot Umsatzsteuer" inputmode="decimal" value="${o.vat==null?'':esc(PHBUI.currency.format(o.vat))}" ${offerTaxRate(o)==='manual'?'':'readonly'}></label>
-      ${!editableOfferTotal(o)?'<small class="offer-wide">Die Nettosumme stammt aus den Einzelpositionen. Beträge über „Positionen“ ändern.</small>':''}
+      ${!editableOfferTotal(o)?`<small class="offer-wide" data-offer-amount-hint data-position-net="${esc((o.positions||[]).filter(p=>!p.optional).reduce((sum,p)=>sum+Math.round(Number(p.net_amount||0)*100),0))}" data-position-missing="${(o.positions||[]).some(p=>!p.optional&&p.net_amount==null)}" role="status" aria-live="polite"></small>`:''}
     </div><label>Notizen<textarea name="notes" rows="3" maxlength="2000">${esc(o.notes)}</textarea></label>`;
   }
   function fields(o) {

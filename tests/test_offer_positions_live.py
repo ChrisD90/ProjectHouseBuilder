@@ -81,7 +81,20 @@ class OfferPositionsLiveTest(unittest.TestCase):
         split=self.save(free.json['offer'],[{**free.json['offer']['positions'][0],'net_amount':100},dict(description='Zweite Position',net_amount=100)],tax_rate=0)
         self.assertEqual(split.status_code,200,split.json)
         blocked=edit(split.json['offer']);self.assertEqual(blocked.status_code,200,blocked.json)
-        # Changing a multi-position net amount must never silently redistribute it.
-        blocked=edit(blocked.json['offer'],gross=357,net=300,vat=57)
-        self.assertEqual(blocked.status_code,400,blocked.json)
-        b.db.session.expire_all();self.assertEqual(b.db.session.get(b.Offer,offer['id']).net,200)
+        # Total correction must preserve the detailed OCR values and their IDs.
+        original=blocked.json['offer']['positions']
+        corrected=edit(blocked.json['offer'],gross=357,net=300,vat=57)
+        self.assertEqual(corrected.status_code,200,corrected.json)
+        self.assertEqual(corrected.json['offer']['positions'],original)
+        self.assertFalse(corrected.json['offer']['reconciled'])
+        self.assertEqual(corrected.json['offer']['agreed_gross'],238)
+        b.db.session.expire_all();self.assertEqual(b.db.session.get(b.Offer,offer['id']).net,300)
+        metadata=edit(corrected.json['offer'],gross=357,net=300,vat=57,notes='Keep corrected total')
+        self.assertEqual(metadata.status_code,200,metadata.json)
+        self.assertFalse(metadata.json['offer']['reconciled'])
+        # Also editable when a single uploaded position has a non-unit quantity.
+        single=self.save(metadata.json['offer'],[{**original[0],'quantity':5,'unit_price':20,'net_amount':100}])
+        self.assertEqual(single.status_code,200,single.json)
+        changed=edit(single.json['offer'],gross=238,net=200,vat=38)
+        self.assertEqual(changed.status_code,200,changed.json)
+        self.assertEqual(changed.json['offer']['positions'],single.json['offer']['positions'])

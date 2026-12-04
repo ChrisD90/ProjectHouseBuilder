@@ -31,6 +31,13 @@ const assert=require('node:assert/strict');
   assert.equal(saved.gross,2380);assert.equal(saved.net,2380);assert.equal(saved.vat,0);assert.equal(saved.positions[0].net_amount,2380);assert.equal(saved.positions[0].id,made.offer.positions[0].id);
   await expect(form.locator('[data-offer-tax]')).toHaveValue('0');
   await page.screenshot({path:'/tmp/phb-offer-dates-tax.png'});
+  const split=await api('put','/api/offers/'+id+'/positions',{positions:[{...saved.positions[0],quantity:5,unit_price:200,net_amount:1000},{number:'2',description:'Zweite Leistung',net_amount:1380,optional:false}],tax_rate:0,positions_token:saved.positions_token},headers);
+  await page.reload();await expect(form.locator('[name=gross]')).toBeEditable();
+  await form.locator('[name=gross]').fill('2.500');await expect(form.locator('[name=net]')).toHaveValue('2.500');await expect(form.locator('[data-offer-amount-hint]')).toContainText('Abweichung');
+  await frame.locator('button[form=offerEditForm]').evaluate(button=>button.click());await expect(confirmation).toBeVisible();await confirmation.getByRole('button',{name:'OK',exact:true}).evaluate(button=>button.click());
+  const corrected=(await api('get','/api/offers',undefined,headers)).offers.find(o=>o.id===id);
+  assert.equal(corrected.gross,2500);assert.equal(corrected.net,2500);assert.equal(corrected.reconciled,false);assert.deepEqual(corrected.positions,split.offer.positions);
+  await frame.locator('#offerExtraTools').evaluate(button=>button.click());await expect(frame.locator('#offerPositionsForm')).toContainText('Separat korrigierter Gesamtbetrag');await frame.locator('#closeOfferPositions').evaluate(button=>button.click());
   // Calendar fields and live totals also exist on the manual capture path.
   await frame.locator('#closeOfferEdit').evaluate(button=>button.click());await expect(page).toHaveURL(new RegExp('/angebote$'));
   const list=page.frameLocator('iframe.workflow-frame').last();await list.locator('#openOfferWorkflow').evaluate(button=>button.click());await list.locator('#offerMethodManual').evaluate(button=>button.click());

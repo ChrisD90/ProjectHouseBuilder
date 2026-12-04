@@ -1,6 +1,6 @@
 # Angebotspositionen
 
-„Positionen“ ersetzt „Nachträge & Änderungen“ im Kopf der Angebotsbearbeitung. Der gestapelte Dialog erlaubt Positionen zu ergänzen, zu bearbeiten und zu entfernen. Menge × Einzelpreis aktualisiert den Positionsbetrag. Nettosumme, Umsatzsteuer und Bruttosumme werden gemeinsam gespeichert; optionale Positionen zählen nicht zur Angebotssumme. Gemischte Steuern unterstützen einen ausdrücklich eingegebenen Umsatzsteuerbetrag. Mögliche Eigenleistungen werden ebenfalls dort markiert. Bei mehreren Einzelpositionen bleibt die Nettosumme in der normalen Angebotsbearbeitung nur lesbar. Ein Angebot mit genau einer nicht optionalen Pauschalposition (Menge 1) erlaubt dort inzwischen auch die direkte Änderung von Brutto und Netto; die bestehende Position wird dabei atomar mitgespeichert.
+„Positionen“ ersetzt „Nachträge & Änderungen“ im Kopf der Angebotsbearbeitung. Der gestapelte Dialog erlaubt Positionen zu ergänzen, zu bearbeiten und zu entfernen. Menge × Einzelpreis aktualisiert den Positionsbetrag. Nettosumme, Umsatzsteuer und Bruttosumme werden gemeinsam gespeichert; optionale Positionen zählen nicht zur Angebotssumme. Gemischte Steuern unterstützen einen ausdrücklich eingegebenen Umsatzsteuerbetrag. Mögliche Eigenleistungen werden ebenfalls dort markiert. Brutto und Netto sind auch in der normalen Angebotsbearbeitung direkt korrigierbar. Bei genau einer nicht optionalen Pauschalposition (Menge 1) wird diese atomar mitgespeichert. Bei mehreren Positionen oder anderen Mengen bleiben die erfassten Einzelpreise, Mengen und Positions-IDs erhalten; eine Abweichung zur Gesamtsumme wird angezeigt.
 
 Die Schnittstelle `PUT /api/offers/<id>/positions` prüft Projektzugehörigkeit, bestehende Positions-IDs, Zahlen, mindestens eine nicht optionale Position und einen Fingerabdruck gegen zwischenzeitliche Änderungen. Vorhandene Positions-IDs bleiben erhalten. In einer Förderplanung ausgewählte Positionen müssen dort zunächst abgewählt werden, bevor sie entfernt werden können. Speichern erfolgt atomar. Ein bereits verbindlich angenommener Auftragswert und bestehende Rechnungs-/Zahlungszuordnungen werden dadurch nicht überschrieben; der Dialog zeigt diesen Unterschied ausdrücklich an.
 
@@ -63,8 +63,13 @@ explizit korrigiert werden. Es gibt keine pauschale Datenmigration.
 
 Die Bearbeitung bietet 19 %, 7 %, 0 % / keine Umsatzsteuer sowie manuelle/gemischte
 Steuern. Bei einer einzelnen Pauschalposition berechnen Eingaben in Brutto oder Netto
-die übrigen Beträge in Cent. Bei mehreren Positionen bleibt Netto die Positionssumme;
-der Steuersatz berechnet daraus Brutto. Die Schnittstelle prüft den Positionsstand
+die übrigen Beträge in Cent. Bei mehreren Positionen oder anderen Mengen können die Gesamtsummen unabhängig
+von den erfassten Details korrigiert werden. Der gewählte Steuersatz berechnet die
+übrigen Gesamtbeträge. Die Positionsliste wird nicht proportional verändert; eine
+abweichende oder unvollständige Liste setzt `reconciled` auf falsch. Der Hinweis
+unter den Betragsfeldern zeigt Positionsnetto und Differenz. Beim späteren Öffnen
+des Positionsdialogs wird darauf hingewiesen, dass dessen Speichern die Gesamtsumme
+erneut aus den Positionen berechnet. Die Schnittstelle prüft den Positionsstand
 unter Schreibsperre, aktualisiert vorhandene Positions-IDs und Abschnittssummen in
 derselben Transaktion und erhält angenommene Auftragswerte und Rechnungsbezüge.
 

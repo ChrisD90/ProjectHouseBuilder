@@ -735,7 +735,7 @@ def register(runtime: ModuleType):
             runtime.db.session.rollback();return runtime.jsonify(error=str(exc)),400
 
     def _apply_editor_totals(offer, values):
-        """Keep position IDs and financial references while editing a simple total."""
+        """Correct totals atomically while preserving detailed position references."""
         from decimal import Decimal, ROUND_HALF_UP
         amounts = {key: runtime._offer_amount(values.get(key), key) for key in ('gross', 'net', 'vat')}
         if all(amounts[key] == getattr(offer, key) for key in amounts):
@@ -755,9 +755,16 @@ def register(runtime: ModuleType):
             if abs(vat - expected) > Decimal('.01') or (selected == '0' and vat != 0):
                 raise ValueError('Die Beträge passen nicht zum ausgewählten Umsatzsteuersatz.')
         included = [p for p in offer.positions if not p.optional]
+        simple = len(included) == 1 and Decimal(str(included[0].quantity or 1)) == 1
+        if not simple:
+            # OCR line items can be incomplete. Correcting a document total must
+            # never rescale its original prices, quantities or linked position IDs.
+            position_net = sum((Decimal(str(p.net_amount)) for p in included if p.net_amount is not None), Decimal(0))
+            offer.reconciled = bool(included) and all(p.net_amount is not None for p in included) and position_net == net
+            offer.tax_rate = float(selected) if selected != 'manual' else float(vat / net * 100) if net else 0
+            values.update(amounts)
+            return
         if net != Decimal(str(offer.net if offer.net is not None else -1)):
-            if len(included) != 1 or Decimal(str(included[0].quantity or 1)) != 1:
-                raise ValueError('Die Nettosumme bitte über die Einzelpositionen ändern.')
             included[0].net_amount = float(net)
             included[0].unit_price = float(net)
         position_net = sum((Decimal(str(p.net_amount)) for p in included if p.net_amount is not None), Decimal(0))
