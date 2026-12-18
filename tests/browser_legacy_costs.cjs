@@ -1,5 +1,6 @@
 /* Disposable project: legacy rows open their own details and require confirmed cleanup. */
 const {chromium,expect}=require('../frontend/node_modules/@playwright/test');
+const {skipProjectTour}=require('./browser_helpers.cjs');
 const assert=require('node:assert/strict');
 const base=process.env.PHB_TEST_URL;
 if(!base)throw Error('Use dev/ui_browser_smoke.py.');
@@ -7,7 +8,7 @@ if(!base)throw Error('Use dev/ui_browser_smoke.py.');
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
  try{
   const page=await browser.newPage({viewport:{width:390,height:844}});
-  const owner=(await(await page.request.post(base+'/api/projects',{data:{title:'Altplan-Test'}})).json()).project.id;
+  const owner=(await(await page.request.post(base+'/api/projects',{data:{title:'Altplan-Test'}})).json()).project.id;await skipProjectTour(page.request,base,owner);
   const headers={'X-PHB-Project':String(owner)};
   const made=await page.request.post(base+'/api/budget/lines',{headers,data:{title:'Architektenplan Altbestand',category:'Sonstiges',estimate:1234,kind:'Fremdleistung'}});
   assert.equal(made.status(),200,await made.text());
