@@ -3,7 +3,7 @@ const {
   chromium,
   expect,
 } = require("../frontend/node_modules/@playwright/test");
-const { skipProjectTour, useFullScale } = require("./browser_helpers.cjs");
+const { skipProjectTour } = require("./browser_helpers.cjs");
 const assert = require("node:assert/strict");
 const base = process.env.PHB_TEST_URL;
 if (!base)
@@ -20,7 +20,6 @@ if (!base)
   try {
     const page = await browser.newPage({ locale: "de-DE" }),
       errors = [];
-    await useFullScale(page);
     page.on("pageerror", (e) => errors.push(e.message));
     const token = Date.now();
     async function create(path, data, owner) {
@@ -70,54 +69,71 @@ if (!base)
     ).documents;
     const backupB = await create("/api/backup/create", {}, b);
     await page.goto(base + "/p/" + a + "/daten");
-    const frame = page.frameLocator('iframe[title="Daten & Backups"]');
-    await expect(frame.locator("#backupInfo")).toContainText(
+    // Daten & Backups is a native page; its dialogs are Mantine modals.
+    const status = page.getByRole("status", { name: "Backupstatus" });
+    const notice = page.getByRole("status", { name: "Hinweis" });
+    await expect(status).toContainText(
       "Backup A " + token,
     );
-    await frame
+    await page
       .getByRole("button", {
         name: "Jetzt Projektbackup erstellen",
         exact: true,
       })
       .click();
-    await expect(frame.locator("#dataNotice")).toContainText(
+    await expect(notice).toContainText(
       "Projektbackup erstellt und geprüft",
     );
     const downloadEvent = page.waitForEvent("download");
-    await frame
+    await page
       .getByRole("link", { name: /Projektarchiv herunterladen/ })
       .click();
     const download = await downloadEvent;
     assert(download.suggestedFilename().startsWith("PHB_Project_" + a + "_"));
     await download.saveAs("/tmp/phb-browser-project-backup-" + a + ".zip");
-    await frame.locator("#openRestore").click();
-    await expect(frame.locator("#restoreBackupSelect option")).toHaveCount(2);
+    await page
+      .getByRole("button", { name: "Backup wiederherstellen …", exact: true })
+      .click();
+    const restore = page.getByRole("dialog", {
+      name: "Projekt aus Backup wiederherstellen",
+      exact: true,
+    });
+    await restore
+      .getByRole("textbox", { name: "Vorhandenes Backup", exact: true })
+      .click();
+    // Only this project's backups are offered: the one just created.
+    await expect(page.getByRole("option")).toHaveCount(1);
     assert(
-      !(await frame.locator("#restoreBackupSelect").textContent()).includes(
+      !(await page.getByRole("listbox").textContent()).includes(
         backupB.filename,
       ),
     );
+    await page.keyboard.press("Escape");
     const other = await page.request.get(base + "/api/project-archive.zip", {
       headers: { "X-PHB-Project": String(b) },
     });
     assert.equal(other.status(), 200, await other.text());
-    await frame
-      .locator("#restoreBackupUpload")
-      .setInputFiles({
+    const upload = restore.locator("input[type=file]");
+    const verifyInfo = restore.getByRole("status", { name: "Prüfergebnis" });
+    const perform = restore.getByRole("button", {
+      name: "Geprüftes Backup wiederherstellen",
+      exact: true,
+    });
+    const verify = restore.getByRole("button", {
+      name: "Backup zuerst prüfen",
+      exact: true,
+    });
+    await upload.setInputFiles({
         name: "other.zip",
         mimeType: "application/zip",
         buffer: await other.body(),
       });
-    await frame.locator("#verifyRestore").click();
-    await expect(frame.locator("#restoreVerifyInfo")).toContainText(
-      "anderen Projekt",
-    );
-    await expect(frame.locator("#performRestore")).toBeDisabled();
-    await frame
-      .locator("#restoreBackupUpload")
-      .setInputFiles("/tmp/phb-browser-project-backup-" + a + ".zip");
-    await frame.locator("#verifyRestore").click();
-    await expect(frame.locator("#restoreVerifyInfo")).toContainText(
+    await verify.click();
+    await expect(verifyInfo).toContainText("anderen Projekt");
+    await expect(perform).toBeDisabled();
+    await upload.setInputFiles("/tmp/phb-browser-project-backup-" + a + ".zip");
+    await verify.click();
+    await expect(verifyInfo).toContainText(
       "Backup geprüft",
     );
     await create(
@@ -125,13 +141,13 @@ if (!base)
       { title: "Nach dem Backup", kind: "note" },
       a,
     );
-    await frame.locator("#restorePhrase").fill("BACKUP WIEDERHERSTELLEN");
-    await frame.locator("#performRestore").click();
-    await frame
-      .locator("dialog.phb-messagebox[open]")
-      .getByRole("button", { name: "Bestätigen", exact: true })
-      .click();
-    await expect(frame.locator("#dataNotice")).toContainText(
+    await restore
+      .getByRole("textbox", { name: /BACKUP WIEDERHERSTELLEN eingeben/ })
+      .fill("BACKUP WIEDERHERSTELLEN");
+    await perform.click();
+    const confirm = page.getByRole("dialog", { name: "Bitte bestätigen" });
+    await confirm.getByRole("button", { name: "Bestätigen", exact: true }).click();
+    await expect(notice).toContainText(
       "Dieses Projekt wurde wiederhergestellt",
       { timeout: 15000 },
     );
@@ -146,16 +162,21 @@ if (!base)
       aRows.map((x) => x.title),
       ["Bleibt " + a],
     );
-    await frame.locator("#cancelRestore").click();
-    await frame.locator("details.phb-danger summary").click();
-    await frame.locator("#resetUnderstand").check();
-    await frame.locator("#resetText").fill("ALLE DATEN LÖSCHEN");
-    await frame.locator("#resetButton").click();
-    await frame
-      .locator("dialog.phb-messagebox[open]")
-      .getByRole("button", { name: "Bestätigen", exact: true })
-      .click();
-    await expect(frame.locator("#dataNotice")).toContainText(
+    await restore.getByRole("button", { name: "Schließen", exact: true }).last().click();
+    await expect(restore).toBeHidden();
+    await page.getByRole("button", { name: /Erweiterte Aktionen/ }).click();
+    const reset = page.getByRole("button", {
+      name: "Projekt endgültig zurücksetzen",
+      exact: true,
+    });
+    await expect(reset).toBeDisabled();
+    await page.getByRole("checkbox", { name: /Ich habe verstanden/ }).check();
+    await page
+      .getByRole("textbox", { name: /ALLE DATEN LÖSCHEN eingeben/ })
+      .fill("ALLE DATEN LÖSCHEN");
+    await reset.click();
+    await confirm.getByRole("button", { name: "Bestätigen", exact: true }).click();
+    await expect(notice).toContainText(
       "Projekt zurückgesetzt",
     );
     aRows = (

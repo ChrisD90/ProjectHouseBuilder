@@ -7,7 +7,10 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { projectID } from './project-context';
 
 /** Free text as entered: keeps line breaks and wraps long words instead of overflowing. */
-export function MultilineText({ style, ...props }: TextProps & { children: ReactNode }) {
+export function MultilineText({
+  style,
+  ...props
+}: TextProps & React.HTMLAttributes<HTMLParagraphElement> & { children: ReactNode }) {
   return <Text {...props} style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', ...style }} />;
 }
 export function ActionBar({

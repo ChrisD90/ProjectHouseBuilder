@@ -156,6 +156,16 @@ Two places assumed that the topmost dialog is also the last one in the document:
 - Phase 3: port the retained iframe pages (offers, receipts, financing, schedule,
   data & backup) to React, then remove Bootstrap. These hold bookings and payments, so
   API workflow tests come first.
+  - **3A done: Daten & Backups** is the native page `frontend/src/data-management.tsx`.
+    It calls the same endpoints as before (`/api/backup/*`, `/api/data/reset`,
+    `/api/ocr/status`); their project isolation, restore and reset are already covered by
+    `tests/test_project_backups.py` and `tests/test_data_management.py`. Restore and reset
+    keep the typed confirmation phrases and the extra confirmation. Export links pass
+    `?project_id=` because plain downloads send no project header.
+    `templates/daten.html` and `static/daten.js` stay as the `?_classic=1` fallback until all
+    classic templates and Bootstrap are removed together at the end of Phase 3.
+  - Next, by size: financing (`/finanzierung`), the retained calendar editors
+    (`?task_id=` / `?phase_id=`), receipt details (`/belege/<id>`), offers (`/angebote`).
 
 ## Known issues found on `main`
 

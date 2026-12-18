@@ -47,13 +47,7 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import { lazyPage, PageBoundary } from './lazy-page';
 import { GuardContext } from './dirty-guard';
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useBlocker, useLocation, useNavigate } from 'react-router-dom';
 import { BrandLogo } from './brand';
 import { api, error, hasWrites, useConfirm } from './core';
@@ -76,6 +70,7 @@ const MasterData = lazyPage(() => import('./master-data'), 'MasterData');
 const ProjectCalendar = lazyPage(() => import('./project-calendar'), 'ProjectCalendar');
 const Overview = lazyPage(() => import('./dashboard'), 'Overview');
 const SystemSettings = lazyPage(() => import('./system-settings'), 'SystemSettings');
+const DataManagement = lazyPage(() => import('./data-management'), 'DataManagement');
 const FinanceScenarios = lazyPage(() => import('./finance-scenarios'), 'FinanceScenarios');
 const TimeTracking = lazyPage(() => import('./time-tracking'), 'TimeTracking');
 const SelfWorkPage = lazyPage(() => import('./self-work'), 'SelfWorkPage');
@@ -134,6 +129,7 @@ const native = new Set([
   '/dokumente',
   '/eigenleistungen',
   '/stunden',
+  '/daten',
 ]);
 function ProjectWorkProvider({ children }: { children: ReactNode }) {
   return (
@@ -685,6 +681,8 @@ export function App() {
                   <ReceiptPage bridge={services.bridge} />
                 ) : location.pathname === '/dokumente' ? (
                   <Documents key="document-library" />
+                ) : location.pathname === '/daten' ? (
+                  <DataManagement />
                 ) : null}
               </PageBoundary>
             </div>
