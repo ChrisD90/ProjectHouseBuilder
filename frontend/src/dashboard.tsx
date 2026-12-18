@@ -27,7 +27,8 @@ import {
   IconTrash,
 } from '@tabler/icons-react';
 import { useNavigate } from 'react-router-dom';
-import { api, error, ErrorBox, useConfirm } from './core';
+import { api, ErrorBox, useConfirm } from './core';
+import { useApiAction } from './use-api-action';
 import { PageHeader } from './page-layout';
 import { CheckpointButton } from './companion';
 import { projectID } from './project-context';
@@ -57,11 +58,16 @@ export function Overview() {
     ask = useConfirm(),
     work = useWorkActions();
   const [draft, setDraft] = useState<Layout | null>(null),
-    [busy, setBusy] = useState(false),
-    [saveError, setSaveError] = useState(''),
     [catalogOpen, setCatalogOpen] = useState(false),
     [search, setSearch] = useState(''),
     [settings, setSettings] = useState<Widget | null>(null);
+  const layoutSave = useApiAction({ notifyErrors: true }),
+    busy = layoutSave.busy,
+    saveError = layoutSave.failure
+      ? layoutSave.failure instanceof Error
+        ? layoutSave.failure.message
+        : String(layoutSave.failure)
+      : '';
   const layout = draft || q.data?.layout,
     editing = !!draft,
     dirty = !!draft && JSON.stringify(draft) !== JSON.stringify(q.data?.layout),
@@ -69,8 +75,7 @@ export function Overview() {
     compact = useMediaQuery('(max-width: 850px)');
   const pointerCleanup = useRef<() => void>(() => {});
   useEffect(() => () => pointerCleanup.current(), []);
-  const editToken = useRef(''),
-    operation = useRef(false);
+  const editToken = useRef('');
   useDirtyGuard(dirty);
   const update = (w: Widget) =>
     setDraft((old) => (old ? { ...old, widgets: place(old.widgets, w) } : old));
@@ -117,25 +122,20 @@ export function Overview() {
     window.addEventListener('pointercancel', cancel);
     pointerCleanup.current = end;
   }
-  async function save() {
-    if (operation.current || !draft) return;
-    operation.current = true;
-    setSaveError('');
-    setBusy(true);
-    try {
-      const result = await api<{ layout: Layout; token: string }>('/api/dashboard/layout', 'PUT', {
-        layout: draft,
-        token: editToken.current,
-      });
-      cache.setQueryData(['dashboard-layout', projectID], result);
-      setDraft(null);
-    } catch (e) {
-      setSaveError(e instanceof Error ? e.message : String(e));
-      error(e);
-    } finally {
-      operation.current = false;
-      setBusy(false);
-    }
+  function save() {
+    if (!draft) return;
+    return layoutSave.send({
+      request: () =>
+        api<{ layout: Layout; token: string }>('/api/dashboard/layout', 'PUT', {
+          layout: draft,
+          token: editToken.current,
+        }),
+      // The response is the stored layout; no other view depends on it.
+      onDone: (result) => {
+        cache.setQueryData(['dashboard-layout', projectID], result);
+        setDraft(null);
+      },
+    });
   }
   return (
     <div className="page dashboard-page">
@@ -220,7 +220,7 @@ export function Overview() {
                   const result = await q.refetch();
                   if (!result.error) {
                     setDraft(null);
-                    setSaveError('');
+                    layoutSave.setFailure(null);
                   }
                 }
               }}

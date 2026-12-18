@@ -20,7 +20,8 @@ import {
   Tooltip,
   useMantineColorScheme,
 } from '@mantine/core';
-import { useForm } from '@mantine/form';
+import { useApiAction } from './use-api-action';
+import { useRecordEditor } from './use-record-editor';
 import {
   IconArchive,
   IconArchiveOff,
@@ -34,7 +35,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { BrandLogo } from './brand';
 import type { ProjectsResponse } from './contracts';
-import { Editor, ErrorBox, Row, api, money, success } from './core';
+import { Editor, ErrorBox, Row, api, money } from './core';
 const empty: Row = {
   title: '',
   kind: 'Sanierung',
@@ -50,19 +51,23 @@ export function ProjectDashboard() {
       staleTime: 0,
     }),
     cache = useQueryClient();
-  const [opened, setOpened] = useState(false),
-    [id, setID] = useState<number | null>(null),
-    [busy, setBusy] = useState(false),
-    [failure, setFailure] = useState<unknown>(null),
-    [removing, setRemoving] = useState<Row | null>(null),
+  const [removing, setRemoving] = useState<Row | null>(null),
     [confirmation, setConfirmation] = useState(''),
-    [actionFailure, setActionFailure] = useState<unknown>(null),
     [showArchived, setShowArchived] = useState(false);
+  // Dialog writes (edit, delete) show errors in the dialog; tile actions above the list.
+  const dialog = useApiAction(),
+    list = useApiAction();
+  const busy = dialog.busy || list.busy,
+    failure = dialog.failure,
+    actionFailure = list.failure;
   const projects: Row[] = query.data?.projects || [];
   const active = projects.filter((project) => !project.archived);
   const archived = projects.filter((project) => project.archived);
-  const form = useForm<Row>({ initialValues: empty }),
+  const editor = useRecordEditor<Row>({ empty }),
+    { form, opened } = editor,
+    id: number | null = editor.record?.id || null,
     { colorScheme, setColorScheme } = useMantineColorScheme();
+  // The project list runs outside the app shell, so it guards unsaved input itself.
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {
       if (busy || (opened && form.isDirty())) {
@@ -74,79 +79,60 @@ export function ProjectDashboard() {
     return () => window.removeEventListener('beforeunload', warn);
   });
   function open(row?: Row) {
-    const values = { ...empty, ...row };
-    setID(row?.id || null);
-    form.setValues(values);
-    form.setInitialValues(values);
-    form.resetDirty(values);
-    setFailure(null);
-    setOpened(true);
+    dialog.setFailure(null);
+    editor.open(row || null);
   }
-  async function save() {
-    if (busy) return;
-    setBusy(true);
-    setFailure(null);
-    try {
-      const { title, kind, description, start_date } = form.values;
-      await api('/api/projects' + (id ? '/' + id : ''), id ? 'PATCH' : 'POST', {
-        title,
-        kind,
-        description,
-        ...(!id ? { start_date, template: form.values.template || '' } : {}),
-      });
-      setOpened(false);
-      await cache.invalidateQueries({ queryKey: ['projects'] });
-      success(id ? 'Projekt gespeichert.' : 'Projekt angelegt. Du kannst es jetzt öffnen.');
-    } catch (e) {
-      setFailure(e);
-    } finally {
-      setBusy(false);
-    }
+  function save() {
+    const { title, kind, description, start_date } = form.values;
+    const path = '/api/projects' + (id ? '/' + id : '');
+    return dialog.send({
+      request: () =>
+        api(path, id ? 'PATCH' : 'POST', {
+          title,
+          kind,
+          description,
+          ...(!id ? { start_date, template: form.values.template || '' } : {}),
+        }),
+      onDone: editor.close,
+      refresh: path,
+      success: id ? 'Projekt gespeichert.' : 'Projekt angelegt. Du kannst es jetzt öffnen.',
+    });
   }
-  async function archive(project: Row) {
-    if (busy) return;
-    setBusy(true);
-    setActionFailure(null);
-    try {
-      await api('/api/projects/' + project.id, 'PATCH', { archived: !project.archived });
-      await cache.invalidateQueries({ queryKey: ['projects'] });
-      setShowArchived(!project.archived);
-      success(project.archived ? 'Projekt wiederhergestellt.' : 'Projekt archiviert.');
-    } catch (error) {
-      setActionFailure(error);
-    } finally {
-      setBusy(false);
-    }
+  function archive(project: Row) {
+    const path = '/api/projects/' + project.id;
+    return list.send({
+      request: () => api(path, 'PATCH', { archived: !project.archived }),
+      refresh: path,
+      onDone: () => setShowArchived(!project.archived),
+      success: project.archived ? 'Projekt wiederhergestellt.' : 'Projekt archiviert.',
+    });
   }
-  async function inspectRemoval(project: Row) {
+  function inspectRemoval(project: Row) {
     if (busy) return;
-    setBusy(true);
-    setFailure(null);
-    setActionFailure(null);
-    try {
+    dialog.setFailure(null);
+    return list.run(async () => {
       const result = await api('/api/projects/' + project.id);
       setRemoving(result.project);
       setConfirmation('');
-    } catch (error) {
-      setActionFailure(error);
-    } finally {
-      setBusy(false);
-    }
+    });
   }
-  async function remove() {
-    if (busy || !removing?.can_delete || confirmation !== removing.title) return;
-    setBusy(true);
-    setFailure(null);
-    try {
-      await api('/api/projects/' + removing.id, 'DELETE', { confirmed: true, confirmation });
-      setRemoving(null);
-      success('Leeres Projekt gelöscht.');
-    } catch (error) {
-      setFailure(error);
-    } finally {
-      await cache.invalidateQueries({ queryKey: ['projects'] });
-      setBusy(false);
-    }
+  function remove() {
+    if (!removing?.can_delete || confirmation !== removing.title) return;
+    const path = '/api/projects/' + removing.id;
+    return dialog.send({
+      request: async () => {
+        try {
+          return await api(path, 'DELETE', { confirmed: true, confirmation });
+        } catch (error) {
+          // The project may have changed meanwhile; show its current state.
+          await cache.invalidateQueries({ queryKey: ['projects'] });
+          throw error;
+        }
+      },
+      onDone: () => setRemoving(null),
+      refresh: path,
+      success: 'Leeres Projekt gelöscht.',
+    });
   }
   function tiles(rows: Row[]) {
     return (
@@ -178,7 +164,7 @@ export function ProjectDashboard() {
                     }
                     variant="subtle"
                     disabled={busy}
-                    onClick={() => archive(project)}
+                    onClick={() => void archive(project)}
                   >
                     {project.archived ? <IconArchiveOff size={17} /> : <IconArchive size={17} />}
                   </ActionIcon>
@@ -196,7 +182,7 @@ export function ProjectDashboard() {
                       variant="subtle"
                       color="red"
                       disabled={busy}
-                      onClick={() => inspectRemoval(project)}
+                      onClick={() => void inspectRemoval(project)}
                     >
                       <IconTrash size={17} />
                     </ActionIcon>
@@ -387,7 +373,7 @@ export function ProjectDashboard() {
                 color="red"
                 disabled={!removing?.can_delete || confirmation !== removing?.title}
                 loading={busy}
-                onClick={remove}
+                onClick={() => void remove()}
               >
                 Endgültig löschen
               </Button>
@@ -395,18 +381,15 @@ export function ProjectDashboard() {
           </Stack>
         </Editor>
         <Editor
+          {...editor.editorProps}
           title={id ? 'Projekt bearbeiten' : 'Neues Projekt'}
-          opened={opened}
-          dirty={form.isDirty()}
-          changes={form.values}
-          original={form.getInitialValues()}
           busy={busy}
-          onClose={() => setOpened(false)}
+          onClose={editor.close}
         >
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              save();
+              void save();
             }}
           >
             <Stack>

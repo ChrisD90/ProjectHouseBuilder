@@ -78,6 +78,7 @@ export function changedQueries(path: string): string[] {
     funding: ['energy', 'funding-plan', 'funding-plan-options', 'funding-document-options'],
     'finance-scenarios': ['finance-scenario', 'finance-scenarios'],
     projects: ['projects', 'current-project'],
+    backup: ['tour-backup', 'companion-backup'],
     costs: ['legacy-cost', 'legacy-costs'],
     budget: ['legacy-cost', 'legacy-costs'],
   };

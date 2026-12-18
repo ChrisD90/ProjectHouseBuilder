@@ -28,6 +28,8 @@ import {
   IconTools,
 } from '@tabler/icons-react';
 import { useNavigate } from 'react-router-dom';
+import { refreshAfterMutation } from './data-sync';
+import { useAsyncAction } from './use-async-action';
 import { api, ErrorBox, type Row } from './core';
 import { projectID } from './project-context';
 
@@ -51,17 +53,15 @@ export function ProjectTour({ title }: { title: string }) {
     queryFn: () => api('/api/project-onboarding'),
     staleTime: 0,
   });
-  const [opened, setOpened] = useState(false),
-    [busy, setBusy] = useState(false),
-    [failure, setFailure] = useState<unknown>(null);
+  const [opened, setOpened] = useState(false);
+  const { busy, failure, run } = useAsyncAction();
   const [folder, setFolder] = useState(''),
     [interval, setInterval] = useState<number | string>(10),
     [enabled, setEnabled] = useState(true);
   const [backupFolder, setBackupFolder] = useState(''),
     [keep, setKeep] = useState<number | string>(30),
     [changeBackup, setChangeBackup] = useState(false);
-  const lock = useRef(false),
-    inboxLoaded = useRef(false),
+  const inboxLoaded = useRef(false),
     backupLoaded = useRef(false);
   const step = query.data?.step || 0;
   const inbox = useQuery<Row>({
@@ -102,20 +102,7 @@ export function ProjectTour({ title }: { title: string }) {
     cache.setQueryData(['project-tour', projectID], state);
     if (action === 'finish' || action === 'skip') setOpened(false);
   }
-  async function run(action: () => Promise<void>) {
-    if (lock.current) return;
-    lock.current = true;
-    setBusy(true);
-    setFailure(null);
-    try {
-      await action();
-    } catch (e) {
-      setFailure(e);
-    } finally {
-      lock.current = false;
-      setBusy(false);
-    }
-  }
+
   useEffect(() => {
     const start = () => {
       void run(async () => {
@@ -157,12 +144,11 @@ export function ProjectTour({ title }: { title: string }) {
           interval_minutes: Number(interval),
           enabled,
         });
-        await cache.invalidateQueries({ queryKey: ['document-inbox'] });
+        await refreshAfterMutation(cache, '/api/document-inbox/configure');
       }
       if (step === 3 && (!backup.data?.configured || changeBackup)) {
         await api('/api/backup/configure', 'POST', { folder: backupFolder, keep: Number(keep) });
-        await cache.invalidateQueries({ queryKey: ['tour-backup'] });
-        await cache.invalidateQueries({ queryKey: ['companion-backup'] });
+        await refreshAfterMutation(cache, '/api/backup/configure');
       }
       if (step === 4) {
         await persist('finish');
