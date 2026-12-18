@@ -62,10 +62,16 @@ if (!base) throw Error("Use dev/funding_plan_browser_smoke.py.");
       name: /Planungsangaben, ausgewählte Angebotspositionen/,
     });
     await consent.check();
+    // Checks run as queued AI actions; in the foreground the dialog waits for the result.
+    const background = plan.getByRole("checkbox", {
+      name: "Prüfung im Hintergrund ausführen",
+      exact: true,
+    });
+    await background.uncheck();
     let release;
     const gate = new Promise((resolve) => (release = resolve));
-    await page.route("**/api/funding/plans/*/check", async (route) => {
-      await gate;
+    await page.route("**/api/ai-actions", async (route) => {
+      if (route.request().method() === "POST") await gate;
       await route.continue();
     });
     await plan

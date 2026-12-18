@@ -279,6 +279,12 @@ export function FundingPlanDialog({
       if (!current.checklist[phase + '_ready'])
         throw Error('Bitte die offenen Voraussetzungen in der Checkliste ergänzen.');
       const choice = (window as any).PHBReactBridge.ai.selection();
+      // The check stores its report on this plan. Remember the editor's token so the
+      // report, our own change, does not later read as a conflicting edit.
+      const requests = (window as any).PHBRequests,
+        resource = '/api/funding/' + current.id,
+        editors = [editorRoot.current, editorRoot.current?.closest('[role="dialog"]')],
+        before = editors.map((node) => requests?.version(node, resource));
       const result = await runAIAction(
         'funding_check',
         {
@@ -299,7 +305,8 @@ export function FundingPlanDialog({
       }
       setSaved(result);
       setStep(2);
-      void query.refetch();
+      await query.refetch();
+      editors.forEach((node, index) => requests?.acknowledge(node, resource, before[index]));
       void cache.invalidateQueries({ queryKey: ['energy'] });
     });
   }

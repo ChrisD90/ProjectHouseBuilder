@@ -177,6 +177,14 @@ Two places assumed that the topmost dialog is also the last one in the document:
   amount listeners skip their recalculation then. Covered by
   `tests/workspace_state_model.cjs` and `tests/browser_recovery_state.cjs`.
 
+- **Fixed: saving a funding plan after a foreground check reported a conflict (bug from
+  `main`).** The queued check stores its report on the plan, so the plan's revision changes.
+  The open planning dialog kept the revision from before the check, and the next draft
+  save ("Weiter", "Prüfung vorbereiten") ended in 409 "Dieser Eintrag wurde inzwischen
+  geändert". After a foreground check, `frontend/src/funding-plan.tsx` now reloads the plan
+  and advances the dialog's token with `PHBRequests.acknowledge`, only if the token is still
+  the one from before the check. Covered by `tests/browser_funding_plans.cjs`.
+
 ### Browser test maintenance
 
 Updated tests (stale against `main`, not regressions of this branch):
@@ -216,6 +224,8 @@ dialog_navigation, document_inbox, import_deletion, native_receipts, receipt_att
 receipt_entry, receipt_kinds, receipt_phase_ui, receipt_subpage, receipt_template_upgrade,
 request_safety, till_receipts, unassigned_financing, unpaid_receipts, self_work_upload,
 offer_editor, offer_extensions, offer_panels, project_lifecycle, project_work_funding,
-work_dialogs, react_ui, recovery_state.
+work_dialogs, react_ui, recovery_state, funding_plans (run it with
+`dev/funding_plan_browser_smoke.py`, which seeds offers and simulates the AI; funding checks
+run as queued AI actions, and the test turns off "Prüfung im Hintergrund ausführen").
 
-Still failing: `funding_plans`, because the planning dialog became a step wizard on `main`.
+No browser test is known to fail.
