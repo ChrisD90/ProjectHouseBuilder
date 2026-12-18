@@ -1,3 +1,4 @@
+import { lazyPage, PageBoundary } from './lazy-page';
 import { runAIAction } from './ai-action';
 import { GlossaryBrowser, GlossarySources, glossaryEntries } from './glossary';
 import { displayDate, displayDateTime } from './presentation';
@@ -46,11 +47,13 @@ import { useDirtyGuard } from './shell';
 import { SearchField } from './ui';
 import { useWorkActions } from './work';
 import './companion.css';
-import { TilePlanner } from './tile-planner';
-import { Rooms } from './rooms';
 import { allWorkshopViews, workshopViews as views } from './workshop-catalog';
-import { Calculator } from './quantity-calculator';
 import { useWorkshopFavorites } from './workshop-quick-access';
+
+// Planning tools with heavy geometry code load on first use.
+const TilePlanner = lazyPage(() => import('./tile-planner'), 'TilePlanner');
+const Rooms = lazyPage(() => import('./rooms'), 'Rooms');
+const Calculator = lazyPage(() => import('./quantity-calculator'), 'Calculator');
 
 const labels: Record<string, string> = {
   journal: 'Bautagebuch',
@@ -1710,39 +1713,41 @@ export function Workshop() {
             </Text>
           </Group>
           <Paper withBorder p="md">
-            {view === 'rooms' ? (
-              <Rooms />
-            ) : view === 'shopping' ? (
-              <Shopping />
-            ) : view === 'journal' ? (
-              <CompanionPanel kind="journal" />
-            ) : view === 'defect' ? (
-              <CompanionPanel kind="defect" />
-            ) : view === 'house' ? (
-              <House />
-            ) : view === 'companies' ? (
-              <Companies />
-            ) : view === 'changes' ? (
-              <VersionCompare />
-            ) : view === 'terms' ? (
-              <PaymentTerms />
-            ) : view === 'liquidity' ? (
-              <Liquidity />
-            ) : view === 'funding' ? (
-              <FundingTools />
-            ) : view === 'knowledge' ? (
-              <Knowledge />
-            ) : view === 'tools' ? (
-              <Calculator />
-            ) : view === 'tiles' ? (
-              <TilePlanner key="tiles" />
-            ) : view === 'osb' ? (
-              <TilePlanner key="osb" material="osb" />
-            ) : view === 'templates' ? (
-              <Templates />
-            ) : (
-              <Text>Bitte einen Bereich auswählen.</Text>
-            )}
+            <PageBoundary resetKey={view}>
+              {view === 'rooms' ? (
+                <Rooms />
+              ) : view === 'shopping' ? (
+                <Shopping />
+              ) : view === 'journal' ? (
+                <CompanionPanel kind="journal" />
+              ) : view === 'defect' ? (
+                <CompanionPanel kind="defect" />
+              ) : view === 'house' ? (
+                <House />
+              ) : view === 'companies' ? (
+                <Companies />
+              ) : view === 'changes' ? (
+                <VersionCompare />
+              ) : view === 'terms' ? (
+                <PaymentTerms />
+              ) : view === 'liquidity' ? (
+                <Liquidity />
+              ) : view === 'funding' ? (
+                <FundingTools />
+              ) : view === 'knowledge' ? (
+                <Knowledge />
+              ) : view === 'tools' ? (
+                <Calculator />
+              ) : view === 'tiles' ? (
+                <TilePlanner key="tiles" />
+              ) : view === 'osb' ? (
+                <TilePlanner key="osb" material="osb" />
+              ) : view === 'templates' ? (
+                <Templates />
+              ) : (
+                <Text>Bitte einen Bereich auswählen.</Text>
+              )}
+            </PageBoundary>
           </Paper>
         </Stack>
       )}

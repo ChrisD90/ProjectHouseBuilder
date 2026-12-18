@@ -1,5 +1,5 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
-import { api, hasWrites } from './core';
+import { api, hasWrites } from './api';
 afterEach(() => vi.unstubAllGlobals());
 describe('shared API boundary', () => {
   it('holds the mutation guard until a response completes, then releases it', async () => {

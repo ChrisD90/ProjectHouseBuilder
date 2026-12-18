@@ -1,6 +1,5 @@
 import { GeneralAssistant } from './general-assistant';
 import { PhotoProvider, PhotosPage } from './photos';
-import { ReceiptPage } from './receipt-page';
 import {
   ActionIcon,
   Alert,
@@ -46,6 +45,7 @@ import {
   IconCamera,
 } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
+import { lazyPage, PageBoundary } from './lazy-page';
 import {
   createContext,
   useCallback,
@@ -58,23 +58,28 @@ import {
 import { useBlocker, useLocation, useNavigate } from 'react-router-dom';
 import { BrandLogo } from './brand';
 import { api, error, hasWrites, useConfirm } from './core';
-import { Costs, Documents, Energy, MasterData } from './pages';
 import { fundingDocumentOnly, projectID, workspaceURL } from './project-context';
 import { useServices } from './services';
 import { WorkPage, WorkProvider } from './work';
-import { ProjectCalendar } from './project-calendar';
 import { Workshop, GlobalTools } from './companion';
-import { Overview } from './dashboard';
 import { WorkshopQuickAccess } from './workshop-quick-access';
-import { SystemSettings } from './system-settings';
 import { ProjectTour } from './project-tour';
 import { useDisplaySettings } from './presentation';
-import { FinanceScenarios } from './finance-scenarios';
-import { TimeTracking } from './time-tracking';
-import { SelfWorkPage } from './self-work';
 import { DocumentInbox } from './document-inbox';
 import { UnpaidReceipts } from './unpaid-receipts';
 import { ExpiringOffers } from './expiring-offers';
+// Pages are loaded on first visit, so the start view does not download every feature.
+const ReceiptPage = lazyPage(() => import('./receipt-page'), 'ReceiptPage');
+const Costs = lazyPage(() => import('./cost-overview'), 'Costs');
+const Documents = lazyPage(() => import('./document-page'), 'Documents');
+const Energy = lazyPage(() => import('./energy-planning'), 'Energy');
+const MasterData = lazyPage(() => import('./master-data'), 'MasterData');
+const ProjectCalendar = lazyPage(() => import('./project-calendar'), 'ProjectCalendar');
+const Overview = lazyPage(() => import('./dashboard'), 'Overview');
+const SystemSettings = lazyPage(() => import('./system-settings'), 'SystemSettings');
+const FinanceScenarios = lazyPage(() => import('./finance-scenarios'), 'FinanceScenarios');
+const TimeTracking = lazyPage(() => import('./time-tracking'), 'TimeTracking');
+const SelfWorkPage = lazyPage(() => import('./self-work'), 'SelfWorkPage');
 const items = [
   ['/uebersicht', 'Übersicht', IconLayoutDashboard],
   ['/projektunterlagen', 'Unterlagen', IconFolderOpen],
@@ -653,41 +658,43 @@ export function App() {
                 display: nativePage ? 'block' : 'none',
               }}
             >
-              {location.pathname === '/szenarien' ? (
-                <FinanceScenarios />
-              ) : location.pathname === '/fotos' ? (
-                <PhotosPage />
-              ) : location.pathname === '/uebersicht' ? (
-                <Overview />
-              ) : location.pathname === '/projektwerkstatt' ? (
-                <Workshop />
-              ) : location.pathname === '/' && !legacyPlan ? (
-                <ProjectCalendar />
-              ) : location.pathname === '/aufgaben' ? (
-                <WorkPage />
-              ) : location.pathname === '/eigenleistungen' ? (
-                <SelfWorkPage />
-              ) : location.pathname === '/stunden' ? (
-                <TimeTracking />
-              ) : location.pathname === '/system' ? (
-                <SystemSettings
-                  onOpenAI={services.openAI}
-                  connected={!!services.ai.connected}
-                  sharing={!!services.ai.sharing}
-                />
-              ) : location.pathname === '/stammdaten' ? (
-                <MasterData />
-              ) : location.pathname === '/kosten' ? (
-                <Costs />
-              ) : location.pathname === '/energieplanung' ? (
-                <Energy />
-              ) : location.pathname === '/projektunterlagen' ? (
-                <Documents key="project-documents" projectOnly />
-              ) : location.pathname === '/belege' ? (
-                <ReceiptPage bridge={services.bridge} />
-              ) : location.pathname === '/dokumente' ? (
-                <Documents key="document-library" />
-              ) : null}
+              <PageBoundary resetKey={location.pathname}>
+                {location.pathname === '/szenarien' ? (
+                  <FinanceScenarios />
+                ) : location.pathname === '/fotos' ? (
+                  <PhotosPage />
+                ) : location.pathname === '/uebersicht' ? (
+                  <Overview />
+                ) : location.pathname === '/projektwerkstatt' ? (
+                  <Workshop />
+                ) : location.pathname === '/' && !legacyPlan ? (
+                  <ProjectCalendar />
+                ) : location.pathname === '/aufgaben' ? (
+                  <WorkPage />
+                ) : location.pathname === '/eigenleistungen' ? (
+                  <SelfWorkPage />
+                ) : location.pathname === '/stunden' ? (
+                  <TimeTracking />
+                ) : location.pathname === '/system' ? (
+                  <SystemSettings
+                    onOpenAI={services.openAI}
+                    connected={!!services.ai.connected}
+                    sharing={!!services.ai.sharing}
+                  />
+                ) : location.pathname === '/stammdaten' ? (
+                  <MasterData />
+                ) : location.pathname === '/kosten' ? (
+                  <Costs />
+                ) : location.pathname === '/energieplanung' ? (
+                  <Energy />
+                ) : location.pathname === '/projektunterlagen' ? (
+                  <Documents key="project-documents" projectOnly />
+                ) : location.pathname === '/belege' ? (
+                  <ReceiptPage bridge={services.bridge} />
+                ) : location.pathname === '/dokumente' ? (
+                  <Documents key="document-library" />
+                ) : null}
+              </PageBoundary>
             </div>
             {!nativePage && !route && (
               <div className="page">
