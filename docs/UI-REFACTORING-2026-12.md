@@ -80,7 +80,7 @@ checked against the API. It passes on `main` and on this branch.
 | B | projects, document inbox, welcome tour, dashboard, general assistant | done |
 | C | time tracking, project calendar, rooms, photos, work (to-dos and notes) | done |
 | D | companion, self-work, tile planner, finance scenarios, funding plan, quantity calculator | done |
-| E | inline styles, `.mantine-*` overrides and `!important` → theme and props | open |
+| E | inline styles, `.mantine-*` overrides and `!important` → theme and props | done |
 
 Deliberate exceptions in batch C:
 
@@ -111,6 +111,24 @@ Batch D notes:
 - `tests/browser_workshop_actions.cjs` covers diary create/edit/archive/restore/delete and
   self-work archive/delete against the API. It passes on `main` and on this branch.
 
+Batch E notes:
+
+- `MultilineText` (`ui.tsx`) replaces 15 `Text` elements with a hand-written
+  `whiteSpace`/`overflowWrap` style. `flex`, `minWidth` and `width` on Mantine
+  components use style props (`flex`, `miw`, `w`). The 40 inline styles left are dynamic
+  (drag transforms, grid positions, percentages, visibility), sit on plain elements or
+  icons, or have no prop (`flexShrink`, `overflowY`).
+- The theme gives AppShell, Modal and Accordion stable class names (`phb-shell-header`,
+  `phb-shell-navbar`, `phb-shell-main`, `phb-modal-root`, `phb-modal-content`,
+  `phb-accordion-chevron`). App-wide CSS targets those instead of `.mantine-*`. The
+  remaining `.mantine-*` selectors are scoped under a component's own class.
+- `!important` removed where specificity does the job (dashboard drag handle, scenario
+  funding cell). Kept: print styles, `[hidden]` on workflow frames and the narrow-screen
+  time-tracking filters, which must beat inline style props.
+- Verified with screenshots of 29 views in light, dark and mobile, compared pixel by pixel
+  before and after each step: identical except for time-dependent text on the scenario
+  pages, which also differs between two runs without changes.
+
 ### Page stylesheets and load order
 
 Lazily loaded pages brought their CSS in their own chunks, after `style.css`,
@@ -134,7 +152,7 @@ Two places assumed that the topmost dialog is also the last one in the document:
 
 ## Next steps
 
-- Phase 2: batch E (see above).
+- Phase 2 is complete.
 - Phase 3: port the retained iframe pages (offers, receipts, financing, schedule,
   data & backup) to React, then remove Bootstrap. These hold bookings and payments, so
   API workflow tests come first.
@@ -152,3 +170,5 @@ Two places assumed that the topmost dialog is also the last one in the document:
 - `self_work` stops at a popover position check in the ChatGPT model guide,
   `funding_plans` needs a connected ChatGPT account, `project_documents` checks a card
   height and `dashboard` looks for a removed "Übersicht anpassen" button.
+- `sidebar_header` looks for a removed "Alle Projekte" link and `react_ui` for the old
+  iframe calendar.

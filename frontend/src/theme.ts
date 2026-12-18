@@ -34,13 +34,25 @@ export const theme = createTheme({
   defaultRadius: 'md',
   fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
   headings: { fontWeight: '650' },
+  // Stable class names for app-wide styling in CSS, instead of targeting `.mantine-*`.
   components: {
-    Accordion: { defaultProps: { chevronPosition: 'left' } },
+    Accordion: {
+      defaultProps: { chevronPosition: 'left' },
+      classNames: { chevron: 'phb-accordion-chevron' },
+    },
+    AppShell: {
+      classNames: {
+        header: 'phb-shell-header',
+        navbar: 'phb-shell-navbar',
+        main: 'phb-shell-main',
+      },
+    },
     Modal: {
       defaultProps: {
         closeOnClickOutside: false,
         closeButtonProps: { 'aria-label': 'Schließen' },
       },
+      classNames: { root: 'phb-modal-root', content: 'phb-modal-content' },
     },
     Button: { defaultProps: { fw: 600 } },
     // German decimal comma everywhere; '.' typed by habit still becomes a decimal comma.

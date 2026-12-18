@@ -8,10 +8,10 @@
   /* Floating UI needs an element offset parent with measurable scale on both
      axes. A zero-height portal would still misplace menus vertically. */
   body > [data-portal] { position: absolute; top: 0; left: 0; width: 100%; height: 1px; }
-  .mantine-AppShell-navbar { height: calc(var(--phb-viewport-height) - var(--app-shell-header-offset,0px) - var(--app-shell-footer-offset,0px)); }
-  .mantine-AppShell-main { min-height: var(--phb-viewport-height); }
-  .mantine-Modal-content { --modal-content-max-height: calc(var(--phb-viewport-height) - var(--modal-y-offset) * 2); }
-  .mantine-Modal-root { --modal-y-offset:calc(5dvh / var(--phb-ui-zoom));--modal-x-offset:calc(5vw / var(--phb-ui-zoom)); }
+  .phb-shell-navbar { height: calc(var(--phb-viewport-height) - var(--app-shell-header-offset,0px) - var(--app-shell-footer-offset,0px)); }
+  .phb-shell-main { min-height: var(--phb-viewport-height); }
+  .phb-modal-content { --modal-content-max-height: calc(var(--phb-viewport-height) - var(--modal-y-offset) * 2); }
+  .phb-modal-root { --modal-y-offset:calc(5dvh / var(--phb-ui-zoom));--modal-x-offset:calc(5vw / var(--phb-ui-zoom)); }
   body.phb-app .phb-appshell { min-height:var(--phb-viewport-height); }
   body.phb-app .phb-sidebar {height:var(--phb-viewport-height);}
 }

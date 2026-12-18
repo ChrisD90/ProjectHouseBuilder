@@ -34,13 +34,13 @@
   background: var(--brand-soft);
 }
 @media print {
-  .mantine-AppShell-navbar,
-  .mantine-AppShell-header,
+  .phb-shell-navbar,
+  .phb-shell-header,
   .page-header button,
   button {
     display: none !important;
   }
-  .mantine-AppShell-main {
+  .phb-shell-main {
     padding: 0 !important;
   }
   .companion-records {
