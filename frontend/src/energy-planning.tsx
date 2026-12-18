@@ -1,3 +1,4 @@
+import { AmountInput } from './form-fields';
 import {
   Anchor,
   Badge,
@@ -5,7 +6,6 @@ import {
   Group,
   Loader,
   MultiSelect,
-  NumberInput,
   Paper,
   Select,
   SimpleGrid,
@@ -377,12 +377,9 @@ export function Energy() {
                 ['confirmed', 'Bewilligt'],
                 ['received', 'Ausgezahlt'],
               ].map(([key, label]) => (
-                <NumberInput
+                <AmountInput
                   key={key}
                   label={label + ' (€)'}
-                  decimalScale={2}
-                  decimalSeparator=","
-                  thousandSeparator="."
                   min={0}
                   required
                   {...form.getInputProps(key)}

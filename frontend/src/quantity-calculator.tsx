@@ -132,7 +132,6 @@ export function Calculator() {
                 size="sm"
                 label="Länge (m)"
                 min={0}
-                decimalSeparator=","
                 thousandSeparator="."
                 value={length}
                 onChange={setLength}
@@ -141,7 +140,6 @@ export function Calculator() {
                 size="sm"
                 label="Breite (m)"
                 min={0}
-                decimalSeparator=","
                 thousandSeparator="."
                 value={width}
                 onChange={setWidth}
@@ -163,7 +161,6 @@ export function Calculator() {
               size="sm"
               label="Höhe / Stärke (m)"
               min={0}
-              decimalSeparator=","
               thousandSeparator="."
               value={height}
               onChange={setHeight}
@@ -176,7 +173,6 @@ export function Calculator() {
             label="Verschnitt (%)"
             min={0}
             max={100}
-            decimalSeparator=","
             value={waste}
             onChange={setWaste}
           />
@@ -184,7 +180,6 @@ export function Calculator() {
             size="sm"
             label={`Packungsinhalt (${unit})`}
             min={0.001}
-            decimalSeparator=","
             thousandSeparator="."
             value={pack}
             onChange={setPack}

@@ -962,7 +962,6 @@ export function SelfWorkPage() {
                                 min={0}
                                 max={10000000}
                                 decimalScale={3}
-                                decimalSeparator=","
                                 value={row.quantity ?? ''}
                                 onChange={(value) =>
                                   materialChange(index, { quantity: numeric(value) })
@@ -982,7 +981,6 @@ export function SelfWorkPage() {
                                 min={0}
                                 max={10000000}
                                 decimalScale={2}
-                                decimalSeparator=","
                                 value={row.unit_price ?? ''}
                                 onChange={(value) =>
                                   materialChange(index, { unit_price: numeric(value) })
@@ -1087,7 +1085,6 @@ export function SelfWorkPage() {
                                 min={0}
                                 max={10000000}
                                 decimalScale={2}
-                                decimalSeparator=","
                                 value={row.cost ?? ''}
                                 onChange={(value) => toolChange(index, { cost: numeric(value) })}
                               />

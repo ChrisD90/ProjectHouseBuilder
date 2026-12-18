@@ -62,7 +62,6 @@ export function FundingCheck({
       }
       min={0}
       decimalScale={['eligible_cost', 'used_budget', 'household_income'].includes(key) ? 2 : 0}
-      decimalSeparator=","
       thousandSeparator="."
       {...form.getInputProps(path(key))}
     />

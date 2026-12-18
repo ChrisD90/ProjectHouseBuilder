@@ -1,3 +1,4 @@
+import { AmountInput } from './form-fields';
 import { lazyPage, PageBoundary } from './lazy-page';
 import { runAIAction } from './ai-action';
 import { GlossaryBrowser, GlossarySources, glossaryEntries } from './glossary';
@@ -15,7 +16,6 @@ import {
   Group,
   Loader,
   MultiSelect,
-  NumberInput,
   Paper,
   Select,
   SimpleGrid,
@@ -623,12 +623,9 @@ export function CompanionPanel({
               </SimpleGrid>
             )}
             {kind === 'addendum' && (
-              <NumberInput
-                decimalSeparator=","
-                thousandSeparator="."
+              <AmountInput
                 label="Zusätzlicher Bruttobetrag (€)"
                 min={0}
-                decimalScale={2}
                 {...form.getInputProps('amount')}
               />
             )}
@@ -1343,13 +1340,10 @@ function PaymentTerms() {
       {id && (
         <>
           <SimpleGrid cols={2}>
-            <NumberInput
-              decimalSeparator=","
-              thousandSeparator="."
+            <AmountInput
               label="Skonto (%)"
               min={0}
               max={100}
-              decimalScale={2}
               value={percent}
               onChange={setPercent}
             />

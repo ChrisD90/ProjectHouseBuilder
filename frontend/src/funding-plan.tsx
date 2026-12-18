@@ -1,3 +1,4 @@
+import { AmountInput } from './form-fields';
 import { runAIAction } from './ai-action';
 import { ActionBar } from './ui';
 import {
@@ -368,7 +369,6 @@ export function FundingPlanDialog({
           : undefined
       }
       decimalScale={['used_budget', 'household_income'].includes(key) ? 2 : 0}
-      decimalSeparator=","
       thousandSeparator="."
       value={input[key] ?? ''}
       onChange={(v) => setInput(key, v)}
@@ -521,13 +521,10 @@ export function FundingPlanDialog({
                                 }}
                               />
                             ))}
-                            <NumberInput
+                            <AmountInput
                               label="Berücksichtigte förderfähige Kosten (€)"
                               description="Bei Vorsteuerabzug netto, ansonsten brutto. Vorschläge anhand der tatsächlichen Maßnahme prüfen."
                               min={0}
-                              decimalScale={2}
-                              decimalSeparator=","
-                              thousandSeparator="."
                               value={row.eligible_cost ?? ''}
                               onChange={(v) => setSelection(index, { eligible_cost: v })}
                             />
@@ -913,13 +910,10 @@ export function FundingPlanDialog({
                   </Text>
                   {report.phase === 'estimate' && report.eligible && report.amount_min != null && (
                     <>
-                      <NumberInput
+                      <AmountInput
                         label="Als erwartet übernehmen (€)"
                         min={report.amount_min}
                         max={report.amount_max}
-                        decimalScale={2}
-                        decimalSeparator=","
-                        thousandSeparator="."
                         value={amount}
                         onChange={(v) => {
                           setAmount(v);
