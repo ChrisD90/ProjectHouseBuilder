@@ -169,12 +169,13 @@ Two places assumed that the topmost dialog is also the last one in the document:
   in 403. `runAIAction` now forwards the payload's own acknowledgement; it never sets it
   for a payload without one. Covered by `frontend/src/ai-action.test.ts` and
   `test_ai_action_queue_requires_credit_acknowledgement_on_request`.
-- **Open: restoring a recovered offer draft blanks the gross amount (bug from `main`).**
+- **Fixed: restoring a recovered offer draft blanked the gross amount (bug from `main`).**
   `PHBState.apply` (`static/app-state.js`) writes the saved fields one by one and fires
-  `input` for each. The saved snapshot holds an empty `net`, so its `input` event runs
-  `calculateOfferAmounts(form,'net')` (`static/offers.js`), which clears gross and VAT.
-  Saving then fails with 400 "Bitte Brutto, Netto und Umsatzsteuer vollständig eingeben."
-  `tests/browser_recovery_state.cjs` stops there; it is left unchanged until this is fixed.
+  `input` for each. The empty `net` of the snapshot ran `calculateOfferAmounts(form,'net')`
+  (`static/offers.js`), which cleared gross and VAT, so saving failed with 400. `apply` now
+  marks the form with `data-phb-restoring` while it writes the snapshot, and the offer
+  amount listeners skip their recalculation then. Covered by
+  `tests/workspace_state_model.cjs` and `tests/browser_recovery_state.cjs`.
 
 ### Browser test maintenance
 
@@ -215,9 +216,6 @@ dialog_navigation, document_inbox, import_deletion, native_receipts, receipt_att
 receipt_entry, receipt_kinds, receipt_phase_ui, receipt_subpage, receipt_template_upgrade,
 request_safety, till_receipts, unassigned_financing, unpaid_receipts, self_work_upload,
 offer_editor, offer_extensions, offer_panels, project_lifecycle, project_work_funding,
-work_dialogs, react_ui.
+work_dialogs, react_ui, recovery_state.
 
-Still failing:
-
-- `recovery_state`: blocked by the offer draft bug above.
-- `funding_plans`: the planning dialog became a step wizard on `main`.
+Still failing: `funding_plans`, because the planning dialog became a step wizard on `main`.

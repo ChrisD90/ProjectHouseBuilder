@@ -56,14 +56,19 @@
    else result[field.name]=field.type==='checkbox'?field.checked:field.multiple?[...field.selectedOptions].map(x=>x.value):field.value;
   }return result;
  }
+ // Restored values are one consistent snapshot. While they are written, form.dataset.phbRestoring
+ // tells listeners that derive fields from each other (e.g. offer amounts) not to recalculate.
  function apply(form,values){
-  for(const [name,value] of Object.entries(values))for(const field of form.querySelectorAll('input,textarea,select')){
-   if(field.name!==name||field.readOnly||['file','hidden','password'].includes(field.type))continue;
-   if(field.type==='checkbox')field.checked=!!value;else if(field.type==='radio')field.checked=field.value===value;
-   else if(field.multiple&&Array.isArray(value))for(const option of field.options)option.selected=value.includes(option.value);
-   else field.value=value??'';
-   field.dispatchEvent(new Event('input',{bubbles:true}));field.dispatchEvent(new Event('change',{bubbles:true}));
-  }
+  form.dataset.phbRestoring='true';
+  try{
+   for(const [name,value] of Object.entries(values))for(const field of form.querySelectorAll('input,textarea,select')){
+    if(field.name!==name||field.readOnly||['file','hidden','password'].includes(field.type))continue;
+    if(field.type==='checkbox')field.checked=!!value;else if(field.type==='radio')field.checked=field.value===value;
+    else if(field.multiple&&Array.isArray(value))for(const option of field.options)option.selected=value.includes(option.value);
+    else field.value=value??'';
+    field.dispatchEvent(new Event('input',{bubbles:true}));field.dispatchEvent(new Event('change',{bubbles:true}));
+   }
+  }finally{delete form.dataset.phbRestoring;}
  }
  const bound=new WeakMap();
  function bind(form,key,options={}){

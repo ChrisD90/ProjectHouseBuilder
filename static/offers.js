@@ -560,7 +560,8 @@
     form.dataset.offerAmountSource=source;
   }
   document.addEventListener('input',event=>{
-    const form=event.target.form;if(!form?.querySelector('[data-offer-tax]'))return;
+    // A restored draft already holds matching amounts; recalculating field by field would clear them.
+    const form=event.target.form;if(!form?.querySelector('[data-offer-tax]')||form.dataset.phbRestoring)return;
     if(['gross','net'].includes(event.target.name))calculateOfferAmounts(form,event.target.name);
     else if(event.target.name==='vat')form.querySelector('[data-offer-tax]').value='manual';
     if(form.id==='offerEditForm'&&form.querySelector('[data-offer-tax]').value==='manual'&&['gross','net','vat'].includes(event.target.name)){
@@ -577,7 +578,7 @@
     if(!event.target.matches('[data-offer-tax]'))return;
     const form=event.target.form,source=form.elements.gross.readOnly?'net':form.dataset.offerAmountSource||(form.elements.gross.value?'gross':'net');
     if(form.id==='offerEditForm'){form.elements.vat.readOnly=event.target.value!=='manual';form.querySelector('[data-offer-vat]').hidden=event.target.value!=='manual';}
-    calculateOfferAmounts(form,source);updateOfferAmountHint(form);if(form.matches('[data-review],[data-version-review]'))checkPositions(form);
+    if(!form.dataset.phbRestoring)calculateOfferAmounts(form,source);updateOfferAmountHint(form);if(form.matches('[data-review],[data-version-review]'))checkPositions(form);
   });
   function offerDateField(name, title, value){
     const iso=window.PHBOfferDates.iso(value);
