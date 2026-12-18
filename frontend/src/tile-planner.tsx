@@ -1,3 +1,5 @@
+import { useApiAction } from './use-api-action';
+import { loadForm } from './use-record-editor';
 import { SourcePhotos } from './photos';
 import { DraftTools } from './draft-tools';
 import { defaultOsb, osbLayout, osbSources } from './osb-layout';
@@ -20,10 +22,10 @@ import {
 } from '@mantine/core';
 import { IconDownload, IconPlus, IconPrinter, IconTrash } from '@tabler/icons-react';
 import { useForm } from '@mantine/form';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useElementSize } from '@mantine/hooks';
 import { useSearchParams } from 'react-router-dom';
-import { api, error, ErrorBox, Row, success, useConfirm } from './core';
+import { api, error, ErrorBox, Row, useConfirm } from './core';
 import { useDirtyGuard } from './dirty-guard';
 import { defaultTiles, tileLayout, TileSettings, TilePiece } from './tile-layout';
 import { svgPath, labelPoint, roomEdgeLabels } from './tile-geometry';
@@ -59,11 +61,10 @@ export function TilePlanner({ material = 'tile' }: { material?: 'tile' | 'osb' }
     queryKey: ['companion', material],
     queryFn: () => api('/api/companion?kind=room,tile_plan,osb_plan&references=0'),
   });
-  const cache = useQueryClient(),
-    ask = useConfirm();
+  const ask = useConfirm();
   const form = useForm({ initialValues: initial(isOsb) });
-  const [id, setId] = useState<number | null>(null),
-    [busy, setBusy] = useState(false);
+  const [id, setId] = useState<number | null>(null);
+  const { busy, send } = useApiAction({ notifyErrors: true });
   const [active, setActive] = useState('');
   const [highlightedEdge, setHighlightedEdge] = useState('');
   const [showPoints, setShowPoints] = useState(false);
@@ -119,8 +120,7 @@ export function TilePlanner({ material = 'tile' }: { material?: 'tile' | 'osb' }
           ),
         }
       : initial(isOsb);
-    form.setValues(values);
-    form.resetDirty(values);
+    loadForm(form, values);
     setId(row?.id || null);
     setActive('');
     setRoomChoice(row?.data.room_id ? String(row.data.room_id) : '');
@@ -189,27 +189,25 @@ export function TilePlanner({ material = 'tile' }: { material?: 'tile' | 'osb' }
       confirmLabel: 'Raum speichern',
     });
     if (typeof title !== 'string' || !title.trim()) return;
-    setBusy(true);
-    try {
-      const result = await api('/api/companion/records', 'POST', {
-        kind: 'room',
-        title: title.trim(),
-        data: { geometry: roomGeometryOnly(s), document_ids: [] },
-      });
-      form.setValues({
-        ...form.values,
-        roomId: result.record.id,
-        roomTitle: result.record.title,
-        roomRevision: result.record.geometry_revision || '',
-      });
-      setRoomChoice(String(result.record.id));
-      await cache.invalidateQueries({ queryKey: ['companion'] });
-      success('Grundriss als Raum gespeichert.');
-    } catch (e) {
-      error(e);
-    } finally {
-      setBusy(false);
-    }
+    return send({
+      request: () =>
+        api('/api/companion/records', 'POST', {
+          kind: 'room',
+          title: title.trim(),
+          data: { geometry: roomGeometryOnly(s), document_ids: [] },
+        }),
+      onDone: (result) => {
+        form.setValues({
+          ...form.values,
+          roomId: result.record.id,
+          roomTitle: result.record.title,
+          roomRevision: result.record.geometry_revision || '',
+        });
+        setRoomChoice(String(result.record.id));
+      },
+      refresh: '/api/companion/records',
+      success: 'Grundriss als Raum gespeichert.',
+    });
   }
   async function choose(value: string | null) {
     if (form.isDirty() && !(await ask(`Ungespeicherte Änderungen am ${plannerTitle} verwerfen?`)))
@@ -218,89 +216,82 @@ export function TilePlanner({ material = 'tile' }: { material?: 'tile' | 'osb' }
     load(row);
     route(row?.id || null);
   }
-  async function save() {
+  function save() {
     if (!plan || !form.values.title.trim()) return;
-    setBusy(true);
-    try {
-      const result = await api(
-        '/api/companion/records' + (id ? '/' + id : ''),
-        id ? 'PATCH' : 'POST',
-        {
-          kind: planKind,
-          title: form.values.title.trim(),
-          status: 'Offen',
-          data: {
-            settings: s,
-            room_revision: form.values.roomRevision || '',
-            document_ids: [
-              ...new Set([
-                ...form.values.documentIds,
-                ...form.values.products.flatMap((product) =>
-                  product.image_document_id ? [product.image_document_id] : [],
-                ),
-              ]),
-            ],
-            tile_products: form.values.products,
-            room_id: form.values.roomId,
-            room_title: form.values.roomTitle,
+    return send({
+      request: () =>
+        api(
+          '/api/companion/records' + (id ? '/' + id : ''),
+          id ? 'PATCH' : 'POST',
+          {
+            kind: planKind,
+            title: form.values.title.trim(),
+            status: 'Offen',
+            data: {
+              settings: s,
+              room_revision: form.values.roomRevision || '',
+              document_ids: [
+                ...new Set([
+                  ...form.values.documentIds,
+                  ...form.values.products.flatMap((product) =>
+                    product.image_document_id ? [product.image_document_id] : [],
+                  ),
+                ]),
+              ],
+              tile_products: form.values.products,
+              room_id: form.values.roomId,
+              room_title: form.values.roomTitle,
+            },
           },
-        },
-        false,
-        version.current ? { 'If-Match': version.current } : {},
-      );
-      version.current = result._versions?.['/api/companion/records/' + result.record.id] || '';
-      form.resetDirty();
-      setId(result.record.id);
-      route(result.record.id);
-      await cache.invalidateQueries({ queryKey: ['companion'] });
-      success(plannerTitle + ' gespeichert.');
-    } catch (e) {
-      error(e);
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function uploadProductImage(ident: string, file: File) {
-    setBusy(true);
-    try {
-      const data = new FormData();
-      data.set('file', file);
-      data.set('title', file.name);
-      data.set('category', 'Sonstiges');
-      const result = await api('/api/project-documents', 'POST', data);
-      form.setFieldValue(
-        'products',
-        form.values.products.map((product) =>
-          product.id === ident ? { ...product, image_document_id: result.document.id } : product,
+          false,
+          version.current ? { 'If-Match': version.current } : {},
         ),
-      );
-      await cache.invalidateQueries({ queryKey: ['companion-documents'] });
-    } catch (e) {
-      error(e);
-    } finally {
-      setBusy(false);
-    }
+      onDone: (result) => {
+        version.current = result._versions?.['/api/companion/records/' + result.record.id] || '';
+        form.resetDirty();
+        setId(result.record.id);
+        route(result.record.id);
+      },
+      refresh: '/api/companion/records',
+      success: plannerTitle + ' gespeichert.',
+    });
   }
-  async function remove() {
-    if (!id || !(await ask(`Diesen gespeicherten ${plannerTitle} endgültig löschen?`))) return;
-    setBusy(true);
-    try {
-      await api(
-        '/api/companion/records/' + id,
-        'DELETE',
-        undefined,
-        false,
-        version.current ? { 'If-Match': version.current } : {},
-      );
-      load();
-      route(null);
-      await cache.invalidateQueries({ queryKey: ['companion'] });
-      success(plannerTitle + ' gelöscht.');
-    } catch (e) {
-      error(e);
-    } finally {
-      setBusy(false);
-    }
+  function uploadProductImage(ident: string, file: File) {
+    const data = new FormData();
+    data.set('file', file);
+    data.set('title', file.name);
+    data.set('category', 'Sonstiges');
+    return send({
+      request: () => api('/api/project-documents', 'POST', data),
+      onDone: (result) =>
+        form.setFieldValue(
+          'products',
+          form.values.products.map((product) =>
+            product.id === ident ? { ...product, image_document_id: result.document.id } : product,
+          ),
+        ),
+      refresh: '/api/project-documents',
+    });
+  }
+  function remove() {
+    if (!id) return;
+    return send({
+      confirm: `Diesen gespeicherten ${plannerTitle} endgültig löschen?`,
+      request: () =>
+        api(
+          '/api/companion/records/' + id,
+          'DELETE',
+          undefined,
+          false,
+          version.current ? { 'If-Match': version.current } : {},
+        ),
+      onDone: () => {
+        load();
+        route(null);
+      },
+      refresh: '/api/companion/records',
+      success: plannerTitle + ' gelöscht.',
+    });
   }
   function exportPlan(print: boolean) {
     if (!svg.current || !plan || !walls) return;

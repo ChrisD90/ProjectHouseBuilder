@@ -1,4 +1,5 @@
-import { refreshAfterMutation } from './data-sync';
+import { useApiAction } from './use-api-action';
+import { loadForm } from './use-record-editor';
 import { useRecoveryDraft } from './recovery-draft';
 import { FilterSummary } from './ui';
 import type { Row } from './core';
@@ -48,11 +49,11 @@ import {
   IconTool,
   IconTrash,
 } from '@tabler/icons-react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { SourceWork } from './work';
-import { api, Editor, ErrorBox, money, success, useConfirm } from './core';
+import { api, Editor, ErrorBox, money, useConfirm } from './core';
 import { PageHeader } from './page-layout';
 import { useDirtyGuard } from './dirty-guard';
 
@@ -179,19 +180,15 @@ export function SelfWorkPage() {
     staleTime: 0,
   });
   const ai = useQuery({ queryKey: ['ai'], queryFn: () => api('/api/ai/status'), staleTime: 60000 });
-  const cache = useQueryClient(),
-    ask = useConfirm(),
-    pending = useRef(false);
+  const ask = useConfirm();
   const calendar = useQuery({
     queryKey: ['calendar-events', 'all'],
     queryFn: () => api('/api/calendar-events'),
   });
   const [opened, setOpened] = useState(false),
     [id, setID] = useState<number | null>(null),
-    [busy, setBusy] = useState(false),
     [aiOpen, setAIOpen] = useState(false),
     [aiModel, setAIModel] = useState(''),
-    [failure, setFailure] = useState<unknown>(null),
     [tab, setTab] = useState<string | null>('overview');
   const [search, setSearch] = useViewState('self-work-search', ''),
     [sort, setSort] = useViewState('sort', 'newest'),
@@ -236,21 +233,20 @@ export function SelfWorkPage() {
     form.setFieldValue('tools', [...form.values.tools, row]);
     setSupplyDetail(row.id);
   }
+  const { busy, failure, setFailure, send, locked } = useApiAction();
   useDirtyGuard(opened && form.isDirty());
   useEffect(() => {
     if (uploadTarget && !opened) navigate('/belege?upload=1&self_work_id=' + uploadTarget);
   }, [uploadTarget, opened, navigate]);
   function startReceiptUpload(target: number) {
-    if (pending.current) return;
+    if (locked()) return;
     setInvoicePlanID(null);
     setOpened(false);
     setUploadTarget(target);
   }
   function edit(row?: Plan) {
     const values = row ? draftOf(row) : emptyPlan();
-    form.setValues(values);
-    form.setInitialValues(values);
-    form.resetDirty(values);
+    loadForm(form, values);
     setID(row?.id || null);
     setTab('overview');
     setSupplyDetail(null);
@@ -290,8 +286,8 @@ export function SelfWorkPage() {
     form.isDirty(),
     (values) => form.setValues(values),
   );
-  async function save(archived?: boolean) {
-    if (pending.current) return;
+  function save(archived?: boolean) {
+    if (locked()) return;
     if (form.validate().hasErrors) {
       setTab('overview');
       return;
@@ -304,47 +300,31 @@ export function SelfWorkPage() {
         return;
       }
     }
-    pending.current = true;
-    setBusy(true);
-    setFailure(null);
-    try {
-      const saved = await api('/api/self-work' + (id ? '/' + id : ''), id ? 'PATCH' : 'POST', {
-        ...form.values,
-        ...(archived === undefined ? {} : { archived }),
-      });
-      recovery.clear();
-      setOpened(false);
-      await refreshAfterMutation(cache, '/api/self-work');
-      success('Eigenleistung gespeichert.');
-      return saved.plan.id as number;
-    } catch (error) {
-      setFailure(error);
-    } finally {
-      pending.current = false;
-      setBusy(false);
-    }
+    const path = '/api/self-work' + (id ? '/' + id : '');
+    return send({
+      request: () =>
+        api(path, id ? 'PATCH' : 'POST', {
+          ...form.values,
+          ...(archived === undefined ? {} : { archived }),
+        }),
+      onDone: () => {
+        recovery.clear();
+        setOpened(false);
+      },
+      refresh: path,
+      success: 'Eigenleistung gespeichert.',
+    });
   }
-  async function remove() {
-    if (
-      pending.current ||
-      !id ||
-      !(await ask('Diese Eigenleistung mit ihren Listen endgültig löschen?'))
-    )
-      return;
-    pending.current = true;
-    setBusy(true);
-    setFailure(null);
-    try {
-      await api('/api/self-work/' + id, 'DELETE');
-      setOpened(false);
-      await refreshAfterMutation(cache, '/api/self-work');
-      success('Eigenleistung gelöscht.');
-    } catch (error) {
-      setFailure(error);
-    } finally {
-      pending.current = false;
-      setBusy(false);
-    }
+  function remove() {
+    if (locked() || !id) return;
+    const path = '/api/self-work/' + id;
+    return send({
+      confirm: 'Diese Eigenleistung mit ihren Listen endgültig löschen?',
+      request: () => api(path, 'DELETE'),
+      onDone: () => setOpened(false),
+      refresh: path,
+      success: 'Eigenleistung gelöscht.',
+    });
   }
   function stepChange(index: number, values: Partial<Step>) {
     form.setFieldValue(

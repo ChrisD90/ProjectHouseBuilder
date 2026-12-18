@@ -79,7 +79,7 @@ checked against the API. It passes on `main` and on this branch.
 | A | document versions, funding documents, legacy costs, energy planning, document page | done |
 | B | projects, document inbox, welcome tour, dashboard, general assistant | done |
 | C | time tracking, project calendar, rooms, photos, work (to-dos and notes) | done |
-| D | companion, self-work, tile planner, finance scenarios, services, funding plan, quantity calculator | open |
+| D | companion, self-work, tile planner, finance scenarios, funding plan, quantity calculator | done |
 | E | inline styles, `.mantine-*` overrides and `!important` → theme and props | open |
 
 Deliberate exceptions in batch C:
@@ -95,6 +95,31 @@ Deliberate exceptions in batch C:
   `useApiAction`. `useAsyncAction` gained `locked()` for synchronous checks before `busy`
   re-renders.
 
+Batch D notes:
+
+- The workshop record panel uses two actions like master data: dialog writes show errors
+  inline, list actions (delete, archive, approve change orders) notify. Both refresh
+  through the `companion` group in `data-sync.tsx`. The removed hand-picked keys
+  `companion-overview` and `costs` were not used by any query.
+- The small workshop tools (restore point, shopping status, house file, payment terms,
+  glossary, templates, funding evidence) keep their requests and refreshes unchanged; only
+  the hand-written busy/try/finally moved to `useApiAction({ notifyErrors: true }).run`.
+  They now also lock against double clicks, which they did not before.
+- Funding plan: its private `action()` helper was a copy of `useAsyncAction`; it is now an
+  alias of `run`. Saving, AI checks and adopting are unchanged.
+- Services already used the shared hooks.
+- `tests/browser_workshop_actions.cjs` covers diary create/edit/archive/restore/delete and
+  self-work archive/delete against the API. It passes on `main` and on this branch.
+
+### Page stylesheets and load order
+
+Lazily loaded pages brought their CSS in their own chunks, after `style.css`,
+`page-headers.css` and `ui-density.css`. Equally specific rules then resolved differently,
+for example `.scenario-page { max-width: 1800px }` started to win over
+`.page { max-width: 1500px }`, which had applied on `main`. `page-styles.ts` now imports
+all page stylesheets eagerly, in their previous order, before `style.css`. They add about
+28 kB to the entry stylesheet; JavaScript stays split.
+
 ### Dialog stacking after on-demand loading
 
 Lazily loaded pages create their dialog portals after the app-wide confirmation dialog.
@@ -109,7 +134,7 @@ Two places assumed that the topmost dialog is also the last one in the document:
 
 ## Next steps
 
-- Phase 2: batches D and E (see above).
+- Phase 2: batch E (see above).
 - Phase 3: port the retained iframe pages (offers, receipts, financing, schedule,
   data & backup) to React, then remove Bootstrap. These hold bookings and payments, so
   API workflow tests come first.
@@ -124,3 +149,6 @@ Two places assumed that the topmost dialog is also the last one in the document:
   retained iframe pages (old schedule view, offers, receipts) whose markup changed;
   `project_calendar` ends with an old `?task_id=` deep link that the React calendar no
   longer opens (self-work still links to it).
+- `self_work` stops at a popover position check in the ChatGPT model guide,
+  `funding_plans` needs a connected ChatGPT account, `project_documents` checks a card
+  height and `dashboard` looks for a removed "Übersicht anpassen" button.

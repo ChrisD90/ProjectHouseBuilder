@@ -1,6 +1,7 @@
+import { useApiAction } from './use-api-action';
 import { useRecoveryDraft, RecoveryNotice, SaveStatus } from './recovery-draft';
 import { ScenarioNumberInput } from './scenario-number-input';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import {
@@ -65,23 +66,20 @@ const editable = (row: Row) => ({
 export function FinanceScenarios() {
   const [params, setParams] = useSearchParams(),
     selected = Number(params.get('scenario')) || 0;
-  const cache = useQueryClient(),
-    ask = useConfirm();
+  const ask = useConfirm();
   const query = useQuery({
     queryKey: ['finance-scenarios', projectID],
     queryFn: () => api(endpoint),
     staleTime: 0,
   });
-  const [busy, setBusy] = useState(false),
-    [failure, setFailure] = useState<unknown>(null),
-    [compareIds, setCompareIds] = useState<number[]>([]),
+  const [compareIds, setCompareIds] = useState<number[]>([]),
     [comparison, setComparison] = useState<Row[] | null>(null);
-  const lock = useRef(false),
-    confirming = useConfirmVisible();
+  const { busy, failure, run, send, locked } = useApiAction();
+  const confirming = useConfirmVisible();
   const rows: Row[] = query.data?.scenarios || [];
   const choose = (id: number) => setParams(id ? { scenario: String(id) } : {});
   async function create(copy?: Row) {
-    if (lock.current) return;
+    if (locked()) return;
     const title = await ask({
       title: copy ? 'Szenario duplizieren' : 'Neues Szenario',
       message: copy
@@ -89,61 +87,34 @@ export function FinanceScenarios() {
         : 'Der aktuelle Projektstand wird als unveränderliche Basis übernommen. Planpositionen fügst du danach gezielt hinzu. Bereits bezahlte Kosten bleiben im Ausgangsstand enthalten.',
       initial: copy ? copy.title.slice(0, 110) + ' – Kopie' : 'Meine Variante',
     });
-    if (typeof title !== 'string' || !title.trim() || lock.current) return;
-    lock.current = true;
-    setBusy(true);
-    setFailure(null);
-    try {
-      const result = await api(endpoint, 'POST', {
-        title: title.trim(),
-        ...(copy ? { copy_id: copy.id } : {}),
-      });
-      await cache.invalidateQueries({ queryKey: ['finance-scenarios', projectID] });
-      choose(result.scenario.id);
-    } catch (e) {
-      setFailure(e);
-    } finally {
-      lock.current = false;
-      setBusy(false);
-    }
+    if (typeof title !== 'string' || !title.trim()) return;
+    return send({
+      request: () =>
+        api(endpoint, 'POST', {
+          title: title.trim(),
+          ...(copy ? { copy_id: copy.id } : {}),
+        }),
+      onDone: (result) => choose(result.scenario.id),
+      refresh: endpoint,
+    });
   }
-  async function compare() {
-    if (compareIds.length !== 2 || lock.current) return;
-    lock.current = true;
-    setBusy(true);
-    setFailure(null);
-    try {
+  function compare() {
+    if (compareIds.length !== 2) return;
+    return run(async () =>
       setComparison(
         await Promise.all(compareIds.map(async (id) => (await api(endpoint + '/' + id)).scenario)),
-      );
-    } catch (e) {
-      setFailure(e);
-    } finally {
-      lock.current = false;
-      setBusy(false);
-    }
+      ),
+    );
   }
-  async function remove(row: Row) {
-    if (
-      lock.current ||
-      !(await ask(
-        'Szenario „' + row.title + '“ löschen? Die echten Projektdaten bleiben erhalten.',
-      ))
-    )
-      return;
-    lock.current = true;
-    setBusy(true);
-    setFailure(null);
-    try {
-      await api(endpoint + '/' + row.id, 'DELETE', { revision: row.revision, confirm: true });
-      setCompareIds((ids) => ids.filter((id) => id !== row.id));
-      await cache.invalidateQueries({ queryKey: ['finance-scenarios', projectID] });
-    } catch (e) {
-      setFailure(e);
-    } finally {
-      lock.current = false;
-      setBusy(false);
-    }
+  function remove(row: Row) {
+    if (locked()) return;
+    return send({
+      confirm: 'Szenario „' + row.title + '“ löschen? Die echten Projektdaten bleiben erhalten.',
+      request: () =>
+        api(endpoint + '/' + row.id, 'DELETE', { revision: row.revision, confirm: true }),
+      onDone: () => setCompareIds((ids) => ids.filter((id) => id !== row.id)),
+      refresh: endpoint,
+    });
   }
   return (
     <div className="page scenario-page">
@@ -296,12 +267,10 @@ function ScenarioDetail({
   const [saved, setSaved] = useState<Row | null>(null),
     [draft, setDraft] = useState<Row | null>(null),
     [summary, setSummary] = useState<Row | null>(null),
-    [failure, setFailure] = useState<unknown>(null),
     [previewError, setPreviewError] = useState<unknown>(null),
     [calculating, setCalculating] = useState(false),
-    [busy, setBusy] = useState(false),
     [allocation, setAllocation] = useState<string | null>(null);
-  const lock = useRef(false);
+  const { busy, failure, run, send, locked } = useApiAction();
   const accept = (row: Row) => {
     cache.setQueryData(['finance-scenario', projectID, id], row);
     setSaved(row);
@@ -346,73 +315,41 @@ function ScenarioDetail({
       window.clearTimeout(timer);
     };
   }, [signature, dirty, id]);
-  async function save() {
-    if (!draft || lock.current) return;
-    lock.current = true;
-    setBusy(true);
-    setFailure(null);
-    try {
-      const response = await api(endpoint + '/' + id, 'PUT', draft);
-      recovery.clear();
-      accept(response.scenario);
-      await cache.invalidateQueries({ queryKey: ['finance-scenarios', projectID] });
-    } catch (e) {
-      setFailure(e);
-    } finally {
-      lock.current = false;
-      setBusy(false);
-    }
+  function save() {
+    if (!draft) return;
+    return send({
+      request: () => api(endpoint + '/' + id, 'PUT', draft),
+      onDone: (response) => {
+        recovery.clear();
+        accept(response.scenario);
+      },
+      refresh: endpoint,
+    });
   }
   async function reload() {
     if (
-      lock.current ||
+      locked() ||
       (dirty &&
         !(await ask(
           'Ungespeicherte Szenarioänderungen verwerfen und den gespeicherten Stand laden?',
         )))
     )
       return;
-    lock.current = true;
-    setBusy(true);
-    setFailure(null);
-    try {
-      accept((await api(endpoint + '/' + id)).scenario);
-    } catch (e) {
-      setFailure(e);
-    } finally {
-      lock.current = false;
-      setBusy(false);
-    }
+    return run(async () => accept((await api(endpoint + '/' + id)).scenario));
   }
-  async function applyPrice(change: Row) {
-    if (
-      !saved ||
-      dirty ||
-      lock.current ||
-      !(await ask(
+  function applyPrice(change: Row) {
+    if (!saved || dirty || locked()) return;
+    return send({
+      confirm:
         'Den aktuellen Angebotswert in dieser Planposition übernehmen? Die eingefrorenen Zahlungen und Kontosalden bleiben unverändert.',
-      ))
-    )
-      return;
-    lock.current = true;
-    setBusy(true);
-    setFailure(null);
-    try {
-      accept(
-        (
-          await api(endpoint + '/' + id + '/offer-price', 'POST', {
-            revision: saved.revision,
-            line_id: change.line_id,
-          })
-        ).scenario,
-      );
-      await cache.invalidateQueries({ queryKey: ['finance-scenarios', projectID] });
-    } catch (e) {
-      setFailure(e);
-    } finally {
-      lock.current = false;
-      setBusy(false);
-    }
+      request: () =>
+        api(endpoint + '/' + id + '/offer-price', 'POST', {
+          revision: saved.revision,
+          line_id: change.line_id,
+        }),
+      onDone: (result) => accept(result.scenario),
+      refresh: endpoint,
+    });
   }
   const goBack = () => {
     if (!busy) back();

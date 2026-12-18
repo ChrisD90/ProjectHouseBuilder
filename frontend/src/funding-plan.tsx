@@ -1,3 +1,5 @@
+import { useAsyncAction } from './use-async-action';
+import { loadForm } from './use-record-editor';
 import { AmountInput } from './form-fields';
 import { runAIAction } from './ai-action';
 import { ActionBar } from './ui';
@@ -68,8 +70,6 @@ export function FundingPlanDialog({
     [documentsReviewed, setDocumentsReviewed] = useState(false);
   const [id, setID] = useState<number | null>(planId),
     [step, setStep] = useState(0),
-    [busy, setBusy] = useState(false),
-    [failure, setFailure] = useState<unknown>(null),
     [saved, setSaved] = useState<Row | null>(null),
     [consent, setConsent] = useState(false),
     [accept, setAccept] = useState(false),
@@ -94,9 +94,10 @@ export function FundingPlanDialog({
   const form = useForm<Row>({ initialValues: empty }),
     handledDocument = useRef<typeof latestDocument>(null),
     initialized = useRef<number | null>(null),
-    pending = useRef(false),
     cache = useQueryClient();
   const connected = !!ai.data?.sharing;
+  // One lock for saving, AI checks and adopting; errors show inline.
+  const { busy, failure, setFailure, run: action } = useAsyncAction();
   useDirtyGuard(opened && form.isDirty());
   function hydrate(data: Row) {
     const values = {
@@ -107,9 +108,7 @@ export function FundingPlanDialog({
       document_ids: data.document_ids,
       answers: data.answers,
     };
-    form.setValues(values);
-    form.setInitialValues(values);
-    form.resetDirty(values);
+    loadForm(form, values);
     setSaved(data);
     initialized.current = data.id;
   }
@@ -128,9 +127,7 @@ export function FundingPlanDialog({
     setDocumentContext([]);
     setDocumentsReviewed(false);
     initialized.current = null;
-    form.setValues(empty);
-    form.setInitialValues(empty);
-    form.resetDirty(empty);
+    loadForm(form, empty);
   }, [opened, planId]);
   useEffect(() => {
     if (opened && !query.isFetching && query.data?.id === id) {
@@ -253,20 +250,6 @@ export function FundingPlanDialog({
       'selections',
       selections.map((row, n) => (n === index ? { ...row, ...values } : row)),
     );
-  }
-  async function action(work: () => Promise<void>) {
-    if (pending.current) return;
-    pending.current = true;
-    setBusy(true);
-    setFailure(null);
-    try {
-      await work();
-    } catch (e) {
-      setFailure(e);
-    } finally {
-      pending.current = false;
-      setBusy(false);
-    }
   }
   async function saveDraft() {
     const values = {

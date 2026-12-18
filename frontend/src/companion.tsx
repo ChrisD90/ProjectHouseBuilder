@@ -1,3 +1,5 @@
+import { useApiAction } from './use-api-action';
+import { loadForm } from './use-record-editor';
 import { AmountInput } from './form-fields';
 import { lazyPage, PageBoundary } from './lazy-page';
 import { runAIAction } from './ai-action';
@@ -40,7 +42,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from '@mantine/form';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { api, Editor, ErrorBox, error, money, Row, success, useConfirm } from './core';
+import { api, Editor, ErrorBox, money, Row, success, useConfirm } from './core';
 import { PageHeader } from './page-layout';
 import { projectID, projectURL } from './project-context';
 import { useDirtyGuard } from './dirty-guard';
@@ -130,8 +132,6 @@ export function CompanionPanel({
   onEditingChange?: (value: boolean) => void;
 }) {
   const query = useCompanion(),
-    cache = useQueryClient(),
-    ask = useConfirm(),
     navigate = useNavigate(),
     work = useWorkActions();
   const docs = useQuery({
@@ -140,10 +140,13 @@ export function CompanionPanel({
   });
   const [editing, setEditing] = useState(false),
     [selected, setSelected] = useState<number | null>(null),
-    [busy, setBusy] = useState(false),
-    [failure, setFailure] = useState<unknown>(null),
     [archived, setArchived] = useState(false),
     [file, setFile] = useState<File | null>(null);
+  // Dialog writes show errors inline; list actions (delete, decision, archive) notify.
+  const dialog = useApiAction(),
+    list = useApiAction({ notifyErrors: true }),
+    busy = dialog.busy || list.busy,
+    { failure, setFailure } = dialog;
   const form = useForm<Row>({ initialValues: fresh(kind, source) });
   const [routeParams, setRouteParams] = useSearchParams();
   const handledRecord = useRef('');
@@ -177,134 +180,90 @@ export function CompanionPanel({
   function edit(row?: Row) {
     const values = row ? { ...row, data: { ...row.data } } : fresh(kind, source);
     setSelected(row?.id || null);
-    form.setValues(values);
-    form.resetDirty(values);
+    loadForm(form, values);
     setFile(null);
     setFailure(null);
     setOpen(true);
   }
-  async function refresh() {
-    await Promise.all(
-      [
-        'companion',
-        'companion-overview',
-        'cost-dashboard',
-        'costs',
-        'projects',
-        'companion-search',
-      ].map((key) => cache.invalidateQueries({ queryKey: [key] })),
-    );
+  const records = '/api/companion/records';
+  function save(values: Row) {
+    const { kind, title, body, status, day, until, location, source_type, source_id, amount, data } =
+      values;
+    return dialog.send({
+      request: () =>
+        api(records + (selected ? '/' + selected : ''), selected ? 'PATCH' : 'POST', {
+          kind,
+          title,
+          body,
+          status,
+          day,
+          until,
+          location,
+          source_type,
+          source_id,
+          amount,
+          data,
+        }),
+      onDone: () => {
+        form.resetDirty();
+        setOpen(false);
+      },
+      refresh: records,
+      success: 'Gespeichert.',
+    });
   }
-  async function save(values: Row) {
-    setBusy(true);
-    setFailure(null);
-    try {
-      const {
-        kind,
-        title,
-        body,
-        status,
-        day,
-        until,
-        location,
-        source_type,
-        source_id,
-        amount,
-        data,
-      } = values;
-      await api(
-        '/api/companion/records' + (selected ? '/' + selected : ''),
-        selected ? 'PATCH' : 'POST',
-        { kind, title, body, status, day, until, location, source_type, source_id, amount, data },
-      );
-      form.resetDirty();
-      setOpen(false);
-      await refresh();
-      success('Gespeichert.');
-    } catch (e) {
-      setFailure(e);
-    } finally {
-      setBusy(false);
-    }
+  function remove(row: Row) {
+    return list.send({
+      confirm: '„' + row.title + '“ endgültig löschen? Verknüpfte Originaldateien bleiben erhalten.',
+      request: () => api(records + '/' + row.id, 'DELETE'),
+      refresh: records,
+    });
   }
-  async function remove(row: Row) {
-    if (
-      !(await ask(
-        '„' + row.title + '“ endgültig löschen? Verknüpfte Originaldateien bleiben erhalten.',
-      ))
-    )
-      return;
-    setBusy(true);
-    try {
-      await api('/api/companion/records/' + row.id, 'DELETE');
-      await refresh();
-    } catch (e) {
-      error(e);
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function decision(row: Row) {
-    if (
-      !(await ask(
+  function decision(row: Row) {
+    return list.send({
+      confirm:
         row.status === 'Freigegeben'
           ? 'Nachtragsfreigabe zurücknehmen?'
           : 'Nachtrag verbindlich freigeben? Der Betrag fließt zusätzlich in die Kostenprognose ein.',
-      ))
-    )
-      return;
-    setBusy(true);
-    try {
-      await api('/api/companion/records/' + row.id + '/decision', 'POST', {
-        approve: row.status !== 'Freigegeben',
-        confirm: true,
-      });
-      await refresh();
-    } catch (e) {
-      error(e);
-    } finally {
-      setBusy(false);
-    }
+      request: () =>
+        api(records + '/' + row.id + '/decision', 'POST', {
+          approve: row.status !== 'Freigegeben',
+          confirm: true,
+        }),
+      refresh: records,
+    });
   }
-  async function archive(row: Row) {
-    setBusy(true);
-    try {
-      const data = { ...row.data };
-      const previous = data.archived_status || 'Offen';
-      if (row.status === 'Archiviert') delete data.archived_status;
-      else data.archived_status = row.status;
-      await api('/api/companion/records/' + row.id, 'PATCH', {
-        status: row.status === 'Archiviert' ? previous : 'Archiviert',
-        data,
-      });
-      await refresh();
-    } catch (e) {
-      error(e);
-    } finally {
-      setBusy(false);
-    }
+  function archive(row: Row) {
+    const data = { ...row.data };
+    const previous = data.archived_status || 'Offen';
+    if (row.status === 'Archiviert') delete data.archived_status;
+    else data.archived_status = row.status;
+    return list.send({
+      request: () =>
+        api(records + '/' + row.id, 'PATCH', {
+          status: row.status === 'Archiviert' ? previous : 'Archiviert',
+          data,
+        }),
+      refresh: records,
+    });
   }
-  async function upload() {
+  function upload() {
     if (!file) return;
-    setBusy(true);
-    setFailure(null);
-    try {
-      const data = new FormData();
-      data.set('file', file);
-      data.set('category', kind === 'journal' || kind === 'defect' ? 'Protokoll' : 'Sonstiges');
-      data.set('title', file.name);
-      const result = await api('/api/project-documents', 'POST', data);
-      form.setFieldValue('data.document_ids', [
-        ...(form.values.data.document_ids || []),
-        result.document.id,
-      ]);
-      setFile(null);
-      await cache.invalidateQueries({ queryKey: ['companion-documents'] });
-    } catch (e) {
-      setFailure(e);
-    } finally {
-      setBusy(false);
-    }
+    const data = new FormData();
+    data.set('file', file);
+    data.set('category', kind === 'journal' || kind === 'defect' ? 'Protokoll' : 'Sonstiges');
+    data.set('title', file.name);
+    return dialog.send({
+      request: () => api('/api/project-documents', 'POST', data),
+      onDone: (result) => {
+        form.setFieldValue('data.document_ids', [
+          ...(form.values.data.document_ids || []),
+          result.document.id,
+        ]);
+        setFile(null);
+      },
+      refresh: '/api/project-documents',
+    });
   }
   return (
     <Stack gap="sm">
@@ -448,10 +407,9 @@ export function CompanionPanel({
                   variant="subtle"
                   size="compact-xs"
                   disabled={busy}
-                  onClick={async () => {
-                    setBusy(true);
-                    try {
-                      await download(
+                  onClick={() =>
+                    void list.run(() =>
+                      download(
                         '/api/companion/package',
                         {
                           document_ids: row.data.document_ids,
@@ -459,13 +417,9 @@ export function CompanionPanel({
                           summary: row.body,
                         },
                         'Unterlagen.zip',
-                      );
-                    } catch (e) {
-                      error(e);
-                    } finally {
-                      setBusy(false);
-                    }
-                  }}
+                      ),
+                    )
+                  }
                 >
                   Unterlagenpaket
                 </Button>
@@ -699,18 +653,13 @@ export function CheckpointButton() {
       staleTime: 30000,
     }),
     cache = useQueryClient();
-  const [busy, setBusy] = useState(false);
+  const { busy, run } = useApiAction({ notifyErrors: true });
   async function create() {
-    setBusy(true);
-    try {
+    await run(async () => {
       await api('/api/backup/create', 'POST', {});
       await cache.invalidateQueries({ queryKey: ['companion-backup'] });
       success('Projekt gesichert.');
-    } catch (e) {
-      error(e);
-    } finally {
-      setBusy(false);
-    }
+    });
   }
   return (
     <Paper withBorder p="sm">
@@ -751,22 +700,17 @@ function Shopping() {
     }),
     cache = useQueryClient(),
     navigate = useNavigate();
-  const [busy, setBusy] = useState(false),
-    [status, setStatus] = useState<string | null>('Benötigt');
+  const [status, setStatus] = useState<string | null>('Benötigt');
+  const { busy, run } = useApiAction({ notifyErrors: true });
   async function change(row: Row, status: string) {
-    setBusy(true);
-    try {
+    await run(async () => {
       await api('/api/companion/shopping/status', 'POST', { items: row.items, status });
       await Promise.all(
         ['companion-shopping', 'self-work', 'cost-dashboard'].map((key) =>
           cache.invalidateQueries({ queryKey: [key] }),
         ),
       );
-    } catch (e) {
-      error(e);
-    } finally {
-      setBusy(false);
-    }
+    });
   }
   return (
     <Stack>
@@ -863,11 +807,10 @@ function House() {
       queryFn: () => api('/api/project-documents'),
     }),
     comp = useCompanion();
-  const [ids, setIds] = useState<string[]>([]),
-    [busy, setBusy] = useState(false);
+  const [ids, setIds] = useState<string[]>([]);
+  const { busy, run } = useApiAction({ notifyErrors: true });
   async function pack() {
-    setBusy(true);
-    try {
+    await run(async () => {
       await download(
         '/api/companion/package',
         {
@@ -884,11 +827,7 @@ function House() {
         },
         'Hausakte.zip',
       );
-    } catch (e) {
-      error(e);
-    } finally {
-      setBusy(false);
-    }
+    });
   }
   return (
     <Stack>
@@ -1259,8 +1198,8 @@ function PaymentTerms() {
     [until, setUntil] = useState(''),
     [paidOn, setPaidOn] = useState(new Date().toLocaleDateString('sv-SE')),
     [source, setSource] = useState<string | null>('unassigned'),
-    [account, setAccount] = useState<string | null>(null),
-    [busy, setBusy] = useState(false);
+    [account, setAccount] = useState<string | null>(null);
+  const { busy, run } = useApiAction({ notifyErrors: true });
   const terms = useQuery({
     queryKey: ['receipt-terms', id],
     enabled: !!id,
@@ -1274,8 +1213,7 @@ function PaymentTerms() {
   }, [terms.data]);
   async function action(kind: string) {
     if (!id) return;
-    setBusy(true);
-    try {
+    await run(async () => {
       if (kind === 'save') {
         await api('/api/receipts/' + id + '/terms', 'PUT', { percent: Number(percent), until });
       } else {
@@ -1311,11 +1249,7 @@ function PaymentTerms() {
         ].map((key) => cache.invalidateQueries({ queryKey: [key] })),
       );
       success('Gespeichert.');
-    } catch (e) {
-      error(e);
-    } finally {
-      setBusy(false);
-    }
+    });
   }
   const accounts = source === 'loan' ? finance.data?.loans : finance.data?.equity;
   return (
@@ -1434,13 +1368,12 @@ function Knowledge() {
     [search, setSearch] = useState(''),
     [context, setContext] = useState(''),
     [answer, setAnswer] = useState(''),
-    [busy, setBusy] = useState(false),
     ask = useConfirm();
+  const { busy, run } = useApiAction({ notifyErrors: true });
   const ai = useQuery({ queryKey: ['ai'], queryFn: () => api('/api/ai/status') });
   async function explain() {
     if (!(await ask('Begriff und deinen Kontext zur Erklärung an ChatGPT senden?'))) return;
-    setBusy(true);
-    try {
+    await run(async () => {
       const result = await runAIAction(
         'glossary_explain',
         {
@@ -1452,11 +1385,7 @@ function Knowledge() {
         { title: 'Glossarbegriff erklären' },
       );
       if (result) setAnswer(result.answer);
-    } catch (e) {
-      error(e);
-    } finally {
-      setBusy(false);
-    }
+    });
   }
   return (
     <Stack>
@@ -1501,8 +1430,8 @@ function Knowledge() {
 function Templates() {
   const q = useCompanion(),
     cache = useQueryClient(),
-    ask = useConfirm(),
-    [busy, setBusy] = useState(false);
+    ask = useConfirm();
+  const { busy, run } = useApiAction({ notifyErrors: true });
   async function apply(id: string) {
     if (
       !(await ask(
@@ -1510,8 +1439,7 @@ function Templates() {
       ))
     )
       return;
-    setBusy(true);
-    try {
+    await run(async () => {
       await api('/api/companion/templates/apply', 'POST', { template: id, confirm: true });
       await Promise.all(
         ['companion', 'work', 'work-sources', 'self-work', 'companion-overview'].map((key) =>
@@ -1519,11 +1447,7 @@ function Templates() {
         ),
       );
       success('Vorlage übernommen.');
-    } catch (e) {
-      error(e);
-    } finally {
-      setBusy(false);
-    }
+    });
   }
   return (
     <SimpleGrid cols={{ base: 1, sm: 3 }}>
@@ -1563,11 +1487,10 @@ function FundingTools() {
     receipts = useQuery({ queryKey: ['companion-receipts'], queryFn: () => api('/api/receipts') }),
     [funding, setFunding] = useState<string | null>(null),
     [docs, setDocs] = useState<string[]>([]),
-    [ids, setIds] = useState<string[]>([]),
-    [busy, setBusy] = useState(false);
+    [ids, setIds] = useState<string[]>([]);
+  const { busy, run } = useApiAction({ notifyErrors: true });
   async function pack() {
-    setBusy(true);
-    try {
+    await run(async () => {
       await download(
         '/api/companion/package',
         {
@@ -1580,11 +1503,7 @@ function FundingTools() {
         },
         'Foerdernachweise.zip',
       );
-    } catch (e) {
-      error(e);
-    } finally {
-      setBusy(false);
-    }
+    });
   }
   return (
     <Stack>

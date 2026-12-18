@@ -18,6 +18,7 @@ import { DialogProvider } from './core';
 import { workspaceBase } from './project-context';
 import { ProjectDashboard } from './projects';
 import { App } from './shell';
+import './page-styles';
 import './style.css';
 import '../../static/page-headers.css';
 import '../../static/ui-density.css';

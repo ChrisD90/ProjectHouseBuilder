@@ -1,3 +1,4 @@
+import { useApiAction } from './use-api-action';
 import {
   Accordion,
   ActionIcon,
@@ -14,7 +15,7 @@ import {
   Tooltip,
 } from '@mantine/core';
 import { IconClipboard } from '@tabler/icons-react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, error, ErrorBox, Row, success } from './core';
 import { roomGeometry } from './tile-geometry';
@@ -22,7 +23,6 @@ import { roomGeometry } from './tile-geometry';
 const format = (n: number) => n.toLocaleString('de-DE', { maximumFractionDigits: 3 });
 export function Calculator() {
   const q = useQuery({ queryKey: ['companion'], queryFn: () => api('/api/companion') });
-  const cache = useQueryClient();
   const [length, setLength] = useState<number | string>(1),
     [width, setWidth] = useState<number | string>(1),
     [height, setHeight] = useState<number | string>(1);
@@ -31,8 +31,8 @@ export function Calculator() {
     [mode, setMode] = useState<string | null>('area');
   const [plan, setPlan] = useState<string | null>(null),
     [title, setTitle] = useState('Materialbedarf'),
-    [busy, setBusy] = useState(false),
     [room, setRoom] = useState<string | null>(null);
+  const { busy, send } = useApiAction({ notifyErrors: true });
   const rooms: Row[] = (q.data?.records || [])
     .filter((x: Row) => x.kind === 'room')
     .sort((a: Row, b: Row) => a.title.localeCompare(b.title, 'de'));
@@ -65,37 +65,31 @@ export function Calculator() {
     Number(waste) <= 100 &&
     Number.isFinite(packs) &&
     Number(pack) >= 0.001;
-  async function transfer() {
+  function transfer() {
     if (!plan || !valid || !title.trim()) return;
-    setBusy(true);
-    try {
-      const path = '/api/self-work/' + plan,
-        result = await api(path);
-      const materials = [
-        ...result.plan.materials,
-        {
-          id: crypto.randomUUID(),
-          title: title.trim(),
-          quantity: Number(amount.toFixed(3)),
-          unit,
-          unit_price: null,
-          status: 'Benötigt',
-          notes: `${selected ? 'Raum: ' + selected.title + '. ' : ''}Berechnet mit ${waste} % Verschnitt; ${packs} Packungen à ${pack}.`,
-        },
-      ];
-      const token = result._versions?.[path];
-      await api(path, 'PATCH', { materials }, false, token ? { 'If-Match': token } : {});
-      await Promise.all(
-        ['self-work', 'companion-shopping'].map((key) =>
-          cache.invalidateQueries({ queryKey: [key] }),
-        ),
-      );
-      success('In Materialliste übernommen.');
-    } catch (e) {
-      error(e);
-    } finally {
-      setBusy(false);
-    }
+    const path = '/api/self-work/' + plan;
+    return send({
+      // Read the current list and its version, then append; a concurrent edit answers 409.
+      request: async () => {
+        const result = await api(path);
+        const materials = [
+          ...result.plan.materials,
+          {
+            id: crypto.randomUUID(),
+            title: title.trim(),
+            quantity: Number(amount.toFixed(3)),
+            unit,
+            unit_price: null,
+            status: 'Benötigt',
+            notes: `${selected ? 'Raum: ' + selected.title + '. ' : ''}Berechnet mit ${waste} % Verschnitt; ${packs} Packungen à ${pack}.`,
+          },
+        ];
+        const token = result._versions?.[path];
+        return api(path, 'PATCH', { materials }, false, token ? { 'If-Match': token } : {});
+      },
+      refresh: path,
+      success: 'In Materialliste übernommen.',
+    });
   }
   return (
     <fieldset disabled={busy} className="workshop-calculator">

@@ -4,6 +4,7 @@ const {
   expect,
 } = require("../frontend/node_modules/@playwright/test");
 const assert = require("node:assert/strict");
+const { skipProjectTour } = require("./browser_helpers.cjs");
 const base = process.env.PHB_TEST_URL;
 if (!base) throw Error("Use dev/ui_browser_smoke.py.");
 (async () => {
@@ -26,6 +27,7 @@ if (!base) throw Error("Use dev/ui_browser_smoke.py.");
         ).json()
       ).project.id,
       headers = { "X-PHB-Project": String(owner) };
+    await skipProjectTour(page.request, base, owner);
     const task = await page.request.post(base + "/api/tasks", {
       headers,
       data: {
@@ -48,7 +50,7 @@ if (!base) throw Error("Use dev/ui_browser_smoke.py.");
       page.getByRole("heading", { name: "Eigenleistungen", exact: true }),
     ).toBeVisible();
     await page
-      .getByRole("button", { name: "Eigenleistung planen", exact: true })
+      .getByRole("button", { name: "Neue Eigenleistung", exact: true })
       .click();
     const editor = page.getByRole("dialog", {
       name: "Neue Eigenleistung",
