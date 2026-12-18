@@ -15,11 +15,14 @@ import { IconPlus, IconSearch } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Editor, ErrorBox, Row, api, success, useConfirm } from './core';
+import { Editor, ErrorBox, Row, api } from './core';
 import { DocumentFields, emptyDocument } from './document-fields';
 import { PageHeader } from './page-layout';
 import { projectURL } from './project-context';
 import { useDirtyGuard } from './dirty-guard';
+import { refreshAfterMutation } from './data-sync';
+import { useApiAction } from './use-api-action';
+import { loadForm, useRecordEditor } from './use-record-editor';
 import {
   ActionBar,
   DocumentPreview,
@@ -51,7 +54,6 @@ export function Documents({ projectOnly = false }: { projectOnly?: boolean }) {
   });
   const cache = useQueryClient(),
     navigate = useNavigate(),
-    ask = useConfirm(),
     [params] = useSearchParams();
   const [search, setSearch] = useViewState('search', ''),
     [sort, setSort] = useViewState('sort', 'newest'),
@@ -59,18 +61,16 @@ export function Documents({ projectOnly = false }: { projectOnly?: boolean }) {
     [area, setArea] = useState<string | null>(null),
     [tab, setTab] = useState<string | null>('project'),
     [source, setSource] = useState<string | null>(null),
-    [opened, setOpened] = useState(false),
     [upload, setUpload] = useState(false),
     [files, setFiles] = useState<File[]>([]),
     [mode, setMode] = useState<string | null>('foreground'),
-    [record, setRecord] = useState<Row | null>(null),
-    [busy, setBusy] = useState(false),
     [versionLayer, setVersionLayer] = useState(false),
     [versionBusy, setVersionBusy] = useState(false),
-    [versionRevision, setVersionRevision] = useState(0),
-    [failure, setFailure] = useState<unknown>(null);
-  const edit = useForm<Row>({ initialValues: emptyDocument }),
-    metadata = useForm<Row>({ initialValues: emptyDocument });
+    [versionRevision, setVersionRevision] = useState(0);
+  const { busy, failure, setFailure, run, send } = useApiAction();
+  const editor = useRecordEditor<Row>({ empty: emptyDocument }),
+    { form: edit, opened, record } = editor;
+  const metadata = useForm<Row>({ initialValues: emptyDocument });
   useDialogRouteCleanup(opened || upload, [
     'document_id',
     'document_version',
@@ -90,22 +90,15 @@ export function Documents({ projectOnly = false }: { projectOnly?: boolean }) {
         area,
         category: area === 'Energetische Planung' ? 'iSFP' : emptyDocument.category,
       };
-      metadata.setValues(values);
-      metadata.setInitialValues(values);
-      metadata.resetDirty(values);
+      loadForm(metadata, values);
       setArea(area);
       setUpload(true);
     }
   }, [data.areas, params]);
-  useDirtyGuard((opened && edit.isDirty()) || (upload && (files.length > 0 || metadata.isDirty())));
+  useDirtyGuard(upload && (files.length > 0 || metadata.isDirty()));
   function open(row: Row) {
-    setRecord(row);
-    const values = { ...emptyDocument, ...row };
-    edit.setValues(values);
-    edit.setInitialValues(values);
-    edit.resetDirty(values);
     setFailure(null);
-    setOpened(true);
+    editor.open(row);
   }
   useEffect(() => {
     const id = Number(params.get('document_id'));
@@ -132,38 +125,32 @@ export function Documents({ projectOnly = false }: { projectOnly?: boolean }) {
           .includes(search.toLowerCase()),
       ),
   );
-  async function save(remove = false) {
-    if (busy) return;
+  function save(remove = false) {
     if (!record) return;
-    if (remove && !(await ask('Dieses Projektdokument endgültig löschen?'))) return;
-    setBusy(true);
-    setFailure(null);
-    try {
-      await api(
-        '/api/project-documents/' + record.id,
-        remove ? 'DELETE' : 'PATCH',
-        remove
-          ? undefined
-          : Object.fromEntries(Object.keys(emptyDocument).map((key) => [key, edit.values[key]])),
-      );
-      setOpened(false);
-      await cache.invalidateQueries({ queryKey: ['documents'] });
-      await (window as any).PHBReactBridge.imports.refresh();
-      success(remove ? 'Dokument gelöscht.' : 'Dokument gespeichert.');
-      await cache.invalidateQueries({ queryKey: ['energy'] });
-      if (params.get('return_to') === 'energy') navigate('/energieplanung');
-    } catch (e) {
-      setFailure(e);
-    } finally {
-      setBusy(false);
-    }
+    const path = '/api/project-documents/' + record.id;
+    return send({
+      confirm: remove ? 'Dieses Projektdokument endgültig löschen?' : undefined,
+      request: () =>
+        api(
+          path,
+          remove ? 'DELETE' : 'PATCH',
+          remove
+            ? undefined
+            : Object.fromEntries(Object.keys(emptyDocument).map((key) => [key, edit.values[key]])),
+        ),
+      onDone: async () => {
+        editor.close();
+        await (window as any).PHBReactBridge.imports.refresh();
+      },
+      refresh: path,
+      success: remove ? 'Dokument gelöscht.' : 'Dokument gespeichert.',
+    }).then((done) => {
+      if (done && params.get('return_to') === 'energy') navigate('/energieplanung');
+    });
   }
   async function submit() {
-    if (busy) return;
     if (!files.length) return;
-    setBusy(true);
-    setFailure(null);
-    try {
+    await run(async () => {
       const result = await (window as any).PHBReactBridge.imports.run({
         kind: 'documents',
         files,
@@ -173,7 +160,7 @@ export function Documents({ projectOnly = false }: { projectOnly?: boolean }) {
       });
       setUpload(false);
       setFiles([]);
-      await cache.invalidateQueries({ queryKey: ['documents'] });
+      await refreshAfterMutation(cache, '/api/project-documents');
       if (result.background && params.get('return_to') === 'energy') navigate('/energieplanung');
       if (!result.background && result.jobs[0]?.result_id)
         setTimeout(
@@ -186,11 +173,7 @@ export function Documents({ projectOnly = false }: { projectOnly?: boolean }) {
             ),
           0,
         );
-    } catch (e) {
-      setFailure(e);
-    } finally {
-      setBusy(false);
-    }
+    });
   }
   return (
     <div className="page">
@@ -205,13 +188,11 @@ export function Documents({ projectOnly = false }: { projectOnly?: boolean }) {
         <Button
           leftSection={<IconPlus size={17} />}
           onClick={() => {
-            metadata.setValues({
+            loadForm(metadata, {
               ...emptyDocument,
               area: area || data.areas?.[0] || 'Allgemein',
               category: area === 'Energetische Planung' ? 'iSFP' : emptyDocument.category,
             });
-            metadata.setInitialValues(metadata.getValues());
-            metadata.resetDirty();
             setFiles([]);
             setFailure(null);
             setUpload(true);
@@ -429,7 +410,7 @@ export function Documents({ projectOnly = false }: { projectOnly?: boolean }) {
       )}
       <Editor
         photoSource={record?.id ? { type: 'document', id: record.id } : null}
-        opened={opened}
+        {...editor.editorProps}
         title="Dokument pflegen"
         headerActions={
           record && (
@@ -439,7 +420,7 @@ export function Documents({ projectOnly = false }: { projectOnly?: boolean }) {
               initialVersion={Number(params.get('document_version')) || null}
               onLayerChange={setVersionLayer}
               onBusyChange={setVersionBusy}
-              onBackground={() => setOpened(false)}
+              onBackground={editor.close}
               onUpdated={async () => {
                 const response = await api('/api/project-documents');
                 const fresh = response.documents.find((row: Row) => row.id === record.id);
@@ -454,16 +435,13 @@ export function Documents({ projectOnly = false }: { projectOnly?: boolean }) {
         }
         suspended={versionLayer}
         snapshotRevision={versionRevision}
-        dirty={edit.isDirty()}
-        changes={edit.values}
-        original={edit.getInitialValues()}
         busy={busy || versionBusy}
-        onClose={() => setOpened(false)}
+        onClose={editor.close}
       >
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            save();
+            void save();
           }}
         >
           <Stack>
@@ -496,7 +474,7 @@ export function Documents({ projectOnly = false }: { projectOnly?: boolean }) {
                 color="red"
                 mr="auto"
                 disabled={busy}
-                onClick={() => save(true)}
+                onClick={() => void save(true)}
               >
                 Löschen
               </Button>
@@ -517,7 +495,7 @@ export function Documents({ projectOnly = false }: { projectOnly?: boolean }) {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            submit();
+            void submit();
           }}
         >
           <Stack>

@@ -16,18 +16,18 @@ import {
   Textarea,
   Title,
 } from '@mantine/core';
-import { useForm } from '@mantine/form';
 import { IconPlus, IconSearch } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Editor, ErrorBox, Row, api, money, success, useConfirm } from './core';
+import { Editor, ErrorBox, Row, api, money, useConfirm } from './core';
+import { useApiAction } from './use-api-action';
+import { useRecordEditor } from './use-record-editor';
 import { FundingCheck } from './funding-check';
 import { FundingDocumentIntake } from './funding-documents';
 import { FundingPlanDialog } from './funding-plan';
 import { Metrics, PageHeader } from './page-layout';
 import { projectURL } from './project-context';
-import { useDirtyGuard } from './dirty-guard';
 import {
   ActionBar,
   RowAction,
@@ -65,10 +65,14 @@ export function Energy() {
     ask = useConfirm(),
     [params, setParams] = useSearchParams();
   const [search, setSearch] = useViewState('search', ''),
-    [opened, setOpened] = useState(false),
-    [id, setID] = useState<number | null>(null),
-    [busy, setBusy] = useState(false),
-    [failure, setFailure] = useState<unknown>(null);
+    // The AI funding check shares the dialog lock with saving.
+    [checking, setChecking] = useState(false);
+  const action = useApiAction(),
+    busy = action.busy || checking,
+    failure = action.failure;
+  const editor = useRecordEditor<Row>({ empty: emptyFunding }),
+    { form, opened } = editor,
+    id: number | null = editor.record?.id || null;
   const [uploadDocuments, setUploadDocuments] = useState(false),
     [uploadFunding, setUploadFunding] = useState<number | null>(null);
   const documentId = Number(params.get('funding_document')) || null,
@@ -92,7 +96,6 @@ export function Energy() {
     const ident = Number(params.get('funding_plan'));
     if (ident) startPlan(ident);
   }, [params.get('funding_plan')]);
-  const form = useForm<Row>({ initialValues: emptyFunding });
   function startDocuments(funding: number | null = null) {
     setUploadFunding(funding);
     setUploadDocuments(true);
@@ -105,14 +108,12 @@ export function Energy() {
     if (document && funding) next.set('document_funding_id', String(funding));
     setParams(next, { replace: true });
   }
-  useDirtyGuard(opened && form.isDirty());
   const data: Row = query.data || {};
   function open(row: Row | null = null, offer?: number, manual = false) {
     if (row?.planning && !row.planning.adopted && !manual) {
       startPlan(row.id);
       return;
     }
-    setID(row?.id || null);
     const values = { ...emptyFunding, ...row };
     if (offer && !row) {
       const found = data.offers?.find((o: Row) => o.id === offer);
@@ -121,11 +122,8 @@ export function Energy() {
     }
     for (const key of ['offer_id', 'budget_line_id'])
       values[key] = values[key] ? String(values[key]) : null;
-    form.setValues(values);
-    form.setInitialValues(values);
-    form.resetDirty(values);
-    setFailure(null);
-    setOpened(true);
+    action.setFailure(null);
+    editor.open(values);
   }
   useEffect(() => {
     const offer = Number(params.get('offer_id'));
@@ -141,25 +139,17 @@ export function Energy() {
     const row = data.funding?.find((r: Row) => r.id === Number(params.get('funding_id')));
     if (row && !opened) open(row);
   }, [!!query.data, params.get('funding_id')]);
-  async function save(remove = false) {
-    if (busy) return;
-    if (remove && !(await ask('Diese Förderung endgültig löschen?'))) return;
-    setBusy(true);
-    setFailure(null);
-    try {
-      await api(
-        '/api/funding' + (id ? '/' + id : ''),
-        remove ? 'DELETE' : id ? 'PUT' : 'POST',
-        remove ? undefined : form.values,
-      );
-      setOpened(false);
-      await cache.invalidateQueries({ queryKey: ['energy'] });
-      success(remove ? 'Förderung gelöscht.' : 'Förderung gespeichert.');
-    } catch (e) {
-      setFailure(e);
-    } finally {
-      setBusy(false);
-    }
+  function save(remove = false) {
+    if (checking) return;
+    const path = '/api/funding' + (id ? '/' + id : '');
+    return action.send({
+      confirm: remove ? 'Diese Förderung endgültig löschen?' : undefined,
+      request: () =>
+        api(path, remove ? 'DELETE' : id ? 'PUT' : 'POST', remove ? undefined : form.values),
+      onDone: editor.close,
+      refresh: path,
+      success: remove ? 'Förderung gelöscht.' : 'Förderung gespeichert.',
+    });
   }
   const rows: Row[] = (data.funding || []).filter((r: Row) =>
     [r.name, r.program, r.provider, r.status].some((v) =>
@@ -342,19 +332,16 @@ export function Energy() {
       </Paper>
       <Editor
         photoSource={id ? { type: 'funding', id } : null}
-        opened={opened}
+        {...editor.editorProps}
         title={id ? 'Förderung bearbeiten' : 'Förderung erfassen'}
-        dirty={form.isDirty()}
-        changes={form.values}
-        original={form.getInitialValues()}
         busy={busy}
         suspended={uploadDocuments || !!documentId || planOpened}
-        onClose={() => setOpened(false)}
+        onClose={editor.close}
       >
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            save();
+            void save();
           }}
         >
           <Stack>
@@ -459,7 +446,7 @@ export function Energy() {
                     !(await ask('Ungespeicherte Förderangaben verwerfen und die Planung öffnen?'))
                   )
                     return;
-                  setOpened(false);
+                  editor.close();
                   startPlan(id);
                 }}
               >
@@ -467,7 +454,7 @@ export function Energy() {
               </Button>
             )}
             {!(id && data.funding?.find((r: Row) => r.id === id)?.planning) && (
-              <FundingCheck form={form} busy={busy} setBusy={setBusy} />
+              <FundingCheck form={form} busy={busy} setBusy={setChecking} />
             )}
             {id && <SourceWork type="funding" id={id} />}
             <ErrorBox value={failure} />
@@ -477,7 +464,7 @@ export function Energy() {
                   color="red"
                   variant="subtle"
                   mr="auto"
-                  onClick={() => save(true)}
+                  onClick={() => void save(true)}
                   disabled={busy}
                 >
                   Löschen

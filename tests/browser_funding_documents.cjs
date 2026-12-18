@@ -4,6 +4,7 @@ const {
   expect,
 } = require("../frontend/node_modules/@playwright/test");
 const assert = require("node:assert/strict");
+const { skipProjectTour } = require("./browser_helpers.cjs");
 const base = process.env.PHB_TEST_URL;
 if (!base) throw Error("Use a disposable PHB_TEST_URL.");
 (async () => {
@@ -29,6 +30,7 @@ if (!base) throw Error("Use a disposable PHB_TEST_URL.");
     assert.equal(created.status(), 201);
     const pid = (await created.json()).project.id;
     const headers = { "X-PHB-Project": String(pid) };
+    await skipProjectTour(page.request, base, pid);
     const grant = await page.request.post(base + "/api/funding", {
       headers,
       data: { name: "Fördervorhaben " + token },

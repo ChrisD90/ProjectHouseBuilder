@@ -1,6 +1,13 @@
-import { useForm, type FormValidateInput } from '@mantine/form';
+import { useForm, type FormValidateInput, type UseFormReturnType } from '@mantine/form';
 import { useState } from 'react';
 import { useDirtyGuard } from './dirty-guard';
+
+/** Loads values into a form as its clean starting state (no unsaved changes). */
+export function loadForm<Values>(form: UseFormReturnType<Values>, values: Values) {
+  form.setValues(values);
+  form.setInitialValues(values);
+  form.resetDirty(values);
+}
 
 /**
  * Form state for one "edit record in a dialog" flow.
@@ -28,9 +35,7 @@ export function useRecordEditor<Values extends Record<string, unknown>, Source =
       ...empty,
       ...(record ? (toValues ? toValues(record) : (record as unknown as Partial<Values>)) : {}),
     } as Values;
-    form.setValues(values);
-    form.setInitialValues(values);
-    form.resetDirty(values);
+    loadForm(form, values);
     setState({ opened: true, record });
   }
   function close() {

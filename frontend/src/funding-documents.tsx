@@ -3,7 +3,10 @@ import { Alert, Anchor, Button, FileInput, Select, Stack, Text } from '@mantine/
 import { useForm } from '@mantine/form';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { api, Editor, ErrorBox, Row, success } from './core';
+import { api, Editor, ErrorBox, Row } from './core';
+import { refreshAfterMutation } from './data-sync';
+import { useApiAction } from './use-api-action';
+import { loadForm } from './use-record-editor';
 import { DocumentVersions } from './document-versions';
 import { DocumentFields, emptyDocument } from './document-fields';
 import { projectURL } from './project-context';
@@ -37,18 +40,16 @@ export function FundingDocumentIntake({
   });
   const [files, setFiles] = useState<File[]>([]),
     [mode, setMode] = useState<string | null>('foreground'),
-    [busy, setBusy] = useState(false),
     [versionLayer, setVersionLayer] = useState(false),
     [versionBusy, setVersionBusy] = useState(false),
-    [versionRevision, setVersionRevision] = useState(0),
-    [failure, setFailure] = useState<unknown>(null);
+    [versionRevision, setVersionRevision] = useState(0);
+  const { busy, failure, setFailure, run, send } = useApiAction();
   const metadata = useForm<Row>({
     initialValues: { ...emptyDocument, area: 'Energetische Planung', category: 'iSFP' },
   });
   const edit = useForm<Row>({ initialValues: emptyDocument });
   const cache = useQueryClient();
-  const initialized = useRef<number | null>(null),
-    pending = useRef(false);
+  const initialized = useRef<number | null>(null);
   const data: Row = query.data || {};
   const record = data.documents?.find((d: Row) => d.id === reviewId);
   useDirtyGuard(
@@ -56,10 +57,7 @@ export function FundingDocumentIntake({
   );
   useEffect(() => {
     if (opened) {
-      const values = { ...emptyDocument, area: 'Energetische Planung', category: 'iSFP' };
-      metadata.setValues(values);
-      metadata.setInitialValues(values);
-      metadata.resetDirty(values);
+      loadForm(metadata, { ...emptyDocument, area: 'Energetische Planung', category: 'iSFP' });
       setFiles([]);
       setFailure(null);
     }
@@ -70,19 +68,13 @@ export function FundingDocumentIntake({
       return;
     }
     if (!record || initialized.current === reviewId) return;
-    const values = { ...emptyDocument, ...record, area: 'Energetische Planung' };
-    edit.setValues(values);
-    edit.setInitialValues(values);
-    edit.resetDirty(values);
+    loadForm(edit, { ...emptyDocument, ...record, area: 'Energetische Planung' });
     initialized.current = reviewId;
     setFailure(null);
   }, [reviewId, record]);
   async function upload() {
-    if (pending.current || !files.length) return;
-    pending.current = true;
-    setBusy(true);
-    setFailure(null);
-    try {
+    if (!files.length) return;
+    await run(async () => {
       const result = await (window as any).PHBReactBridge.imports.run({
         kind: 'documents',
         files,
@@ -97,50 +89,39 @@ export function FundingDocumentIntake({
       });
       setFiles([]);
       onClose();
-      await Promise.all([
-        query.refetch(),
-        cache.invalidateQueries({ queryKey: ['energy'] }),
-        cache.invalidateQueries({ queryKey: ['documents'] }),
-      ]);
+      await refreshAfterMutation(cache, '/api/project-documents');
       if (!result.background && result.jobs[0]?.result_id)
         onReview(result.jobs[0].result_id, fundingId);
-    } catch (e) {
-      setFailure(e);
-    } finally {
-      pending.current = false;
-      setBusy(false);
-    }
+    });
   }
-  async function save() {
-    if (pending.current || !record) return;
-    pending.current = true;
-    setBusy(true);
-    setFailure(null);
-    try {
-      const fields = Object.fromEntries(
-        Object.keys(emptyDocument).map((key) => [key, edit.values[key]]),
-      );
-      const result = await api('/api/project-documents/' + record.id, 'PATCH', {
-        ...fields,
-        area: 'Energetische Planung',
-        ...(reviewFundingId ? { funding_id: reviewFundingId } : {}),
-      });
-      onSaved(result.document, reviewFundingId);
-      onReview(null);
-      await Promise.all([
-        cache.invalidateQueries({ queryKey: ['energy'] }),
-        cache.invalidateQueries({ queryKey: ['documents'] }),
-        cache.invalidateQueries({ queryKey: ['funding-document-options'] }),
-        (window as any).PHBReactBridge.imports.refresh(),
-      ]);
-      success('Förderunterlage gespeichert.');
-    } catch (e) {
-      setFailure(e);
-      void cache.invalidateQueries({ queryKey: ['energy'] });
-    } finally {
-      pending.current = false;
-      setBusy(false);
-    }
+  function save() {
+    if (!record) return;
+    const path = '/api/project-documents/' + record.id;
+    const fields = Object.fromEntries(
+      Object.keys(emptyDocument).map((key) => [key, edit.values[key]]),
+    );
+    return send({
+      request: async () => {
+        try {
+          return await api(path, 'PATCH', {
+            ...fields,
+            area: 'Energetische Planung',
+            ...(reviewFundingId ? { funding_id: reviewFundingId } : {}),
+          });
+        } catch (e) {
+          // A rejected save may follow a change elsewhere; show the current funding state.
+          void cache.invalidateQueries({ queryKey: ['energy'] });
+          throw e;
+        }
+      },
+      onDone: async (result) => {
+        onSaved(result.document, reviewFundingId);
+        onReview(null);
+        await (window as any).PHBReactBridge.imports.refresh();
+      },
+      refresh: path,
+      success: 'Förderunterlage gespeichert.',
+    });
   }
   return (
     <>
@@ -155,7 +136,7 @@ export function FundingDocumentIntake({
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            upload();
+            void upload();
           }}
         >
           <Stack>
@@ -227,7 +208,7 @@ export function FundingDocumentIntake({
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            save();
+            void save();
           }}
         >
           <Stack>

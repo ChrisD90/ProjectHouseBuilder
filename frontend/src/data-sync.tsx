@@ -64,11 +64,15 @@ export function changedQueries(path: string): string[] {
     'photo-tags': ['photos', 'photo-counts', 'photo-tags', 'photo-detail'],
     documents: ['documents', 'document-versions', 'companion-documents'],
     'document-inbox': ['document-inbox'],
+    // Funding views list linked documents, including their current version.
     'project-documents': [
       'documents',
       'document-versions',
       'companion-documents',
       'funding-document-options',
+      'energy',
+      'funding-plan',
+      'funding-plan-options',
     ],
     'import-jobs': ['jobs', 'inbox-documents', 'inbox-offers', 'receipts-native'],
     funding: ['energy', 'funding-plan', 'funding-plan-options', 'funding-document-options'],
