@@ -61,7 +61,13 @@ class OfferReviewWorkflowTest(unittest.TestCase):
         self.assertEqual(costs[0].offer,125.5)
         self.assertEqual(self.client.patch(f'/api/offers/{id_}',json={'status':'Angenommen'}).status_code,200)
         self.assertEqual(self.forecast()['committed']-baseline['committed'],125.5)
-        corrected=self.client.patch(f'/api/offers/{id_}/draft',json={'gross':'20'})
+        # After acceptance, a bare amount PATCH is refused; corrections go through
+        # the token-guarded totals editor (amounts_token) like the UI does.
+        self.assertEqual(self.client.patch(f'/api/offers/{id_}/draft',json={'gross':'20'}).status_code,409)
+        self.assertEqual(self.forecast()['committed']-baseline['committed'],125.5)
+        token=next(o for o in self.client.get('/api/offers').json['offers'] if o['id']==id_)['positions_token']
+        corrected=self.client.patch(f'/api/offers/{id_}/draft',json={
+            'amounts_token':token,'amount_tax_rate':'19','gross':'20','net':'16,81','vat':'3,19'})
         self.assertEqual(corrected.status_code,200,corrected.json)
         self.assertEqual(self.forecast()['committed']-baseline['committed'],20)
         self.assertEqual(self.client.patch(f'/api/offers/{id_}',json={'status':'Abgelehnt'}).status_code,200)

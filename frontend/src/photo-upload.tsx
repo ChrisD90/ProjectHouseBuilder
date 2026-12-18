@@ -18,7 +18,7 @@ import {
 import { IconUpload } from '@tabler/icons-react';
 import { api, ErrorBox, type Row, useConfirm, useConfirmVisible } from './core';
 import { projectID } from './project-context';
-import { useDirtyGuard } from './shell';
+import { useDirtyGuard } from './dirty-guard';
 import type { PhotoSource } from './photos';
 export function usePhotoFormats() {
   return useQuery({

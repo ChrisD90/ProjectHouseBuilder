@@ -1,4 +1,5 @@
-import { useAsyncAction } from './use-async-action';
+import { useApiAction } from './use-api-action';
+import { useRecordEditor } from './use-record-editor';
 import { notifyCompanyFavorites } from './presentation';
 import './master-data.css';
 import {
@@ -18,7 +19,6 @@ import {
   Textarea,
   Tooltip,
 } from '@mantine/core';
-import { useForm } from '@mantine/form';
 import {
   IconPencil,
   IconPlus,
@@ -31,9 +31,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import type { CompanyRecord, ReferenceRecord } from './contracts';
-import { Editor, ErrorBox, Row, api, error, success, useConfirm } from './core';
+import { Editor, ErrorBox, Row, api, useConfirm } from './core';
 import { PageHeader } from './page-layout';
-import { useDirtyGuard } from './shell';
+import { useDirtyGuard } from './dirty-guard';
 import { FilterSummary, ActionBar, SearchField, useViewState, useDialogRouteCleanup } from './ui';
 const companyFields = [
   ['name', 'Firmenname'],
@@ -75,8 +75,6 @@ export function MasterData() {
   });
   const [search, setSearch] = useViewState('search', ''),
     [tab, setTab] = useState<string | null>('companies'),
-    [record, setRecord] = useState<Row | null>(null),
-    [opened, setOpened] = useState(false),
     [reference, setReference] = useState<{
       kind: string;
       id?: number;
@@ -87,32 +85,31 @@ export function MasterData() {
     [researchName, setResearchName] = useState(''),
     [place, setPlace] = useState(''),
     [results, setResults] = useState<Row[]>([]);
-  useDialogRouteCleanup(opened, ['new_company', 'receipt_id']);
+  // Dialog writes show their error inline; list actions report it as a notification.
+  const dialog = useApiAction(),
+    list = useApiAction({ notifyErrors: true });
+  const { busy, failure, setFailure } = dialog;
+  const editor = useRecordEditor<Row, Row>({
+    empty: emptyCompany,
+    validate: {
+      name: (v) => (!String(v || '').trim() ? 'Firmenname fehlt.' : null),
+    },
+  });
+  const { form, record } = editor;
+  useDirtyGuard(!!reference && reference.name !== (reference.original || ''));
+  useDialogRouteCleanup(editor.opened, ['new_company', 'receipt_id']);
   useEffect(() => {
     if (hash === '#gewerke') setTab('trades');
     else if (hash === '#kategorien') setTab('categories');
     else if (hash === '#firmen') setTab('companies');
   }, [hash]);
-  const form = useForm<Row>({
-    initialValues: emptyCompany,
-    validate: {
-      name: (v) => (!String(v || '').trim() ? 'Firmenname fehlt.' : null),
-    },
-  });
-  useDirtyGuard(
-    (opened && form.isDirty()) || (!!reference && reference.name !== (reference.original || '')),
-  );
   function open(company: Row | null = null) {
-    setRecord(company);
     setFailure(null);
     setResearch(false);
     setResearchName('');
     setResults([]);
     setPlace('');
-    form.setValues({ ...emptyCompany, ...company });
-    form.setInitialValues({ ...emptyCompany, ...company });
-    form.resetDirty({ ...emptyCompany, ...company });
-    setOpened(true);
+    editor.open(company);
   }
   useEffect(() => {
     if (query.data && params.get('new_company') === '1') open();
@@ -132,78 +129,87 @@ export function MasterData() {
     }
   }, [query.dataUpdatedAt, params.get('contractor_id')]);
   function closeCompany() {
-    setOpened(false);
+    editor.close();
     if (params.has('contractor_id')) {
       const next = new URLSearchParams(params);
       next.delete('contractor_id');
       setParams(next, { replace: true });
     }
   }
-  const { busy, failure, setFailure, run } = useAsyncAction();
-  async function save() {
-    if (busy) return;
+  function save() {
     if (form.validate().hasErrors) return;
-    await run(async () => {
-      const savedCompany = await api(
-        '/api/contractors' + (record ? '/' + record.id : ''),
-        record ? 'PUT' : 'POST',
-        form.values,
-      );
-      closeCompany();
-      await cache.invalidateQueries({ queryKey: ['master'] });
-      success('Firma gespeichert.');
-      const receipt = params.get('receipt_id');
-      if (receipt && /^[1-9]\d*$/.test(receipt))
-        setTimeout(
-          () => navigate('/belege/' + receipt + '?new_company_id=' + savedCompany.contractor.id),
-          0,
-        );
+    return dialog.send({
+      request: () =>
+        api(
+          '/api/contractors' + (record ? '/' + record.id : ''),
+          record ? 'PUT' : 'POST',
+          form.values,
+        ),
+      onDone: (saved) => {
+        closeCompany();
+        // Return to a receipt that asked for this company once the list is current.
+        const receipt = params.get('receipt_id');
+        if (receipt && /^[1-9]\d*$/.test(receipt))
+          setTimeout(
+            () => navigate('/belege/' + receipt + '?new_company_id=' + saved.contractor.id),
+            0,
+          );
+      },
+      refresh: '/api/contractors',
+      success: 'Firma gespeichert.',
     });
   }
-  async function remove() {
-    if (busy) return;
-    if (
-      !record ||
-      !(await ask('Firma endgültig löschen? Verknüpfte Firmen können nicht gelöscht werden.'))
-    )
-      return;
-    await run(async () => {
-      await api('/api/contractors/' + record.id, 'DELETE');
-      closeCompany();
-      await cache.invalidateQueries({ queryKey: ['master'] });
+  function remove() {
+    if (!record) return;
+    return dialog.send({
+      confirm: 'Firma endgültig löschen? Verknüpfte Firmen können nicht gelöscht werden.',
+      request: () => api('/api/contractors/' + record.id, 'DELETE'),
+      onDone: closeCompany,
+      refresh: '/api/contractors',
     });
   }
-  async function referenceSave() {
-    if (busy) return;
+  function referenceSave() {
     if (!reference) return;
-    await run(async () => {
-      await api(
-        '/api/' + reference.kind + (reference.id ? '/' + reference.id : ''),
-        reference.id ? 'PATCH' : 'POST',
-        { name: reference.name },
-      );
-      setReference(null);
-      await cache.invalidateQueries({ queryKey: ['master'] });
+    const path = '/api/' + reference.kind + (reference.id ? '/' + reference.id : '');
+    return dialog.send({
+      request: () => api(path, reference.id ? 'PATCH' : 'POST', { name: reference.name }),
+      onDone: () => setReference(null),
+      refresh: path,
     });
   }
-  async function restore(kind: string) {
-    if (
-      !(await ask('Standardliste wiederherstellen? Verwendete eigene Einträge bleiben erhalten.'))
-    )
-      return;
-    try {
-      const result = await api('/api/' + kind + '/restore-defaults', 'POST', {
-        confirm: true,
-      });
-      await cache.invalidateQueries({ queryKey: ['master'] });
-      success(result.message);
-    } catch (e) {
-      error(e);
-    }
+  function referenceRemove(kind: string, entry: Row) {
+    const path = '/api/' + kind + '/' + entry.id;
+    return list.send({
+      confirm: '„' + entry.name + '“ löschen?',
+      request: () => api(path, 'DELETE'),
+      refresh: path,
+    });
+  }
+  function restore(kind: string) {
+    const path = '/api/' + kind + '/restore-defaults';
+    return list.send({
+      confirm: 'Standardliste wiederherstellen? Verwendete eigene Einträge bleiben erhalten.',
+      request: () => api(path, 'POST', { confirm: true }),
+      refresh: path,
+      success: (result) => result.message,
+    });
+  }
+  function favorite(company: Row) {
+    return list.send({
+      request: () =>
+        api('/api/contractors/' + company.id + '/favorite', 'PATCH', {
+          favorite: !company.favorite,
+        }),
+      // Favorites reorder company pickers on every page, including retained ones.
+      onDone: async () => {
+        await cache.invalidateQueries();
+        notifyCompanyFavorites();
+      },
+    });
   }
   async function researchCompany() {
     if (busy) return;
-    await run(async () => {
+    await dialog.run(async () => {
       const selection = (window as any).PHBReactBridge.ai.selection();
       const data = await api(
         '/api/contractors/research',
@@ -228,17 +234,6 @@ export function MasterData() {
         .includes(search.toLocaleLowerCase('de')),
     ),
   );
-  async function favorite(company: Row) {
-    try {
-      await api('/api/contractors/' + company.id + '/favorite', 'PATCH', {
-        favorite: !company.favorite,
-      });
-      await cache.invalidateQueries();
-      notifyCompanyFavorites();
-    } catch (e) {
-      error(e);
-    }
-  }
   return (
     <div className="page">
       <PageHeader
@@ -260,7 +255,7 @@ export function MasterData() {
                     variant="default"
                     size="lg"
                     aria-label="Standardliste wiederherstellen"
-                    onClick={() => restore(tab!)}
+                    onClick={() => void restore(tab!)}
                   >
                     <IconRestore size={18} />
                   </ActionIcon>
@@ -369,17 +364,7 @@ export function MasterData() {
                               color="red"
                               aria-label="Löschen"
                               disabled={kind === 'categories' && r.name === 'Sonstiges'}
-                              onClick={async () => {
-                                if (await ask('„' + r.name + '“ löschen?'))
-                                  try {
-                                    await api('/api/' + kind + '/' + r.id, 'DELETE');
-                                    await cache.invalidateQueries({
-                                      queryKey: ['master'],
-                                    });
-                                  } catch (e) {
-                                    error(e);
-                                  }
-                              }}
+                              onClick={() => void referenceRemove(kind, r)}
                             >
                               <IconTrash size={16} />
                             </ActionIcon>
@@ -395,11 +380,8 @@ export function MasterData() {
       </Tabs>
       <Editor
         photoSource={record?.id ? { type: 'company', id: record.id } : null}
-        opened={opened}
+        {...editor.editorProps}
         title={record ? 'Firma bearbeiten' : 'Neue Firma'}
-        dirty={form.isDirty()}
-        changes={form.values}
-        original={form.getInitialValues()}
         busy={busy}
         onClose={closeCompany}
       >
@@ -528,7 +510,13 @@ export function MasterData() {
             <ErrorBox value={failure} />
             <ActionBar>
               {record && (
-                <Button variant="subtle" color="red" mr="auto" disabled={busy} onClick={remove}>
+                <Button
+                  variant="subtle"
+                  color="red"
+                  mr="auto"
+                  disabled={busy}
+                  onClick={() => void remove()}
+                >
                   Löschen
                 </Button>
               )}
@@ -537,7 +525,7 @@ export function MasterData() {
                 disabled={busy}
                 onClick={async () => {
                   if (!form.isDirty() || (await ask('Ungespeicherte Änderungen verwerfen?')))
-                    setOpened(false);
+                    closeCompany();
                 }}
               >
                 Abbrechen
@@ -559,7 +547,7 @@ export function MasterData() {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            referenceSave();
+            void referenceSave();
           }}
         >
           <ErrorBox value={failure} />

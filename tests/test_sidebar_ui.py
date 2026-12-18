@@ -402,14 +402,20 @@ class SidebarUITest(unittest.TestCase):
         for marker in ('offer-tile-open','data-offer-details','openOfferDetails',
                        'data-offer-accept','data-offer-edit','data-offer-reject',
                        'data-offer-delete','data-offer-invoices','openOfferInvoices',
-                       'aria-haspopup="dialog"',"icon('pencil')","icon('receipt')","icon('trash')"):
+                       "icon('pencil')","icon('receipt')","icon('trash')"):
             self.assertIn(marker,js)
+        # Since the dedicated offer subpage, the tile is a navigation link, not a dialog trigger.
+        self.assertIn('<a href="/angebote/${o.id}" class="offer-tile-open"',js)
+        self.assertNotIn('aria-haspopup="dialog" aria-controls="offerEditDialog"',js)
         self.assertNotIn('Kostenübersicht ansehen',page)
         self.assertIn('id="openOfferDrafts"',page)
         self.assertIn('class="offer-drafts-icon"',page)
         self.assertLess(page.index('id="openOfferDrafts"'),page.index('id="openOfferWorkflow"'))
         self.assertIn("$('openOfferDrafts').hidden=draftCount===0",js)
-        self.assertIn('Arbeitspaket zuordnen',js)
+        # Accepted tiles offer payment completion instead of the former
+        # "Arbeitspaket zuordnen" link (docs/ANGEBOTSZAHLUNGEN.md).
+        self.assertIn('data-offer-payment-completed',js)
+        self.assertIn('Als bezahlt markieren',js)
         self.assertNotIn('Firma zuordnen',js)
         self.assertNotIn('Auftrag fixiert',js)
         self.assertNotIn('Berücksichtigt',js)
@@ -477,7 +483,10 @@ class SidebarUITest(unittest.TestCase):
         self.assertIn('<span>Zahlung</span>',receipts)
         rjs=(STATIC/'receipts.js').read_text()
         self.assertIn("delete result.paid_amount",rjs)
-        self.assertIn("receiptReviewLayout').hidden=true",rjs)
+        # Payment is a tab beside the review: the original preview stays visible,
+        # only the review form is hidden (docs/RECHNUNGSPRUEFUNG.md).
+        self.assertIn("$('receiptReviewLayout').hidden=false;$('review').hidden=true;",rjs)
+        self.assertIn("(!payment&&reviewHasChanges())",rjs)
 
     def test_finance_budget_and_invoice_payment_workflows_are_on_correct_pages(self):
         finance=self.render('finanzierung')
@@ -499,7 +508,9 @@ class SidebarUITest(unittest.TestCase):
         self.assertIn('id="receiptPaymentSource"',receipts)
         self.assertIn('id="receiptPaymentHistory"',receipts)
         self.assertIn('id="closeReceiptPayment"',receipts)
-        self.assertIn('Zurück zu Schritt 2: Prüfen',receipts)
+        self.assertIn('id="receiptDataTab"',receipts)
+        self.assertIn('id="receiptPaymentTab" aria-pressed="false" disabled',receipts)
+        self.assertIn('id="closeReceiptPayment" class="subtle">← Rechnungsdaten</button>',receipts)
         self.assertNotIn('id="receiptUploadAgain"',receipts)
         self.assertNotIn('id="saveReceiptDraftTop"',receipts)
         self.assertEqual(receipts.count('id="saveReceiptDraft"'),1)
@@ -511,12 +522,16 @@ class SidebarUITest(unittest.TestCase):
         self.assertIn("submitReceiptPayment",receipt_js)
         self.assertIn("select.innerHTML=accounts.map",receipt_js)
         self.assertNotIn("const usable=accounts.filter",receipt_js)
-        self.assertIn("Der Kredit ist auswählbar",receipt_js)
+        # Loans stay selectable; without a confirmed drawdown the hint explains why paying is blocked.
+        self.assertIn("Für diesen Kredit ist noch kein bestätigter, freier Mittelabruf vorhanden.",receipt_js)
         finance_js=(STATIC/'finanzierung.js').read_text()
         self.assertNotIn("paymentForm",finance_js)
-        self.assertIn("'Offener Finanzbedarf',s.project_remaining",finance_js)
-        self.assertIn("'Finanzierung verfügbar',s.total_available",finance_js)
-        self.assertIn("'Finanzierungslücke',s.financing_gap",finance_js)
+        # The overview shows two full-width tiles; the former need/available/gap
+        # tiles were removed on purpose (docs/BELEGSEITEN-FINANZSUMMEN.md).
+        self.assertIn('<span>Restbudget Kredite</span>',finance_js)
+        self.assertIn('<span>Rechnungen aus Eigenkapital</span>',finance_js)
+        self.assertIn('aria-label="Verbleibendes Kreditbudget"',finance_js)
+        self.assertNotIn("'Offener Finanzbedarf',s.project_remaining",finance_js)
         self.assertIn("id=\"usageDialog\"",finance)
         self.assertIn("id=\"newUsage\"",finance)
         self.assertIn("/api/financing/usages/receipt",finance_js)
@@ -547,11 +562,12 @@ class SidebarUITest(unittest.TestCase):
         self.assertIn('name="labor_amount"',page)
         self.assertIn('id="receiptLaborSource"',page)
         self.assertIn('id="receiptLaborHint"',page)
-        self.assertIn('Arbeits- / Lohnkostenanteil brutto',page)
+        self.assertIn('Lohnkosten brutto (€)',page)
+        self.assertIn('die Rechnungssumme bleibt unverändert',page)
         js=(STATIC/'receipts.js').read_text()
         self.assertIn("updateLaborHint(x.labor_source,x.labor_amount)",js)
         self.assertIn("x.labor_amount!==null",js)
-        self.assertIn("Manuell eingetragen",js)
+        self.assertIn("source==='Manuell'?'Manuell'",js)
 
     def test_pwa_cache_includes_offline_shell_and_never_api_or_html(self):
         worker = (STATIC / 'sw.js').read_text()

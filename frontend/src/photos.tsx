@@ -1,5 +1,6 @@
 import { refreshAfterMutation } from './data-sync';
 import { useAsyncAction } from './use-async-action';
+import { loadForm } from './use-record-editor';
 import { PhotoBulk } from './photo-bulk';
 import { PhotoUpload, usePhotoFormats } from './photo-upload';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -41,7 +42,7 @@ import {
 } from '@tabler/icons-react';
 import { useNavigate } from 'react-router-dom';
 import { api, ErrorBox, type Row, useConfirm, useConfirmVisible } from './core';
-import { useDirtyGuard } from './shell';
+import { useDirtyGuard } from './dirty-guard';
 import { PageHeader } from './page-layout';
 import { projectID, projectURL } from './project-context';
 import { displayDate } from './presentation';
@@ -688,8 +689,7 @@ function PhotoDetails({ id, onClose }: { id: number; onClose: () => void }) {
         tags: p.tags.map((t: Row) => t.name),
         revision: p.revision,
       };
-      form.setValues(value);
-      form.setInitialValues(value);
+      loadForm(form, value);
       setReady(true);
     }
   }, [p, ready]);
@@ -871,9 +871,7 @@ function PhotoDetails({ id, onClose }: { id: number; onClose: () => void }) {
               void run(async () => {
                 const result = await api('/api/photos/' + id, 'PATCH', form.values);
                 const value = { ...form.values, revision: result.photo.revision };
-                form.setValues(value);
-                form.setInitialValues(value);
-                form.resetDirty(value);
+                loadForm(form, value);
               })
             }
           >

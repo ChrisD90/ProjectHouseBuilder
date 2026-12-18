@@ -36,7 +36,6 @@ export function Measurement({
       min={0}
       max={max}
       decimalScale={3}
-      decimalSeparator=","
       hideControls
       disabled={disabled}
       onChange={(v) => {

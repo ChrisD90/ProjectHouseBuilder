@@ -1,3 +1,4 @@
+import { MultilineText } from './ui';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -209,9 +210,7 @@ export function Content({ w, editing }: { w: Widget; editing: boolean }) {
         <Text fw={600} size="sm">
           {note.title}
         </Text>
-        <Text size="sm" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
-          {note.body || 'Keine weiteren Angaben.'}
-        </Text>
+        <MultilineText size="sm">{note.body || 'Keine weiteren Angaben.'}</MultilineText>
       </UnstyledButton>
     ) : (
       <Text size="sm" c="dimmed">

@@ -1,5 +1,5 @@
-import { refreshAfterMutation } from './data-sync';
-import { useAsyncAction } from './use-async-action';
+import { useApiAction } from './use-api-action';
+import { useRecordEditor } from './use-record-editor';
 import { displayDate } from './presentation';
 import { companyChoices } from './presentation';
 import {
@@ -20,7 +20,6 @@ import {
   UnstyledButton,
 } from '@mantine/core';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { useForm } from '@mantine/form';
 import {
   IconClock,
   IconPencil,
@@ -29,14 +28,13 @@ import {
   IconUser,
   IconBuilding,
 } from '@tabler/icons-react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Editor, ErrorBox, api, success, useConfirm } from './core';
+import { Editor, ErrorBox, api } from './core';
 import { PageHeader } from './page-layout';
-import { FilterSelect, SearchField, useViewState } from './ui';
+import { FilterSelect, MultilineText, SearchField, useViewState } from './ui';
 import { SortSelect, compareText } from './list-sorting';
 import { projectURL } from './project-context';
-import { useDirtyGuard } from './shell';
 import './time-tracking.css';
 
 type Person = {
@@ -84,8 +82,6 @@ const dayLabel = (value: string) => displayDate(value);
 export function TimeTracking() {
   const navigate = useNavigate();
   const [routeParams, setRouteParams] = useSearchParams();
-  const cache = useQueryClient(),
-    ask = useConfirm();
   const [sort, setSort] = useViewState('time-sort', 'az');
   const [search, setSearch] = useState(''),
     [kind, setKind] = useState<string | null>(null);
@@ -95,11 +91,7 @@ export function TimeTracking() {
   const [selected, setSelected] = useState<number | null>(
     () => Number(routeParams.get('person_id')) || null,
   );
-  const [personEditor, setPersonEditor] = useState(false),
-    [editingPerson, setEditingPerson] = useState<number | null>(null);
-  const [entryEditor, setEntryEditor] = useState(false),
-    [editingEntry, setEditingEntry] = useState<number | null>(null);
-  const { busy, failure, setFailure, run } = useAsyncAction();
+  const { busy, failure, setFailure, send } = useApiAction();
   const people = useQuery({
     queryKey: ['time-tracking'],
     queryFn: () =>
@@ -111,8 +103,15 @@ export function TimeTracking() {
     queryFn: () => api<{ person: Person; entries: Entry[] }>('/api/time-people/' + selected),
   });
   const person = details.data?.person;
-  const personForm = useForm<PersonForm>({
-    initialValues: emptyPerson,
+  const personEditor = useRecordEditor<PersonForm, Person>({
+    empty: emptyPerson,
+    toValues: (record) => ({
+      kind: record.kind,
+      name: record.name,
+      role: record.role,
+      notes: record.notes,
+      contractor_id: record.contractor_id ? String(record.contractor_id) : null,
+    }),
     validate: {
       name: (value, values) =>
         values.kind === 'person' && !value.trim() ? 'Bitte einen Namen angeben.' : null,
@@ -120,13 +119,19 @@ export function TimeTracking() {
         values.kind === 'company' && !value ? 'Bitte eine Firma auswählen.' : null,
     },
   });
-  const entryForm = useForm({
-    initialValues: {
+  const entryEditor = useRecordEditor({
+    empty: {
       worked_on: new Date().toLocaleDateString('sv-SE'),
       hours: 1 as number | string,
       minutes: 0 as number | string,
       description: '',
     },
+    toValues: (record: Entry) => ({
+      worked_on: record.worked_on,
+      hours: Math.floor(record.minutes / 60),
+      minutes: record.minutes % 60,
+      description: record.description || '',
+    }),
     validate: {
       worked_on: (value) => (!value ? 'Bitte ein Datum angeben.' : null),
       hours: (value, values) =>
@@ -143,103 +148,72 @@ export function TimeTracking() {
           : null,
     },
   });
-  useDirtyGuard((personEditor && personForm.isDirty()) || (entryEditor && entryForm.isDirty()));
-  const refresh = () => refreshAfterMutation(cache, '/api/time-entries');
+  const personForm = personEditor.form,
+    entryForm = entryEditor.form,
+    editingPerson: number | null = personEditor.record?.id || null,
+    editingEntry: number | null = entryEditor.record?.id || null;
   function openPerson(record?: Person) {
     setFailure(null);
-    setEditingPerson(record?.id || null);
-    const values = record
-      ? {
-          kind: record.kind,
-          name: record.name,
-          role: record.role,
-          notes: record.notes,
-          contractor_id: record.contractor_id ? String(record.contractor_id) : null,
-        }
-      : { ...emptyPerson };
-    personForm.setValues(values);
-    personForm.resetDirty(values);
+    personEditor.open(record || null);
     personForm.clearErrors();
-    setPersonEditor(true);
   }
   function openEntry(record?: Entry) {
     setFailure(null);
-    setEditingEntry(record?.id || null);
-    const values = {
-      worked_on: record?.worked_on || new Date().toLocaleDateString('sv-SE'),
-      hours: record ? Math.floor(record.minutes / 60) : 1,
-      minutes: record ? record.minutes % 60 : 0,
-      description: record?.description || '',
-    };
-    entryForm.setValues(values);
-    entryForm.resetDirty(values);
+    entryEditor.open(record || null);
     entryForm.clearErrors();
-    setEntryEditor(true);
   }
-  async function savePerson() {
+  function savePerson() {
     if (personForm.validate().hasErrors) return;
-    await run(async () => {
-      const result = await api<{ person: Person }>(
-        '/api/time-people' + (editingPerson ? '/' + editingPerson : ''),
-        editingPerson ? 'PATCH' : 'POST',
-        {
+    const path = '/api/time-people' + (editingPerson ? '/' + editingPerson : '');
+    return send({
+      request: () =>
+        api<{ person: Person }>(path, editingPerson ? 'PATCH' : 'POST', {
           ...personForm.values,
           contractor_id: personForm.values.contractor_id
             ? Number(personForm.values.contractor_id)
             : null,
-        },
-      );
-      await refresh();
-      personForm.resetDirty();
-      setPersonEditor(false);
-      setSelected(result.person.id);
-      success('Gespeichert.');
+        }),
+      onDone: (result) => {
+        personEditor.close();
+        setSelected(result.person.id);
+      },
+      refresh: path,
+      success: 'Gespeichert.',
     });
   }
-  async function saveEntry() {
+  function saveEntry() {
     if (entryForm.validate().hasErrors || selected === null) return;
-    await run(async () => {
-      await api(
-        '/api/time-entries' + (editingEntry ? '/' + editingEntry : ''),
-        editingEntry ? 'PATCH' : 'POST',
-        {
+    const path = '/api/time-entries' + (editingEntry ? '/' + editingEntry : '');
+    return send({
+      request: () =>
+        api(path, editingEntry ? 'PATCH' : 'POST', {
           person_id: selected,
           worked_on: entryForm.values.worked_on,
           minutes: Number(entryForm.values.hours) * 60 + Number(entryForm.values.minutes),
           description: entryForm.values.description,
-        },
-      );
-      await refresh();
-      entryForm.resetDirty();
-      setEntryEditor(false);
-      success('Stunden gespeichert.');
+        }),
+      onDone: entryEditor.close,
+      refresh: path,
+      success: 'Stunden gespeichert.',
     });
   }
-  async function removeEntry(entry: Entry) {
-    if (
-      !(await ask(
-        `Stundeneintrag vom ${dayLabel(entry.worked_on)} mit ${duration(entry.minutes)} löschen?`,
-      ))
-    )
-      return;
-    await run(async () => {
-      await api('/api/time-entries/' + entry.id, 'DELETE');
-      await refresh();
+  function removeEntry(entry: Entry) {
+    const path = '/api/time-entries/' + entry.id;
+    return send({
+      confirm: `Stundeneintrag vom ${dayLabel(entry.worked_on)} mit ${duration(entry.minutes)} löschen?`,
+      request: () => api(path, 'DELETE'),
+      refresh: path,
     });
   }
-  async function removePerson() {
-    if (
-      !person ||
-      !(await ask(
-        `„${person.name}“ und ${person.entry_count ? 'alle ' + person.entry_count + ' zugehörigen Stundeneinträge (' + duration(person.total_minutes) + ')' : 'diesen Eintrag'} endgültig löschen?`,
-      ))
-    )
-      return;
-    await run(async () => {
-      await api('/api/time-people/' + person.id, 'DELETE');
-      setSelected(null);
-      await refresh();
-      success('Gelöscht.');
+  function removePerson() {
+    if (!person) return;
+    const path = '/api/time-people/' + person.id;
+    return send({
+      confirm: `„${person.name}“ und ${person.entry_count ? 'alle ' + person.entry_count + ' zugehörigen Stundeneinträge (' + duration(person.total_minutes) + ')' : 'diesen Eintrag'} endgültig löschen?`,
+      request: () => api(path, 'DELETE'),
+      onDone: () => setSelected(null),
+      refresh: path,
+      success: 'Gelöscht.',
     });
   }
   const filtered = (people.data?.people || []).filter(
@@ -269,14 +243,16 @@ export function TimeTracking() {
           Person oder Firma hinzufügen
         </Button>
       </PageHeader>
-      <ErrorBox value={people.error || (!personEditor && !entryEditor ? failure : null)} />
+      <ErrorBox
+        value={people.error || (!personEditor.opened && !entryEditor.opened ? failure : null)}
+      />
       <Paper withBorder radius="md" p="sm" mb="md">
         <Group gap="sm" wrap="nowrap">
           <SearchField
             placeholder="Person oder Firma suchen"
             value={search}
             onChange={(e) => setSearch(e.currentTarget.value)}
-            style={{ flex: 1 }}
+            flex={1}
           />
           <FilterSelect
             aria-label="Art filtern"
@@ -288,7 +264,7 @@ export function TimeTracking() {
             value={kind}
             onChange={setKind}
             clearable
-            style={{ width: 210 }}
+            w={210}
           />
           <SortSelect
             value={sort}
@@ -369,7 +345,7 @@ export function TimeTracking() {
         title={person?.name || 'Stundenübersicht'}
         size="lg"
         busy={busy}
-        suspended={personEditor || entryEditor}
+        suspended={personEditor.opened || entryEditor.opened}
         zIndex={200}
         headerActions={
           person && (
@@ -399,7 +375,9 @@ export function TimeTracking() {
           )
         }
       >
-        <ErrorBox value={details.error || (!personEditor && !entryEditor ? failure : null)} />
+        <ErrorBox
+          value={details.error || (!personEditor.opened && !entryEditor.opened ? failure : null)}
+        />
         {details.isPending ? (
           <Loader />
         ) : (
@@ -472,11 +450,7 @@ export function TimeTracking() {
                   {[person.role, person.company_name].filter(Boolean).join(' · ')}
                 </Text>
               )}
-              {person.notes && (
-                <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>
-                  {person.notes}
-                </Text>
-              )}
+              {person.notes && <MultilineText size="sm">{person.notes}</MultilineText>}
               <div className="phb-scroll-region time-entry-list">
                 {details.data?.entries.length ? (
                   details.data.entries.map((entry) => (
@@ -547,13 +521,9 @@ export function TimeTracking() {
                         </Tooltip>
                       )}
                       {entry.description && (
-                        <Text
-                          mt={4}
-                          size="sm"
-                          style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}
-                        >
+                        <MultilineText mt={4} size="sm">
                           {entry.description}
-                        </Text>
+                        </MultilineText>
                       )}
                     </Paper>
                   ))
@@ -569,9 +539,9 @@ export function TimeTracking() {
         )}
       </Editor>
       <Editor
-        opened={personEditor}
-        onClose={() => setPersonEditor(false)}
-        dirty={personForm.isDirty()}
+        opened={personEditor.opened}
+        onClose={personEditor.close}
+        dirty={personEditor.editorProps.dirty}
         busy={busy}
         title={editingPerson ? 'Person oder Firma bearbeiten' : 'Person oder Firma hinzufügen'}
         zIndex={220}
@@ -635,9 +605,9 @@ export function TimeTracking() {
         </form>
       </Editor>
       <Editor
-        opened={entryEditor}
-        onClose={() => setEntryEditor(false)}
-        dirty={entryForm.isDirty()}
+        opened={entryEditor.opened}
+        onClose={entryEditor.close}
+        dirty={entryEditor.editorProps.dirty}
         busy={busy}
         title={editingEntry ? 'Stundeneintrag bearbeiten' : 'Stunden erfassen'}
         zIndex={220}

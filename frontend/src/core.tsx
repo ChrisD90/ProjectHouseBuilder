@@ -5,56 +5,9 @@ import { Alert, Button, Group, Modal, Stack, Text, TextInput } from '@mantine/co
 import { createPortal } from 'react-dom';
 import { notifications } from '@mantine/notifications';
 import React, { createContext, useContext, useRef, useState } from 'react';
-import { projectID } from './project-context';
 import { ChangePreview } from './ui';
 import { displayMoney } from './presentation';
-export type Row = Record<string, any>;
-let writes = 0;
-export async function api<T = Row>(
-  path: string,
-  method = 'GET',
-  body?: unknown,
-  ai = false,
-  extraHeaders: Record<string, string> = {},
-  options: { readOnly?: boolean } = {},
-): Promise<T> {
-  method = method.toUpperCase();
-  const readOnly =
-    method === 'POST' &&
-    (/^\/api\/finance-scenarios\/\d+\/preview$/.test(path) ||
-      path === '/api/calendar-hours/preview');
-  const form = body instanceof FormData;
-  const headers: Record<string, string> = { 'X-PHB-Project': String(projectID), ...extraHeaders };
-  if (body !== undefined && !form) headers['Content-Type'] = 'application/json';
-  if (ai) headers['X-PHB-AI'] = '1';
-  const mutation = !options.readOnly && !readOnly && !['GET', 'HEAD', 'OPTIONS'].includes(method);
-  if (mutation) writes++;
-  try {
-    const r = await fetch(path, {
-      method,
-      credentials: 'same-origin',
-      headers,
-      body: body === undefined ? undefined : form ? body : JSON.stringify(body),
-    });
-    let data;
-    try {
-      data = await r.json();
-    } catch {
-      throw Error(
-        r.status === 413
-          ? 'Die Dateien sind zu groß. Bitte Dateigröße und Anzahl reduzieren.'
-          : 'Der Server konnte die Anfrage nicht abschließen (HTTP ' +
-              r.status +
-              '). Bitte den aktuellen Stand prüfen.',
-      );
-    }
-    if (!r.ok) throw Error(data.error || 'Anfrage fehlgeschlagen.');
-    return data;
-  } finally {
-    if (mutation) writes--;
-  }
-}
-export const hasWrites = () => writes > 0;
+export { api, hasWrites, type Row } from './api';
 export const money = displayMoney;
 export const error = (e: unknown) =>
   notifications.show({
@@ -95,6 +48,14 @@ export function DialogProvider({ children }: { children: React.ReactNode }) {
   }, []);
   const [question, setQuestion] = useState<Question | null>(null),
     [text, setText] = useState('');
+  // Own portal target, moved to the end of <body> whenever a question opens. Lazily
+  // loaded pages create their dialog portals later, and the confirmation must stay
+  // the last (topmost) dialog in document order as well as visually.
+  const [confirmRoot] = useState(() => document.createElement('div'));
+  React.useLayoutEffect(() => {
+    if (question || !confirmRoot.isConnected) document.body.appendChild(confirmRoot);
+  }, [question, confirmRoot]);
+  React.useEffect(() => () => confirmRoot.remove(), [confirmRoot]);
   type PendingQuestion = { question: Question; resolve: (value: string | boolean) => void };
   const queue = useRef<PendingQuestion[]>([]),
     active = useRef<PendingQuestion | null>(null);
@@ -132,6 +93,7 @@ export function DialogProvider({ children }: { children: React.ReactNode }) {
           {children}
           <Modal
             zIndex={500}
+            portalProps={{ target: confirmRoot }}
             opened={!!question}
             onClose={() => finish(false)}
             title={question?.title || 'Bitte bestätigen'}

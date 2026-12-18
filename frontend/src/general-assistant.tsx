@@ -1,3 +1,4 @@
+import { MultilineText } from './ui';
 import { useEffect, useRef, useState } from 'react';
 import {
   ActionIcon,
@@ -12,6 +13,7 @@ import {
 } from '@mantine/core';
 import { IconPlus, IconSend, IconX } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useAsyncAction } from './use-async-action';
 import { api, ErrorBox, useConfirm } from './core';
 import { projectID } from './project-context';
 import './general-assistant.css';
@@ -32,12 +34,10 @@ export function GeneralAssistant({
     [messages, setMessages] = useState<Message[]>([]),
     [draft, setDraft] = useState(''),
     [context, setContext] = useState('none'),
-    [extra, setExtra] = useState(''),
-    [busy, setBusy] = useState(false),
-    [failure, setFailure] = useState<unknown>(null);
+    [extra, setExtra] = useState('');
+  const { busy, failure, setFailure, run } = useAsyncAction();
   const cache = useQueryClient();
-  const lock = useRef(false),
-    end = useRef<HTMLDivElement>(null),
+  const end = useRef<HTMLDivElement>(null),
     ask = useConfirm();
   const contexts = useQuery({
     queryKey: ['assistant-contexts', projectID],
@@ -49,12 +49,10 @@ export function GeneralAssistant({
     if (opened) end.current?.scrollIntoView({ block: 'nearest' });
   }, [opened, messages, busy]);
   async function send() {
-    if (lock.current || !draft.trim() || !connected || !model || messages.length >= 40) return;
-    lock.current = true;
-    setBusy(true);
-    setFailure(null);
+    if (!draft.trim() || !connected || !model || messages.length >= 40) return;
     const question = draft.trim();
-    try {
+    // A question to ChatGPT, not a data change: no booking lock and no data refresh.
+    await run(async () => {
       const next: Message[] = [...messages, { role: 'user', content: question }];
       const result = await api(
         '/api/ai/assistant/chat',
@@ -73,12 +71,7 @@ export function GeneralAssistant({
       setMessages([...next, { role: 'assistant', content: result.answer }]);
       setDraft('');
       void cache.invalidateQueries({ queryKey: ['ai'] });
-    } catch (error) {
-      setFailure(error);
-    } finally {
-      lock.current = false;
-      setBusy(false);
-    }
+    });
   }
   if (!connected) return null;
   return (
@@ -181,9 +174,7 @@ export function GeneralAssistant({
                 <Text size="xs" fw={600}>
                   {message.role === 'user' ? 'Du' : 'ChatGPT'}
                 </Text>
-                <Text size="sm" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
-                  {message.content}
-                </Text>
+                <MultilineText size="sm">{message.content}</MultilineText>
               </div>
             ))}
             {busy && (
@@ -192,9 +183,7 @@ export function GeneralAssistant({
                   <Text size="xs" fw={600}>
                     Du
                   </Text>
-                  <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>
-                    {draft}
-                  </Text>
+                  <MultilineText size="sm">{draft}</MultilineText>
                 </div>
                 <Group gap="xs">
                   <Loader size="xs" />

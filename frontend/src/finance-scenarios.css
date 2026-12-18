@@ -134,9 +134,10 @@
 .scenario-cell-input input:disabled {
   background: transparent;
 }
-.scenario-sheet-funding {
+/* Two classes outrank the generic cell alignment in .scenario-sheet-row > [role='cell']. */
+.scenario-sheet-row > .scenario-sheet-funding {
   flex-direction: column;
-  align-items: stretch !important;
+  align-items: stretch;
   justify-content: center;
   gap: 2px;
 }

@@ -3,7 +3,28 @@ import react from '@vitejs/plugin-react';
 export default defineConfig(({ command }) => ({
   plugins: [react()],
   base: command === 'serve' ? '/' : '/static/react/',
-  build: { outDir: '../static/react', emptyOutDir: true },
+  build: {
+    outDir: '../static/react',
+    emptyOutDir: true,
+    rollupOptions: {
+      output: {
+        // Libraries change rarely; separate chunks stay cached across app updates.
+        manualChunks(id: string) {
+          if (!id.includes('node_modules')) return undefined;
+          if (/node_modules\/(react|react-dom|react-router|react-router-dom|scheduler)\//.test(id))
+            return 'vendor-react';
+          if (
+            /node_modules\/(@mantine|@floating-ui|react-number-format|react-remove-scroll|react-transition-group)/.test(
+              id,
+            )
+          )
+            return 'vendor-mantine';
+          if (id.includes('node_modules/@tanstack/')) return 'vendor-query';
+          return undefined;
+        },
+      },
+    },
+  },
   server: {
     proxy: {
       '/api': 'http://127.0.0.1:5055',

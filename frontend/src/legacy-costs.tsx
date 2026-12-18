@@ -1,14 +1,12 @@
 import { Alert, Button, Group, Loader, Paper, Stack, Text } from '@mantine/core';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { api, Editor, ErrorBox, money, Row, useConfirm } from './core';
+import { api, Editor, ErrorBox, money, Row } from './core';
+import { useApiAction } from './use-api-action';
 
 export function LegacyCosts({ selected, onClose }: { selected: Row; onClose: () => void }) {
   const [target, setTarget] = useState<Row | null>(selected.id ? selected : null);
-  const [busy, setBusy] = useState(false),
-    [failure, setFailure] = useState<unknown>(null);
-  const ask = useConfirm(),
-    cache = useQueryClient();
+  const { busy, failure, setFailure, send } = useApiAction();
   const path = target
     ? '/api/' + (target.kind === 'line' ? 'budget/lines' : 'costs') + '/' + target.id + '/cleanup'
     : '';
@@ -22,41 +20,29 @@ export function LegacyCosts({ selected, onClose }: { selected: Row; onClose: () 
     enabled: !!path,
     staleTime: 0,
   });
-  async function change(ref?: Row) {
-    if (busy) return;
-    if (
-      !(await ask(
-        ref
-          ? 'Nur die Zuordnung „' +
-              ref.label +
-              '“ zu dieser alten Planposition lösen? Der Datensatz und seine Zahlungen bleiben erhalten. Die Projektprognose kann sich ändern.'
-          : '„' +
-              detail.data?.title +
-              '“ endgültig löschen? Die alte Planungssumme entfällt. Dieser Schritt kann nur über ein Backup rückgängig gemacht werden.',
-      ))
-    )
-      return;
-    setBusy(true);
-    setFailure(null);
-    try {
-      await api(
-        path,
-        ref ? 'POST' : 'DELETE',
-        ref ? { table: ref.table, id: ref.id, field: ref.field } : undefined,
-      );
-      await cache.invalidateQueries({ queryKey: ['cost-dashboard'] });
-      await cache.invalidateQueries({ queryKey: ['projects'] });
-      await cache.invalidateQueries({ queryKey: ['legacy-costs'] });
-      if (ref) await detail.refetch();
-      else {
+  function change(ref?: Row) {
+    return send({
+      confirm: ref
+        ? 'Nur die Zuordnung „' +
+          ref.label +
+          '“ zu dieser alten Planposition lösen? Der Datensatz und seine Zahlungen bleiben erhalten. Die Projektprognose kann sich ändern.'
+        : '„' +
+          detail.data?.title +
+          '“ endgültig löschen? Die alte Planungssumme entfällt. Dieser Schritt kann nur über ein Backup rückgängig gemacht werden.',
+      request: () =>
+        api(
+          path,
+          ref ? 'POST' : 'DELETE',
+          ref ? { table: ref.table, id: ref.id, field: ref.field } : undefined,
+        ),
+      onDone: () => {
+        if (ref) return;
         setTarget(null);
         onClose();
-      }
-    } catch (e) {
-      setFailure(e);
-    } finally {
-      setBusy(false);
-    }
+      },
+      // Refreshes the cost overview, the legacy list and this detail view.
+      refresh: path,
+    });
   }
   return (
     <Editor opened title="Alte Kostenplanung bereinigen" onClose={onClose} busy={busy}>

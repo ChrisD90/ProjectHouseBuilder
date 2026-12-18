@@ -1,6 +1,7 @@
 import { refreshAfterMutation } from './data-sync';
 import { useRecoveryDraft } from './recovery-draft';
-import { useAsyncAction } from './use-async-action';
+import { useApiAction } from './use-api-action';
+import { loadForm } from './use-record-editor';
 import { displayDate } from './presentation';
 import { companyChoices } from './presentation';
 import {
@@ -35,7 +36,7 @@ import { projectURL } from './project-context';
 import { Editor, ErrorBox, api, success, useConfirm } from './core';
 import { PageHeader } from './page-layout';
 import { FilterSelect, SearchField, useViewState } from './ui';
-import { useDirtyGuard } from './shell';
+import { useDirtyGuard } from './dirty-guard';
 import { calendarDays, dayKey, onDay, shiftCalendar } from './calendar-model';
 import './project-calendar.css';
 
@@ -182,8 +183,7 @@ export function ProjectCalendar() {
           end_time: event.end_time || '09:00',
         }
       : empty(day);
-    form.setValues(values);
-    form.resetDirty(values);
+    loadForm(form, values);
     form.clearErrors();
     setOpened(true);
   }
@@ -211,24 +211,21 @@ export function ProjectCalendar() {
     processedRoute.current = '';
     setParams(next, { replace: true });
   }, [opened]);
-  const { busy, failure, setFailure, run } = useAsyncAction();
-  async function repeat() {
-    if (
-      !selected ||
-      busy ||
-      !(await ask(
+  // Save and delete ask only after the server reported the impact, so they keep `run`.
+  const { busy, failure, setFailure, run, send } = useApiAction();
+  function repeat() {
+    if (!selected) return;
+    return send({
+      confirm:
         'Weitere Termine dieser Serie anlegen? Jeder Termin bleibt einzeln bearbeitbar und startet als geplant.',
-      ))
-    )
-      return;
-    await run(async () => {
-      await api('/api/calendar-events/' + selected + '/repeat', 'POST', {
-        confirm: true,
-        count: Number(repeatCount),
-        interval_days: Number(repeatDays),
-      });
-      await refreshAfterMutation(cache, '/api/calendar-events');
-      success('Terminserie angelegt.');
+      request: () =>
+        api('/api/calendar-events/' + selected + '/repeat', 'POST', {
+          confirm: true,
+          count: Number(repeatCount),
+          interval_days: Number(repeatDays),
+        }),
+      refresh: '/api/calendar-events',
+      success: 'Terminserie angelegt.',
     });
   }
   const recovery = useRecoveryDraft(

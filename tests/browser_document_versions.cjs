@@ -1,11 +1,13 @@
 const {chromium,expect}=require('../frontend/node_modules/@playwright/test');
 const assert=require('node:assert/strict');
+const {skipProjectTour}=require('./browser_helpers.cjs');
 const base=process.env.PHB_TEST_URL;
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
  const page=await browser.newPage({locale:'de-DE',viewport:{width:1440,height:1000}}),errors=[];page.on('pageerror',error=>errors.push(error.message));
  try{
   const pid=(await(await page.request.post(base+'/api/projects',{data:{title:'Dokumentversionen'}})).json()).project.id,headers={'X-PHB-Project':String(pid)},workspace=base+'/p/'+pid;
+  await skipProjectTour(page.request,base,pid);
   const upload=await page.request.post(base+'/api/project-documents',{headers,multipart:{title:'Grundriss',category:'Bauplan',area:'Allgemein',description:'Notiz behalten',file:{name:'Grundriss-1.txt',mimeType:'text/plain',buffer:Buffer.from('Originalversion')}}});assert(upload.ok(),await upload.text());const id=(await upload.json()).document.id;
   async function api(path){const result=await page.request.get(base+path,{headers});assert(result.ok(),await result.text());return result.json();}
   const current=async()=>(await api('/api/project-documents')).documents.find(row=>row.id===id);

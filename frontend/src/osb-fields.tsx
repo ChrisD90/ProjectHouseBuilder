@@ -27,7 +27,6 @@ export function OsbFields({
       label={label}
       min={min}
       max={max}
-      decimalSeparator=","
       hideControls
       value={Number.isFinite(config[key]) ? config[key] : ''}
       onChange={(value) => update({ [key]: typeof value === 'number' ? value : NaN })}

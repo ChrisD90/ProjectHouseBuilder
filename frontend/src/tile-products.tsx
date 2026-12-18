@@ -1,4 +1,5 @@
-import { ActionIcon, Anchor, FileButton, NumberInput, TextInput, Popover } from '@mantine/core';
+import { AmountInput } from './form-fields';
+import { ActionIcon, Anchor, FileButton, TextInput, Popover } from '@mantine/core';
 import {
   IconChevronRight,
   IconExternalLink,
@@ -187,15 +188,12 @@ export function TileProducts({
                   )}
                 </Popover.Dropdown>
               </Popover>
-              <NumberInput
+              <AmountInput
                 size="xs"
                 aria-label={'Preis pro ' + piece}
                 min={0}
                 max={999999999}
-                decimalScale={2}
                 fixedDecimalScale
-                decimalSeparator=","
-                thousandSeparator="."
                 hideControls
                 disabled={busy}
                 value={row.price ?? ''}

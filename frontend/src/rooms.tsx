@@ -1,6 +1,6 @@
-import { refreshAfterMutation } from './data-sync';
 import { useRecoveryDraft } from './recovery-draft';
-import { useAsyncAction } from './use-async-action';
+import { useApiAction } from './use-api-action';
+import { loadForm } from './use-record-editor';
 import { SourcePhotoSection } from './photos';
 import { DraftTools } from './draft-tools';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -19,11 +19,11 @@ import {
 } from '@mantine/core';
 import { IconPlus, IconTrash } from '@tabler/icons-react';
 import { useForm } from '@mantine/form';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { api, Editor, error, ErrorBox, Row, success, useConfirm } from './core';
+import { api, Editor, ErrorBox, Row } from './core';
 import { SearchField, useDialogRouteCleanup } from './ui';
-import { useDirtyGuard } from './shell';
+import { useDirtyGuard } from './dirty-guard';
 import { RoomGeometry, RoomGeometryFields, roomGeometryOnly } from './room-geometry-fields';
 import { roomGeometry, roomEdgeLabels, svgPath } from './tile-geometry';
 import './tile-planner.css';
@@ -188,9 +188,7 @@ export function Rooms() {
     queryKey: ['companion', 'rooms'],
     queryFn: () => api('/api/companion?kind=room&references=0'),
   });
-  const cache = useQueryClient(),
-    ask = useConfirm(),
-    navigate = useNavigate();
+  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [opened, setOpened] = useState(false),
     [id, setId] = useState<number | null>(null),
@@ -238,8 +236,7 @@ export function Rooms() {
           geometry: roomGeometryOnly(row.data.geometry),
         }
       : fresh();
-    form.setValues(values);
-    form.resetDirty(values);
+    loadForm(form, values);
     setId(row?.id || null);
     setShowPoints(false);
     setOpened(true);
@@ -252,7 +249,7 @@ export function Rooms() {
     const row = rows.find((x) => String(x.id) === target);
     if (row && !opened) edit(row);
   }, [params.get('record'), query.dataUpdatedAt]);
-  const { busy, run } = useAsyncAction({ onError: error });
+  const { busy, send } = useApiAction({ notifyErrors: true });
   const recovery = useRecoveryDraft(
     'room:' + (id || 'new'),
     form.values,
@@ -260,50 +257,50 @@ export function Rooms() {
     form.isDirty(),
     (values) => form.setValues(values),
   );
-  async function save() {
+  function save() {
     if (!valid || !form.values.title.trim()) return;
-    await run(async () => {
-      const result = await api(
-        '/api/companion/records' + (id ? '/' + id : ''),
-        id ? 'PATCH' : 'POST',
-        {
-          kind: 'room',
-          title: form.values.title.trim(),
-          location: form.values.location,
-          body: form.values.body,
-          data: { geometry: roomGeometryOnly(form.values.geometry), document_ids: [] },
-        },
-        false,
-        version.current ? { 'If-Match': version.current } : {},
-      );
-      recovery.clear();
-      version.current = result._versions?.['/api/companion/records/' + result.record.id] || '';
-      setId(result.record.id);
-      form.resetDirty();
-      setSavedRoute(result.record.id);
-      await refreshAfterMutation(cache, '/api/companion/records');
-      success('Raum gespeichert.');
+    return send({
+      request: () =>
+        api(
+          '/api/companion/records' + (id ? '/' + id : ''),
+          id ? 'PATCH' : 'POST',
+          {
+            kind: 'room',
+            title: form.values.title.trim(),
+            location: form.values.location,
+            body: form.values.body,
+            data: { geometry: roomGeometryOnly(form.values.geometry), document_ids: [] },
+          },
+          false,
+          version.current ? { 'If-Match': version.current } : {},
+        ),
+      onDone: (result) => {
+        recovery.clear();
+        version.current = result._versions?.['/api/companion/records/' + result.record.id] || '';
+        setId(result.record.id);
+        form.resetDirty();
+        setSavedRoute(result.record.id);
+      },
+      refresh: '/api/companion/records',
+      success: 'Raum gespeichert.',
     });
   }
-  async function remove() {
-    if (
-      !id ||
-      !(await ask(
+  function remove() {
+    if (!id) return;
+    return send({
+      confirm:
         'Diesen Raum löschen? Bereits übernommene Grundrisse in Verlegeplänen und Fotos in der Fotobibliothek bleiben erhalten. Nur die Fotozuordnung zu diesem Raum wird gelöst.',
-      ))
-    )
-      return;
-    await run(async () => {
-      await api(
-        '/api/companion/records/' + id,
-        'DELETE',
-        undefined,
-        false,
-        version.current ? { 'If-Match': version.current } : {},
-      );
-      setOpened(false);
-      await refreshAfterMutation(cache, '/api/companion/records');
-      success('Raum gelöscht.');
+      request: () =>
+        api(
+          '/api/companion/records/' + id,
+          'DELETE',
+          undefined,
+          false,
+          version.current ? { 'If-Match': version.current } : {},
+        ),
+      onDone: () => setOpened(false),
+      refresh: '/api/companion/records',
+      success: 'Raum gelöscht.',
     });
   }
   return (

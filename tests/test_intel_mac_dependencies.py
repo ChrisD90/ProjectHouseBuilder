@@ -1,4 +1,6 @@
 """Regression: ChatGPT OAuth must install without compiling OpenSSL on Intel macOS."""
+import re
+import shlex
 import sys
 from pathlib import Path
 import unittest
@@ -28,10 +30,23 @@ class IntelMacDependencyTests(unittest.TestCase):
 
     def test_mac_installer_refuses_cryptography_source_builds(self):
         script = (ROOT / 'start_mac_linux.sh').read_text(encoding='utf-8')
-        self.assertIn('python -m pip install --only-binary=cryptography -r requirements.txt', script)
-        self.assertIn('python schema_manager.py', script)
-        self.assertLess(script.index('--only-binary=cryptography'), script.index('python schema_manager.py'))
-
+        lines = [line.strip() for line in script.splitlines()]
+        install = [i for i, line in enumerate(lines)
+                   if line.startswith('python -m pip install') and '-r requirements.txt' in line]
+        self.assertEqual(len(install), 1, 'exactly one requirements install step expected')
+        args = shlex.split(lines[install[0]])
+        binary_only = set()
+        for arg in args:
+            if arg.startswith('--only-binary='):
+                binary_only.update(name.strip().lower() for name in arg.split('=', 1)[1].split(','))
+        # Other packages (e.g. Pillow, pillow-heif) may be added, but cryptography
+        # must never fall back to an OpenSSL/Rust source build on Intel Macs.
+        self.assertIn('cryptography', binary_only)
+        self.assertNotIn(':none:', binary_only)
+        migrate = [i for i, line in enumerate(lines)
+                   if re.match(r'python( -u)? schema_manager\.py$', line)]
+        self.assertEqual(len(migrate), 1, 'schema upgrade step must run exactly once')
+        self.assertLess(install[0], migrate[0], 'dependencies must be installed before migrating')
 
 if __name__ == '__main__':
     unittest.main()

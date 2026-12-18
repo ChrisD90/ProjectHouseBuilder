@@ -1,9 +1,10 @@
 /* Focused cards -> full details -> save/complete workflow on disposable project data. */
 const {chromium,expect}=require('../frontend/node_modules/@playwright/test');
+const {skipProjectTour}=require('./browser_helpers.cjs');
 const assert=require('node:assert/strict');
 (async()=>{const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});try{
  const page=await browser.newPage({locale:'de-DE'}),base=process.env.PHB_TEST_URL,errors=[];page.on('pageerror',e=>errors.push(e.message));
- const project=await page.request.post(base+'/api/projects',{data:{title:'To-do Kacheln'}}),owner=(await project.json()).project.id,headers={'X-PHB-Project':String(owner)};
+ const project=await page.request.post(base+'/api/projects',{data:{title:'To-do Kacheln'}}),owner=(await project.json()).project.id,headers={'X-PHB-Project':String(owner)};await skipProjectTour(page.request,base,owner);
  const body=('Langer vollständiger Detailtext.\n').repeat(80).trimEnd();
  async function create(kind,title){const r=await page.request.post(base+'/api/project-work',{headers,data:{kind,title,body}});assert.equal(r.status(),201,await r.text());return (await r.json()).item;}
  const todo=await create('todo','Prüfung vor Ort'),note=await create('note','Planungsnotiz');

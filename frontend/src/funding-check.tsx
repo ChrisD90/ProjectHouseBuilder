@@ -1,3 +1,4 @@
+import { MultilineText } from './ui';
 import {
   Accordion,
   Alert,
@@ -62,7 +63,6 @@ export function FundingCheck({
       }
       min={0}
       decimalScale={['eligible_cost', 'used_budget', 'household_income'].includes(key) ? 2 : 0}
-      decimalSeparator=","
       thousandSeparator="."
       {...form.getInputProps(path(key))}
     />
@@ -252,9 +252,7 @@ export function FundingCheck({
                     ? 'Unverbindlicher Vorschlag: ' + money(result.amount)
                     : 'Noch keine belastbare Schätzung'}
                 </Title>
-                <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>
-                  {result.explanation}
-                </Text>
+                <MultilineText size="sm">{result.explanation}</MultilineText>
                 {result.missing?.length > 0 && (
                   <ul>
                     {result.missing.map((s: string) => (

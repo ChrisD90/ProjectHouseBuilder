@@ -1,11 +1,13 @@
 const {chromium,expect}=require('../frontend/node_modules/@playwright/test');
 const assert=require('node:assert/strict');
+const {skipProjectTour}=require('./browser_helpers.cjs');
 const base=process.env.PHB_TEST_URL;
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
  const page=await browser.newPage({locale:'de-DE',viewport:{width:1440,height:1000}}),errors=[];page.on('pageerror',error=>errors.push(error.message));
  try{
   const owner=(await(await page.request.post(base+'/api/projects',{data:{title:'Projektunterlagen prüfen'}})).json()).project.id,headers={'X-PHB-Project':String(owner)},workspace=base+'/p/'+owner;
+  await skipProjectTour(page.request,base,owner);
   async function docs(){const response=await page.request.get(base+'/api/project-documents',{headers});assert(response.ok(),await response.text());return (await response.json()).documents;}
   const names=['Zulassung','Grundriss 10','Grundriss 2','Baugenehmigung','Elektroplan','Protokoll','Sehr langer Titel einer wichtigen Planunterlage für die Sanierung des gesamten Hauses'];
   for(const [i,title] of names.entries()){
@@ -14,7 +16,7 @@ const base=process.env.PHB_TEST_URL;
   const receipt=await page.request.post(base+'/api/receipts',{headers,multipart:{analysis_mode:'none',file:{name:'Globaler-Beleg.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\nGlobaler Beleg')}}});assert(receipt.ok(),await receipt.text());
   const before=await docs();await page.goto(workspace+'/projektunterlagen');
   await expect(page.getByRole('heading',{name:'Projektunterlagen',exact:true})).toBeVisible();
-  const navigation=await page.locator('#app-navigation').getByRole('link').allTextContents();assert(navigation.findIndex(name=>name==='Projektunterlagen')<navigation.findIndex(name=>name==='Projektkalender'));
+  const navigation=await page.locator('#app-navigation').getByRole('link').allTextContents();assert(navigation.findIndex(name=>name==='Unterlagen')>=0&&navigation.findIndex(name=>name==='Unterlagen')<navigation.findIndex(name=>name==='Kalender'));
   const cards=page.locator('.project-document-card');await expect(cards).toHaveCount(7);
   assert.deepEqual(await docs(),before,'New view must use the same records without moving or duplicating documents');
   assert(await cards.evaluateAll(cards=>cards.every(card=>card.getBoundingClientRect().height===190&&card.scrollHeight<=card.clientHeight)));

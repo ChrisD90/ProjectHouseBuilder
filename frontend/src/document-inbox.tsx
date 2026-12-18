@@ -28,9 +28,11 @@ import {
 } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { Editor, ErrorBox, Row, api, error } from './core';
+import { Editor, ErrorBox, Row, api } from './core';
+import { useApiAction } from './use-api-action';
+import { loadForm } from './use-record-editor';
 import { projectURL } from './project-context';
-import { useDirtyGuard } from './shell';
+import { useDirtyGuard } from './dirty-guard';
 import './document-inbox.css';
 
 type InboxConfig = {
@@ -70,9 +72,12 @@ export function DocumentInbox({ bridge }: { bridge: Row }) {
   const [opened, setOpened] = useState(false),
     [settings, setSettings] = useState(false),
     [selected, setSelected] = useState<InboxItem | null>(null);
-  const [ignored, setIgnored] = useState(false),
-    [busy, setBusy] = useState(false),
-    [failure, setFailure] = useState<unknown>(null);
+  const [ignored, setIgnored] = useState(false);
+  // Dialog actions show errors inline; hiding an item from the list notifies.
+  const dialog = useApiAction(),
+    list = useApiAction({ notifyErrors: true });
+  const busy = dialog.busy || list.busy,
+    { failure, setFailure } = dialog;
   const query = useQuery({
     queryKey: ['document-inbox', ignored],
     queryFn: () =>
@@ -119,8 +124,7 @@ export function DocumentInbox({ bridge }: { bridge: Row }) {
       interval_minutes: config?.interval_minutes || 10,
       enabled: config?.configured ? config.enabled : true,
     };
-    configForm.setValues(values);
-    configForm.resetDirty(values);
+    loadForm(configForm, values);
     configForm.clearErrors();
     setFailure(null);
     setSettings(true);
@@ -161,57 +165,39 @@ export function DocumentInbox({ bridge }: { bridge: Row }) {
       setNativeSelecting(false);
     }
   }
-  async function saveSettings() {
+  function saveSettings() {
     if (nativeSelecting || configForm.validate().hasErrors) return;
-    setBusy(true);
-    setFailure(null);
-    try {
-      await api('/api/document-inbox/configure', 'POST', {
-        ...configForm.values,
-        interval_minutes: Number(configForm.values.interval_minutes),
-      });
-      await refresh();
-      configForm.resetDirty();
-      setSettings(false);
-    } catch (e) {
-      setFailure(e);
-    } finally {
-      setBusy(false);
-    }
+    const path = '/api/document-inbox/configure';
+    return dialog.send({
+      request: () =>
+        api(path, 'POST', {
+          ...configForm.values,
+          interval_minutes: Number(configForm.values.interval_minutes),
+        }),
+      onDone: () => {
+        configForm.resetDirty();
+        setSettings(false);
+      },
+      refresh: path,
+    });
   }
-  async function scan() {
-    setBusy(true);
-    setFailure(null);
-    try {
-      await api('/api/document-inbox/scan', 'POST');
-      await refresh();
-    } catch (e) {
-      setFailure(e);
-    } finally {
-      setBusy(false);
-    }
+  function scan() {
+    const path = '/api/document-inbox/scan';
+    return dialog.send({ request: () => api(path, 'POST'), refresh: path });
   }
   function choose(item: InboxItem) {
     if (item.state !== 'new') return;
-    const values = { type: '', target: null, analysis: 'local', processing: 'foreground' };
-    form.setValues(values);
-    form.resetDirty(values);
+    loadForm(form, { type: '', target: null, analysis: 'local', processing: 'foreground' });
     form.clearErrors();
     setFailure(null);
     setSelected(item);
   }
-  async function hide(item: InboxItem) {
-    setBusy(true);
-    try {
-      await api('/api/document-inbox/items/' + item.id, 'PATCH', {
-        state: item.state === 'ignored' ? 'new' : 'ignored',
-      });
-      await refresh();
-    } catch (e) {
-      error(e);
-    } finally {
-      setBusy(false);
-    }
+  function hide(item: InboxItem) {
+    const path = '/api/document-inbox/items/' + item.id;
+    return list.send({
+      request: () => api(path, 'PATCH', { state: item.state === 'ignored' ? 'new' : 'ignored' }),
+      refresh: path,
+    });
   }
   async function start() {
     if (!selected || !form.values.type) {
@@ -222,47 +208,50 @@ export function DocumentInbox({ bridge }: { bridge: Row }) {
       form.setFieldError('target', 'Bitte das zugehörige Dokument auswählen.');
       return;
     }
-    setBusy(true);
-    setFailure(null);
-    try {
-      const type = form.values.type,
-        fields: Row = {};
-      const kind =
-        type === 'offer'
-          ? 'offers'
-          : type === 'offer-version'
-            ? 'versions'
-            : ['invoice', 'till'].includes(type)
-              ? 'receipts'
-              : type === 'loan'
-                ? 'loans'
-                : 'documents';
-      if (kind === 'versions') fields.offer_id = form.values.target;
-      if (kind === 'receipts') fields.receipt_kind = type === 'till' ? 'Kassenzettel' : 'Rechnung';
-      if (type === 'document-version') fields.version_document_id = form.values.target;
-      if (type === 'funding') fields.review_context = 'funding';
-      const analysisMode =
-        kind === 'documents' ? 'local' : type === 'loan' ? 'ai' : form.values.analysis;
-      const aiFields = analysisMode === 'ai' ? bridge.ai.selection() : {};
-      const result = await bridge.imports.run({
-        kind,
-        inboxItemId: selected.id,
-        fields,
-        analysisMode,
-        processingMode: form.values.processing,
-        ...aiFields,
-      });
-      form.resetDirty();
-      setSelected(null);
-      setOpened(false);
-      await refresh();
-      if (!result.background) bridge.imports.review(result.jobs);
-    } catch (e) {
-      setFailure(e);
-      void refresh();
-    } finally {
-      setBusy(false);
-    }
+    const item = selected;
+    await dialog.run(async () => {
+      try {
+        await importItem(item);
+      } catch (e) {
+        // The item may have been taken by another window; show the current inbox.
+        void refresh();
+        throw e;
+      }
+    });
+  }
+  async function importItem(selected: InboxItem) {
+    const type = form.values.type,
+      fields: Row = {};
+    const kind =
+      type === 'offer'
+        ? 'offers'
+        : type === 'offer-version'
+          ? 'versions'
+          : ['invoice', 'till'].includes(type)
+            ? 'receipts'
+            : type === 'loan'
+              ? 'loans'
+              : 'documents';
+    if (kind === 'versions') fields.offer_id = form.values.target;
+    if (kind === 'receipts') fields.receipt_kind = type === 'till' ? 'Kassenzettel' : 'Rechnung';
+    if (type === 'document-version') fields.version_document_id = form.values.target;
+    if (type === 'funding') fields.review_context = 'funding';
+    const analysisMode =
+      kind === 'documents' ? 'local' : type === 'loan' ? 'ai' : form.values.analysis;
+    const aiFields = analysisMode === 'ai' ? bridge.ai.selection() : {};
+    const result = await bridge.imports.run({
+      kind,
+      inboxItemId: selected.id,
+      fields,
+      analysisMode,
+      processingMode: form.values.processing,
+      ...aiFields,
+    });
+    form.resetDirty();
+    setSelected(null);
+    setOpened(false);
+    await refresh();
+    if (!result.background) bridge.imports.review(result.jobs);
   }
   const extension = selected?.filename.split('.').pop()?.toLowerCase();
   const types = kinds.map((item) => ({
@@ -456,7 +445,8 @@ export function DocumentInbox({ bridge }: { bridge: Row }) {
                 required
                 maxLength={2048}
                 placeholder="Ordner auswählen"
-                style={{ flex: 1, minWidth: 0 }}
+                flex={1}
+                miw={0}
                 {...configForm.getInputProps('folder')}
               />
               <Button

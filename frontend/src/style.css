@@ -250,7 +250,7 @@ input {
   display: none !important;
 }
 
-.mantine-AppShell-header {
+.phb-shell-header {
   background: var(--brand-surface);
   border-color: var(--brand-line);
 }

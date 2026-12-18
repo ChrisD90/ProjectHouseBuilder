@@ -90,7 +90,7 @@
 }
 .dashboard-grip {
   touch-action: none;
-  cursor: grab !important;
+  cursor: grab;
 }
 .dashboard-resize {
   position: absolute;

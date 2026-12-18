@@ -137,12 +137,23 @@ class ManualOfferTests(unittest.TestCase):
             'contractor_id':999999,'gross':'100','category':'Elektro'})
         self.assertEqual(invalid.status_code,400,invalid.json)
 
+    def edit_totals(self, oid, gross, net, vat, **changes):
+        # Non-draft totals are changed only through the editor's token-guarded
+        # path (amounts_token), as static/offers.js does since the positions dialog.
+        offers=self.client.get('/api/offers').json['offers']
+        token=next(o for o in offers if o['id']==oid)['positions_token']
+        return self.client.patch(f'/api/offers/{oid}/draft',json={
+            'amounts_token':token,'amount_tax_rate':'19','gross':gross,'net':net,'vat':vat,**changes})
+
     def test_manual_offers_remain_editable_after_acceptance(self):
         oid=self.create().json['id']
-        self.assertEqual(self.client.patch(f'/api/offers/{oid}/draft',json={'vendor':'Sanitär Neu','gross':'9.100,00'}).status_code,200)
+        # A bare amount change without the editor token must stay refused.
+        self.assertEqual(self.client.patch(f'/api/offers/{oid}/draft',json={'gross':'9.100,00'}).status_code,409)
+        self.assertEqual(db.session.get(Offer,oid).gross,8500)
+        self.assertEqual(self.edit_totals(oid,'9.100,00','7.647,06','1.452,94',vendor='Sanitär Neu').status_code,200)
         self.assertEqual(db.session.get(Offer,oid).gross,9100)
         self.client.patch(f'/api/offers/{oid}',json={'status':'Angenommen'})
-        changed=self.client.patch(f'/api/offers/{oid}/draft',json={'gross':'1','notes':'Korrigiert'})
+        changed=self.edit_totals(oid,'1','0,84','0,16',notes='Korrigiert')
         self.assertEqual(changed.status_code,200,changed.json)
         self.assertEqual(db.session.get(Offer,oid).gross,1)
         self.assertEqual(db.session.get(Offer,oid).notes,'Korrigiert')

@@ -14,10 +14,11 @@ import {
 import { IconHistory, IconUpload } from '@tabler/icons-react';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, Editor, ErrorBox, Row, success } from './core';
+import { api, Editor, ErrorBox, Row } from './core';
+import { useApiAction } from './use-api-action';
 import { DocumentPreview, ActionBar } from './ui';
 import { projectURL } from './project-context';
-import { useDirtyGuard } from './shell';
+import { useDirtyGuard } from './dirty-guard';
 export function DocumentVersions({
   document,
   dirty,
@@ -40,9 +41,8 @@ export function DocumentVersions({
     [history, setHistory] = useState(false),
     [review, setReview] = useState<number | null>(initialVersion || null),
     [file, setFile] = useState<File | null>(null),
-    [mode, setMode] = useState<string | null>('foreground'),
-    [busy, setBusy] = useState(false),
-    [failure, setFailure] = useState<unknown>(null);
+    [mode, setMode] = useState<string | null>('foreground');
+  const { busy, failure, setFailure, run, send } = useApiAction();
   const query = useQuery({
     queryKey: ['document-versions', document.id],
     queryFn: () => api('/api/project-documents/' + document.id + '/versions'),
@@ -68,10 +68,8 @@ export function DocumentVersions({
   }, [busy]);
   useDirtyGuard(upload && !!file);
   async function submit() {
-    if (!file || busy || dirty) return;
-    setBusy(true);
-    setFailure(null);
-    try {
+    if (!file || dirty) return;
+    await run(async () => {
       const result = await (window as any).PHBReactBridge.imports.run({
         kind: 'documents',
         files: [file],
@@ -89,38 +87,23 @@ export function DocumentVersions({
       const versions = await api('/api/project-documents/' + document.id + '/versions');
       await onUpdated();
       setReview(versions.versions.find((row: Row) => row.state === 'draft')?.version || null);
-    } catch (error) {
-      setFailure(error);
-    } finally {
-      setBusy(false);
-    }
+    });
   }
-  async function decide(action: 'activate' | 'discard') {
-    if (!review || busy || dirty) return;
-    setBusy(true);
-    setFailure(null);
-    try {
-      await api(
-        '/api/project-documents/' + document.id + '/versions/' + review + '/' + action,
-        'POST',
-      );
-      setReview(null);
-      setHistory(false);
-      await onUpdated();
-      await cache.invalidateQueries({ queryKey: ['document-versions', document.id] });
-      await cache.invalidateQueries({ queryKey: ['funding-document-options'] });
-      await cache.invalidateQueries({ queryKey: ['energy'] });
-      await cache.invalidateQueries({ queryKey: ['funding-plan'] });
-      await cache.invalidateQueries({ queryKey: ['funding-plan-options'] });
-      await (window as any).PHBReactBridge.imports.refresh();
-      success(
+  function decide(action: 'activate' | 'discard') {
+    if (!review || dirty) return;
+    const path = '/api/project-documents/' + document.id + '/versions/' + review + '/' + action;
+    return send({
+      request: () => api(path, 'POST'),
+      onDone: async () => {
+        setReview(null);
+        setHistory(false);
+        await onUpdated();
+        await (window as any).PHBReactBridge.imports.refresh();
+      },
+      refresh: path,
+      success:
         action === 'activate' ? 'Neue Dokumentversion übernommen.' : 'Versionsentwurf verworfen.',
-      );
-    } catch (error) {
-      setFailure(error);
-    } finally {
-      setBusy(false);
-    }
+    });
   }
   return (
     <>
@@ -162,7 +145,7 @@ export function DocumentVersions({
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            submit();
+            void submit();
           }}
         >
           <Stack>
@@ -304,11 +287,11 @@ export function DocumentVersions({
                     color="red"
                     mr="auto"
                     disabled={dirty}
-                    onClick={() => decide('discard')}
+                    onClick={() => void decide('discard')}
                   >
                     Entwurf verwerfen
                   </Button>
-                  <Button disabled={dirty} loading={busy} onClick={() => decide('activate')}>
+                  <Button disabled={dirty} loading={busy} onClick={() => void decide('activate')}>
                     Version übernehmen
                   </Button>
                 </ActionBar>

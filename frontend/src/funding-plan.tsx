@@ -1,5 +1,8 @@
+import { useAsyncAction } from './use-async-action';
+import { loadForm } from './use-record-editor';
+import { AmountInput } from './form-fields';
 import { runAIAction } from './ai-action';
-import { ActionBar } from './ui';
+import { ActionBar, MultilineText } from './ui';
 import {
   Accordion,
   Alert,
@@ -26,7 +29,7 @@ import { IconDeviceFloppy, IconPlus } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { api, Editor, ErrorBox, money, Row, success } from './core';
-import { useDirtyGuard } from './shell';
+import { useDirtyGuard } from './dirty-guard';
 import { SourceWork } from './work';
 const empty: Row = {
   name: '',
@@ -67,8 +70,6 @@ export function FundingPlanDialog({
     [documentsReviewed, setDocumentsReviewed] = useState(false);
   const [id, setID] = useState<number | null>(planId),
     [step, setStep] = useState(0),
-    [busy, setBusy] = useState(false),
-    [failure, setFailure] = useState<unknown>(null),
     [saved, setSaved] = useState<Row | null>(null),
     [consent, setConsent] = useState(false),
     [accept, setAccept] = useState(false),
@@ -93,9 +94,10 @@ export function FundingPlanDialog({
   const form = useForm<Row>({ initialValues: empty }),
     handledDocument = useRef<typeof latestDocument>(null),
     initialized = useRef<number | null>(null),
-    pending = useRef(false),
     cache = useQueryClient();
   const connected = !!ai.data?.sharing;
+  // One lock for saving, AI checks and adopting; errors show inline.
+  const { busy, failure, setFailure, run: action } = useAsyncAction();
   useDirtyGuard(opened && form.isDirty());
   function hydrate(data: Row) {
     const values = {
@@ -106,9 +108,7 @@ export function FundingPlanDialog({
       document_ids: data.document_ids,
       answers: data.answers,
     };
-    form.setValues(values);
-    form.setInitialValues(values);
-    form.resetDirty(values);
+    loadForm(form, values);
     setSaved(data);
     initialized.current = data.id;
   }
@@ -127,9 +127,7 @@ export function FundingPlanDialog({
     setDocumentContext([]);
     setDocumentsReviewed(false);
     initialized.current = null;
-    form.setValues(empty);
-    form.setInitialValues(empty);
-    form.resetDirty(empty);
+    loadForm(form, empty);
   }, [opened, planId]);
   useEffect(() => {
     if (opened && !query.isFetching && query.data?.id === id) {
@@ -253,20 +251,6 @@ export function FundingPlanDialog({
       selections.map((row, n) => (n === index ? { ...row, ...values } : row)),
     );
   }
-  async function action(work: () => Promise<void>) {
-    if (pending.current) return;
-    pending.current = true;
-    setBusy(true);
-    setFailure(null);
-    try {
-      await work();
-    } catch (e) {
-      setFailure(e);
-    } finally {
-      pending.current = false;
-      setBusy(false);
-    }
-  }
   async function saveDraft() {
     const values = {
       ...form.values,
@@ -368,7 +352,6 @@ export function FundingPlanDialog({
           : undefined
       }
       decimalScale={['used_budget', 'household_income'].includes(key) ? 2 : 0}
-      decimalSeparator=","
       thousandSeparator="."
       value={input[key] ?? ''}
       onChange={(v) => setInput(key, v)}
@@ -521,13 +504,10 @@ export function FundingPlanDialog({
                                 }}
                               />
                             ))}
-                            <NumberInput
+                            <AmountInput
                               label="Berücksichtigte förderfähige Kosten (€)"
                               description="Bei Vorsteuerabzug netto, ansonsten brutto. Vorschläge anhand der tatsächlichen Maßnahme prüfen."
                               min={0}
-                              decimalScale={2}
-                              decimalSeparator=","
-                              thousandSeparator="."
                               value={row.eligible_cost ?? ''}
                               onChange={(v) => setSelection(index, { eligible_cost: v })}
                             />
@@ -839,9 +819,7 @@ export function FundingPlanDialog({
                       wurde nicht automatisch geändert.
                     </Alert>
                   )}
-                  <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>
-                    {report.explanation}
-                  </Text>
+                  <MultilineText size="sm">{report.explanation}</MultilineText>
                   {report.programs?.map((p: Row) => (
                     <Paper key={p.key} withBorder p="sm">
                       <Text fw={600} size="sm">
@@ -913,13 +891,10 @@ export function FundingPlanDialog({
                   </Text>
                   {report.phase === 'estimate' && report.eligible && report.amount_min != null && (
                     <>
-                      <NumberInput
+                      <AmountInput
                         label="Als erwartet übernehmen (€)"
                         min={report.amount_min}
                         max={report.amount_max}
-                        decimalScale={2}
-                        decimalSeparator=","
-                        thousandSeparator="."
                         value={amount}
                         onChange={(v) => {
                           setAmount(v);
