@@ -503,8 +503,8 @@ if (!base) throw Error("Use dev/ui_browser_smoke.py.");
     await expect(grid.locator('.self-work-card')).toHaveCount(16);
     assert(await grid.evaluate(n=>n.scrollHeight>n.clientHeight),'Eigenleistungen scrollen im eigenen Container.');
     for(const mode of ['Hell','Dunkel']){
-      await page.getByRole('textbox',{name:'Darstellung',exact:true}).click();
-      await page.getByRole('option',{name:mode,exact:true}).click();
+      // The color scheme switch moved to the system settings; set the stored scheme directly.
+      await page.evaluate(value=>localStorage.setItem('mantine-color-scheme-value',value),mode==='Dunkel'?'dark':'light');await page.reload();
       await grid.screenshot({path:'/tmp/phb-self-work-cards-'+mode+'.png'});
     }
     assert.deepEqual(errors, []);

@@ -7,7 +7,14 @@ export async function runAIAction(
   const created = await api(
     '/api/ai-actions',
     'POST',
-    { action, payload, target: options.target, title: options.title },
+    {
+      action,
+      payload,
+      target: options.target,
+      title: options.title,
+      // The server checks the credit acknowledgement on the request itself, not inside payload.
+      plan_only: payload.plan_only === true,
+    },
     true,
   );
   const ident = created.job.id;

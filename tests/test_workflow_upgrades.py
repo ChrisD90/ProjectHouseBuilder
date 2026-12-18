@@ -56,6 +56,17 @@ class DraftAndJobsTest(unittest.TestCase):
     def setUp(self):
         self.context=b.app.app_context();self.context.push();b.db.session.remove();b.db.drop_all();b.initialize();self.client=b.app.test_client()
     def tearDown(self):b.db.session.remove();b.db.drop_all();self.context.pop()
+    def test_ai_action_queue_requires_credit_acknowledgement_on_request(self):
+        headers={'X-PHB-AI':'1'};body={'action':'glossary_explain','payload':{'term':'Mörtel','consent':True,'plan_only':True},'title':'Erklären'}
+        connected=dict(sharing=True,connected=True,credits_acknowledged=True)
+        with patch.object(b,'_start_import_worker'),patch.object(b.chatgpt,'status',return_value=connected):
+            missing=self.client.post('/api/ai-actions',json=body,headers=headers)
+            self.assertEqual(missing.status_code,403,missing.json)
+            self.assertEqual(b.db.session.query(b.ImportJob).filter_by(kind='ai_actions').count(),0)
+            queued=self.client.post('/api/ai-actions',json={**body,'plan_only':True},headers=headers)
+        self.assertEqual(queued.status_code,202,queued.json)
+        job=b.db.session.get(b.ImportJob,queued.json['job']['id'])
+        self.assertEqual(json.loads(job.extra_json)['payload'],body['payload'])
     def test_drafts_and_background_results_stay_project_local(self):
         other=self.client.post('/api/projects',json={'title':'Anderes Projekt'}).json['project']['id'];foreign={'X-PHB-Project':str(other)}
         path='/api/ui-drafts/room%3Anew';payload={'value':{'title':'Privater Entwurf','geometry':{'width':4000}}}

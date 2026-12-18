@@ -162,12 +162,13 @@ Two places assumed that the topmost dialog is also the last one in the document:
 - The Python suite (652 tests) passes on `main` and on this branch since the test fixes
   from `main` were merged.
 - One request returns 404 on every page load, also on `main`.
-- **Product bug (on `main`): queued ChatGPT actions are rejected.** `runAIAction`
-  (`frontend/src/ai-action.ts`) posts `{action, payload, target, title}`, but
-  `POST /api/ai-actions` calls `_ai_request_required()`, which reads `plan_only` from the
-  top level of the request. `plan_only` is only inside `payload`, so every queued action
-  (self-work consult/plan, funding check, glossary explanation) ends in 403 "Vor der
-  KI-Nutzung bestätigen …". No Python test covers the enqueue endpoint. Not fixed here.
+- **Fixed: queued ChatGPT actions were rejected (bug from `main`).** `runAIAction`
+  (`frontend/src/ai-action.ts`) sent `plan_only` only inside `payload`, but
+  `POST /api/ai-actions` checks it on the request itself (`_ai_request_required()`), so
+  every queued action (self-work consult/plan, funding check, glossary explanation) ended
+  in 403. `runAIAction` now forwards the payload's own acknowledgement; it never sets it
+  for a payload without one. Covered by `frontend/src/ai-action.test.ts` and
+  `test_ai_action_queue_requires_credit_acknowledgement_on_request`.
 
 ### Browser test maintenance
 
@@ -192,7 +193,7 @@ Updated tests (stale against `main`, not regressions of this branch):
 
 Passing again: sidebar_header, dashboard, project_calendar, project_documents,
 project_backups, project_start, multi_projects, list_sorting, credit_activity,
-financing_receipts, schedule_calendar.
+financing_receipts, schedule_calendar, self_work.
 
 Still failing, on `main` as well, because the flows were rebuilt on `main`:
 
@@ -204,5 +205,4 @@ Still failing, on `main` as well, because the flows were rebuilt on `main`:
 - Offers open as the subpage `/angebote/<id>` with the iframe "Angebotsdetails"; the form
   also gained tax-rate fields: offer_editor (layout check), offer_extensions,
   offer_panels, project_lifecycle, project_work_funding, work_dialogs, react_ui.
-- `funding_plans`: the planning dialog became a step wizard; `self_work`: blocked by the
-  AI queue bug above.
+- `funding_plans`: the planning dialog became a step wizard.
