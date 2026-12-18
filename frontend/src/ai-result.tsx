@@ -1,3 +1,4 @@
+import { MultilineText } from './ui';
 import { Accordion, Anchor, Button, Stack, Text } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams, useNavigate } from 'react-router-dom';
@@ -37,9 +38,9 @@ export function AIResult() {
           {query.data?.job?.status} · {query.data?.job?.stage}
         </Text>
         {query.data?.job?.error && <ErrorBox value={query.data.job.error} />}
-        <Text style={{ whiteSpace: 'pre-wrap' }}>
+        <MultilineText>
           {result.answer || result.report?.explanation || proposal?.summary || ''}
-        </Text>
+        </MultilineText>
         {(result.questions || result.report?.questions || []).map((question: string, i: number) => (
           <Text key={i} size="sm">
             • {question}

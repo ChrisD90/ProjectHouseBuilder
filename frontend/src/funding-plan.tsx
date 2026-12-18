@@ -2,7 +2,7 @@ import { useAsyncAction } from './use-async-action';
 import { loadForm } from './use-record-editor';
 import { AmountInput } from './form-fields';
 import { runAIAction } from './ai-action';
-import { ActionBar } from './ui';
+import { ActionBar, MultilineText } from './ui';
 import {
   Accordion,
   Alert,
@@ -819,9 +819,7 @@ export function FundingPlanDialog({
                       wurde nicht automatisch geändert.
                     </Alert>
                   )}
-                  <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>
-                    {report.explanation}
-                  </Text>
+                  <MultilineText size="sm">{report.explanation}</MultilineText>
                   {report.programs?.map((p: Row) => (
                     <Paper key={p.key} withBorder p="sm">
                       <Text fw={600} size="sm">

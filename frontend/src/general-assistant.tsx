@@ -1,3 +1,4 @@
+import { MultilineText } from './ui';
 import { useEffect, useRef, useState } from 'react';
 import {
   ActionIcon,
@@ -173,9 +174,7 @@ export function GeneralAssistant({
                 <Text size="xs" fw={600}>
                   {message.role === 'user' ? 'Du' : 'ChatGPT'}
                 </Text>
-                <Text size="sm" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
-                  {message.content}
-                </Text>
+                <MultilineText size="sm">{message.content}</MultilineText>
               </div>
             ))}
             {busy && (
@@ -184,9 +183,7 @@ export function GeneralAssistant({
                   <Text size="xs" fw={600}>
                     Du
                   </Text>
-                  <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>
-                    {draft}
-                  </Text>
+                  <MultilineText size="sm">{draft}</MultilineText>
                 </div>
                 <Group gap="xs">
                   <Loader size="xs" />

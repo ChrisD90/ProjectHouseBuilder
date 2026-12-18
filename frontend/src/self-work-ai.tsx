@@ -3,7 +3,7 @@ import { Alert, Button, Checkbox, List, Paper, Stack, Text, Textarea, Title } fr
 import { IconSparkles } from '@tabler/icons-react';
 import { useEffect, useRef, useState } from 'react';
 import { Editor, ErrorBox, money } from './core';
-import { ActionBar } from './ui';
+import { ActionBar, MultilineText } from './ui';
 import { useDirtyGuard } from './dirty-guard';
 import type { PlanningContext, Proposal } from './self-work-types';
 
@@ -125,9 +125,7 @@ export function SelfWorkAI({
                       <Text size="xs" fw={700}>
                         {item.role === 'user' ? 'Du' : 'ChatGPT'}
                       </Text>
-                      <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>
-                        {item.content}
-                      </Text>
+                      <MultilineText size="sm">{item.content}</MultilineText>
                     </Paper>
                   ))}
                 </Stack>
@@ -135,7 +133,7 @@ export function SelfWorkAI({
             )}
             {reply && (
               <Paper withBorder p="md">
-                <Text style={{ whiteSpace: 'pre-wrap' }}>{reply.answer}</Text>
+                <MultilineText>{reply.answer}</MultilineText>
                 {reply.questions.length > 0 && (
                   <List mt="sm">
                     {reply.questions.map((question) => (

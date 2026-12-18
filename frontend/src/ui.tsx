@@ -1,4 +1,4 @@
-import type { BadgeProps, TextInputProps, SelectProps } from '@mantine/core';
+import type { BadgeProps, TextInputProps, TextProps, SelectProps } from '@mantine/core';
 import { Badge, Button, Group, Text, Select, TextInput, UnstyledButton } from '@mantine/core';
 import { IconSearch, IconFilter } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
@@ -6,6 +6,10 @@ import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { projectID } from './project-context';
 
+/** Free text as entered: keeps line breaks and wraps long words instead of overflowing. */
+export function MultilineText({ style, ...props }: TextProps & { children: ReactNode }) {
+  return <Text {...props} style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', ...style }} />;
+}
 export function ActionBar({
   children,
   className = '',

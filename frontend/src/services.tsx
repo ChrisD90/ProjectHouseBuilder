@@ -448,7 +448,8 @@ export function useServices(navigate: (url: string) => void) {
           </Group>
           {aiQuery.data?.sharing && (
             <Select
-              style={{ flex: 1, minWidth: 0 }}
+              flex={1}
+              miw={0}
               label="Modell"
               value={state.current.model}
               comboboxProps={{ zIndex: 600 }}

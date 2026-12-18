@@ -1,3 +1,4 @@
+import { MultilineText } from './ui';
 import { Accordion, Group, Paper, Select, Stack, Table, Text } from '@mantine/core';
 import { useState } from 'react';
 import { ErrorBox, Row } from './core';
@@ -93,11 +94,7 @@ export function QuickRooms({ records }: { records: Row[] }) {
             </Accordion.Panel>
           </Accordion.Item>
         </Accordion>
-        {room.body && (
-          <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>
-            {room.body}
-          </Text>
-        )}
+        {room.body && <MultilineText size="sm">{room.body}</MultilineText>}
       </Stack>
     );
   } catch (e) {

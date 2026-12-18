@@ -121,7 +121,8 @@ export function PhotoBulk({
             value={names}
             onChange={setNames}
             disabled={busy || tags.isPending}
-            style={{ flex: 1, minWidth: 0 }}
+            flex={1}
+            miw={0}
             comboboxProps={{ zIndex: 480 }}
           />
         </Group>
@@ -146,7 +147,8 @@ export function PhotoBulk({
             onChange={setRooms}
             data={options(choices.filter(isRoom))}
             disabled={busy || sources.isPending}
-            style={{ flex: 1, minWidth: 0 }}
+            flex={1}
+            miw={0}
             comboboxProps={{ zIndex: 480 }}
           />
         </Group>
@@ -172,7 +174,8 @@ export function PhotoBulk({
             onChange={setObjects}
             data={options(choices.filter((item) => !isRoom(item)))}
             disabled={busy || sources.isPending}
-            style={{ flex: 1, minWidth: 0 }}
+            flex={1}
+            miw={0}
             comboboxProps={{ zIndex: 480 }}
           />
         </Group>

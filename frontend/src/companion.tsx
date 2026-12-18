@@ -46,7 +46,7 @@ import { api, Editor, ErrorBox, money, Row, success, useConfirm } from './core';
 import { PageHeader } from './page-layout';
 import { projectID, projectURL } from './project-context';
 import { useDirtyGuard } from './dirty-guard';
-import { SearchField } from './ui';
+import { MultilineText, SearchField } from './ui';
 import { useWorkActions } from './work';
 import './companion.css';
 import { allWorkshopViews, workshopViews as views } from './workshop-catalog';
@@ -187,8 +187,19 @@ export function CompanionPanel({
   }
   const records = '/api/companion/records';
   function save(values: Row) {
-    const { kind, title, body, status, day, until, location, source_type, source_id, amount, data } =
-      values;
+    const {
+      kind,
+      title,
+      body,
+      status,
+      day,
+      until,
+      location,
+      source_type,
+      source_id,
+      amount,
+      data,
+    } = values;
     return dialog.send({
       request: () =>
         api(records + (selected ? '/' + selected : ''), selected ? 'PATCH' : 'POST', {
@@ -214,7 +225,8 @@ export function CompanionPanel({
   }
   function remove(row: Row) {
     return list.send({
-      confirm: '„' + row.title + '“ endgültig löschen? Verknüpfte Originaldateien bleiben erhalten.',
+      confirm:
+        '„' + row.title + '“ endgültig löschen? Verknüpfte Originaldateien bleiben erhalten.',
       request: () => api(records + '/' + row.id, 'DELETE'),
       refresh: records,
     });
@@ -325,9 +337,9 @@ export function CompanionPanel({
               </Badge>
             </Group>
             {row.body && (
-              <Text size="sm" mt={6} lineClamp={3} style={{ whiteSpace: 'pre-wrap' }}>
+              <MultilineText size="sm" mt={6} lineClamp={3}>
                 {row.body}
-              </Text>
+              </MultilineText>
             )}
             {kind === 'glossary' && (
               <>
@@ -624,7 +636,7 @@ export function CompanionPanel({
                 accept=".pdf,.txt,.docx"
                 value={file}
                 onChange={setFile}
-                style={{ flex: 1 }}
+                flex={1}
               />
               <Button variant="default" onClick={() => void upload()} disabled={!file || busy}>
                 Hochladen
@@ -1412,7 +1424,7 @@ function Knowledge() {
       </Button>
       {answer && (
         <Paper withBorder p="md">
-          <Text style={{ whiteSpace: 'pre-wrap' }}>{answer}</Text>
+          <MultilineText>{answer}</MultilineText>
         </Paper>
       )}
       <Accordion>

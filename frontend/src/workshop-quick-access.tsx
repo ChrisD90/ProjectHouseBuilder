@@ -1,3 +1,4 @@
+import { MultilineText } from './ui';
 import { GlossaryBrowser, glossaryEntries } from './glossary';
 import { displayDate } from './presentation';
 import {
@@ -182,9 +183,9 @@ function QuickRecords({ view, data }: { view: string; data: Row }) {
               .join(' · ')}
           </Text>
           {row.body && (
-            <Text size="sm" mt={4} style={{ whiteSpace: 'pre-wrap' }}>
+            <MultilineText size="sm" mt={4}>
               {row.body}
-            </Text>
+            </MultilineText>
           )}
         </Paper>
       ))}

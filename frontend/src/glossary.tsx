@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { api, ErrorBox, type Row } from './core';
 import { useQuery } from '@tanstack/react-query';
 import { displayDate } from './presentation';
-import { FilterSelect, SearchField } from './ui';
+import { FilterSelect, MultilineText, SearchField } from './ui';
 import './glossary.css';
 
 export function glossaryEntries(data: Row): Row[] {
@@ -157,9 +157,7 @@ export function GlossaryBrowser({
               </Group>
             </Accordion.Control>
             <Accordion.Panel>
-              <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>
-                {row.body}
-              </Text>
+              <MultilineText size="sm">{row.body}</MultilineText>
               {!!row.aliases?.length && (
                 <Text size="xs" c="dimmed" mt={6}>
                   Auch bekannt als: {row.aliases.join(' · ')}

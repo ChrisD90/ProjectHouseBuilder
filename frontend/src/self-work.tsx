@@ -435,7 +435,7 @@ export function SelfWorkPage() {
             placeholder="Titel, Ort oder Arbeitspaket"
             value={search}
             onChange={(event) => setSearch(event.currentTarget.value)}
-            style={{ flex: '1 1 240px' }}
+            flex="1 1 240px"
           />
           <FilterSelect
             label="Status"
@@ -914,7 +914,8 @@ export function SelfWorkPage() {
                                 required
                                 maxLength={200}
                                 value={row.title}
-                                style={{ flex: 1, minWidth: 0 }}
+                                flex={1}
+                                miw={0}
                                 onChange={(event) =>
                                   materialChange(index, { title: event.currentTarget.value })
                                 }
@@ -1027,7 +1028,8 @@ export function SelfWorkPage() {
                                 required
                                 maxLength={200}
                                 value={row.title}
-                                style={{ flex: 1, minWidth: 0 }}
+                                flex={1}
+                                miw={0}
                                 onChange={(event) =>
                                   toolChange(index, { title: event.currentTarget.value })
                                 }

@@ -268,7 +268,8 @@ export function Documents({ projectOnly = false }: { projectOnly?: boolean }) {
                 leftSection={<IconSearch size={16} />}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                style={{ flex: 1, minWidth: 200 }}
+                flex={1}
+                miw={200}
               />
               {tab === 'project' ? (
                 <>

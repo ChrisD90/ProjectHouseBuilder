@@ -445,7 +445,8 @@ export function DocumentInbox({ bridge }: { bridge: Row }) {
                 required
                 maxLength={2048}
                 placeholder="Ordner auswählen"
-                style={{ flex: 1, minWidth: 0 }}
+                flex={1}
+                miw={0}
                 {...configForm.getInputProps('folder')}
               />
               <Button

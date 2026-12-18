@@ -32,7 +32,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Editor, ErrorBox, api } from './core';
 import { PageHeader } from './page-layout';
-import { FilterSelect, SearchField, useViewState } from './ui';
+import { FilterSelect, MultilineText, SearchField, useViewState } from './ui';
 import { SortSelect, compareText } from './list-sorting';
 import { projectURL } from './project-context';
 import './time-tracking.css';
@@ -252,7 +252,7 @@ export function TimeTracking() {
             placeholder="Person oder Firma suchen"
             value={search}
             onChange={(e) => setSearch(e.currentTarget.value)}
-            style={{ flex: 1 }}
+            flex={1}
           />
           <FilterSelect
             aria-label="Art filtern"
@@ -264,7 +264,7 @@ export function TimeTracking() {
             value={kind}
             onChange={setKind}
             clearable
-            style={{ width: 210 }}
+            w={210}
           />
           <SortSelect
             value={sort}
@@ -450,11 +450,7 @@ export function TimeTracking() {
                   {[person.role, person.company_name].filter(Boolean).join(' · ')}
                 </Text>
               )}
-              {person.notes && (
-                <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>
-                  {person.notes}
-                </Text>
-              )}
+              {person.notes && <MultilineText size="sm">{person.notes}</MultilineText>}
               <div className="phb-scroll-region time-entry-list">
                 {details.data?.entries.length ? (
                   details.data.entries.map((entry) => (
@@ -525,13 +521,9 @@ export function TimeTracking() {
                         </Tooltip>
                       )}
                       {entry.description && (
-                        <Text
-                          mt={4}
-                          size="sm"
-                          style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}
-                        >
+                        <MultilineText mt={4} size="sm">
                           {entry.description}
-                        </Text>
+                        </MultilineText>
                       )}
                     </Paper>
                   ))

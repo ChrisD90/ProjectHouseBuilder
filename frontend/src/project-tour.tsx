@@ -295,7 +295,8 @@ export function ProjectTour({ title }: { title: string }) {
               <ErrorBox value={inbox.error} />
               <Group align="end" wrap="nowrap">
                 <TextInput
-                  style={{ flex: 1, minWidth: 0 }}
+                  flex={1}
+                  miw={0}
                   label="Eingangsordner für dieses Projekt"
                   value={folder}
                   maxLength={2048}
@@ -362,7 +363,8 @@ export function ProjectTour({ title }: { title: string }) {
                   <Group align="end" wrap="nowrap">
                     <TextInput
                       label="Sicherungsordner"
-                      style={{ flex: 1, minWidth: 0 }}
+                      flex={1}
+                      miw={0}
                       value={backupFolder}
                       maxLength={2048}
                       onChange={(e) => setBackupFolder(e.currentTarget.value)}

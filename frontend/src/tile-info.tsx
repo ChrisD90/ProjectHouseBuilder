@@ -1,3 +1,4 @@
+import { MultilineText } from './ui';
 import { ActionIcon, Popover, Text, Title } from '@mantine/core';
 import { IconInfoCircle } from '@tabler/icons-react';
 
@@ -30,11 +31,13 @@ export function TileInfo({
           </ActionIcon>
         </Popover.Target>
         <Popover.Dropdown
-          style={{ maxWidth: 'calc(calc(100vw / var(--phb-ui-zoom, 1)) - 24px)', maxHeight: 'calc(60dvh / var(--phb-ui-zoom, 1))', overflowY: 'auto' }}
+          style={{
+            maxWidth: 'calc(calc(100vw / var(--phb-ui-zoom, 1)) - 24px)',
+            maxHeight: 'calc(60dvh / var(--phb-ui-zoom, 1))',
+            overflowY: 'auto',
+          }}
         >
-          <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>
-            {text}
-          </Text>
+          <MultilineText size="sm">{text}</MultilineText>
         </Popover.Dropdown>
       </Popover>
     </span>
