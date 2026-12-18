@@ -42,11 +42,15 @@ class DialogAuditTests(unittest.TestCase):
 
     def test_cancelled_receipt_booking_does_not_mutate_record(self):
         js=(STATIC/'receipts.js').read_text(encoding='utf-8')
-        start=js.index("$('book').onclick=async()=>{")
-        end=js.index("$('unbook').onclick",start)
+        # Both booking buttons share bookReceipt(); no other path may book.
+        self.assertIn("$('book').onclick=()=>bookReceipt(true);",js)
+        self.assertIn("$('bookReceiptOnly').onclick=()=>bookReceipt(false);",js)
+        start=js.index("async function bookReceipt(")
+        end=js.index("$('book').onclick",start)
         booking=js[start:end]
         self.assertLess(booking.index('await PHBUI.confirm('),booking.index('await api('))
-        self.assertIn('receiptBusy',booking)
+        self.assertLess(booking.index('await PHBUI.confirm('),booking.index('receiptAction('))
+        self.assertIn('if(!selected||receiptBusy',booking)
         self.assertIn('receiptBusy=true;',js)
         self.assertIn("receiptDialog.addEventListener('cancel'",js)
         self.assertIn("if(uploading||receiptBusy)event.preventDefault()",js)
