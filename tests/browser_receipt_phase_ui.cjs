@@ -3,7 +3,7 @@ const {
   chromium,
   expect,
 } = require("../frontend/node_modules/@playwright/test");
-const { skipProjectTour } = require("./browser_helpers.cjs");
+const { skipProjectTour, clickInFrame } = require("./browser_helpers.cjs");
 const assert = require("node:assert/strict");
 const base = process.env.PHB_TEST_URL;
 if (!base) throw Error("Use a disposable PHB_TEST_URL.");
@@ -54,26 +54,22 @@ if (!base) throw Error("Use a disposable PHB_TEST_URL.");
     });
     assert.equal(booked.status(), 200, await booked.text());
     await page.goto(base + "/p/" + owner + "/belege");
-    const frame = page.frameLocator('iframe[title="Rechnungen & Belege"]');
-    const row = frame
-      .locator(".receipt-entry-row")
-      .filter({ has: frame.locator('.entry[data-id="' + rid + '"]') });
-    const statusBox = await row
-      .locator(".receipt-entry-heading .status")
-      .boundingBox();
-    const toolBox = await row
-      .locator('.receipt-entry-heading [data-work-open="receipt"]')
-      .boundingBox();
+    // Native card: status badge and the to-do action share the header row, the date sits below.
+    const row = page
+      .locator(".receipt-native-card")
+      .filter({ hasText: "UI-Prüfrechnung" });
+    const work = row.getByRole("button", { name: /^To-Dos & Notizen anzeigen/i });
+    const statusBox = await row.locator(".mantine-Badge-root").boundingBox();
+    const toolBox = await work.boundingBox();
     const cardBox = await row.boundingBox();
     assert(statusBox && toolBox && cardBox);
     assert(toolBox.x >= statusBox.x + statusBox.width);
-    const dateBox=await row.locator('.receipt-card-date').boundingBox();
-    assert(Math.abs(statusBox.y+statusBox.height/2-toolBox.y-toolBox.height/2)<2);
-    assert(dateBox.y>=statusBox.y+statusBox.height);
+    const dateBox = await row.locator(".receipt-native-date").boundingBox();
+    assert(Math.abs(statusBox.y + statusBox.height / 2 - toolBox.y - toolBox.height / 2) < 2);
+    assert(dateBox.y >= statusBox.y + statusBox.height);
     assert(toolBox.x + toolBox.width <= cardBox.x + cardBox.width);
-    assert(Math.abs(statusBox.x - cardBox.x - 13) < 2);
-    assert(Math.abs(cardBox.x + cardBox.width - toolBox.x - toolBox.width - 13) < 2);
-    await row.locator('[data-work-open="receipt"]').click();
+    await expect(work).toHaveAccessibleName(/0 offene To-dos/);
+    await work.click();
     const linked = page.getByRole("dialog", {
       name: "To-dos & Notizen",
       exact: true,
@@ -95,18 +91,23 @@ if (!base) throw Error("Use a disposable PHB_TEST_URL.");
     await linked
       .getByRole("button", { name: "Schließen", exact: true })
       .click();
-    await expect(row.locator("[data-work-count]")).toHaveText("1");
-    await row.locator(".entry").click();
+    await expect(work).toHaveAccessibleName(/1 offene To-dos/);
+    // The receipt opens as its own subpage.
+    await row.locator(".receipt-native-open").click();
+    await expect(page).toHaveURL(new RegExp("/belege/" + rid + "$"));
+    const frame = page.frameLocator(
+      '.frame-slot:not([hidden]) > iframe[title="Belegdetails"]:not([hidden])',
+    );
     await expect(frame.locator("#receiptWorkflowDialog")).toBeVisible();
     await expect(frame.locator("#original, #receiptWorkLink")).toHaveCount(0);
     await expect(frame.locator("#receiptPdfFrame")).toBeVisible();
     await expect(frame.locator("#cancelReceipt")).toBeHidden();
-    await frame.locator(".receipt-secondary-actions>summary").click();
+    await clickInFrame(frame.locator(".receipt-secondary-actions>summary"));
     await expect(frame.locator("#cancelReceipt")).toBeVisible();
     await expect(
       frame.locator(".receipt-primary-actions #saveReceiptDraft"),
     ).toBeVisible();
-    await frame.locator("#closeReceiptWorkflow").click();
+    await clickInFrame(frame.locator("#closeReceiptWorkflow"));
     const title =
       "Sehr lange Bauphase für energetische Modernisierung und sämtliche Außenanlagen";
     const phase = await page.request.post(base + "/api/phases", {
@@ -117,7 +118,7 @@ if (!base) throw Error("Use a disposable PHB_TEST_URL.");
     const pid = (await phase.json()).phase.id;
     await page.goto(base + "/p/" + owner + "/?legacy_schedule=1");
     const gantt = page.frameLocator('iframe[title="Kalender"]');
-    await gantt.locator('[data-schedule-view="gantt"]').click();
+    await clickInFrame(gantt.locator('[data-schedule-view="gantt"]'));
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 900 });
       const button = gantt.locator('.phase-edit[data-phase-id="' + pid + '"]');
@@ -141,7 +142,7 @@ if (!base) throw Error("Use a disposable PHB_TEST_URL.");
       assert.equal(size.whiteSpace, "normal");
       await page.screenshot({ path: "/tmp/phb-long-phase-" + width + ".png" });
     }
-    await gantt.locator("#managePhases").click();
+    await clickInFrame(gantt.locator("#managePhases"));
     await expect(gantt.locator("#phaseForm input[name=title]")).toHaveAttribute(
       "maxlength",
       "80",

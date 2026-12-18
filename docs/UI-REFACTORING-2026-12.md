@@ -169,6 +169,12 @@ Two places assumed that the topmost dialog is also the last one in the document:
   in 403. `runAIAction` now forwards the payload's own acknowledgement; it never sets it
   for a payload without one. Covered by `frontend/src/ai-action.test.ts` and
   `test_ai_action_queue_requires_credit_acknowledgement_on_request`.
+- **Open: restoring a recovered offer draft blanks the gross amount (bug from `main`).**
+  `PHBState.apply` (`static/app-state.js`) writes the saved fields one by one and fires
+  `input` for each. The saved snapshot holds an empty `net`, so its `input` event runs
+  `calculateOfferAmounts(form,'net')` (`static/offers.js`), which clears gross and VAT.
+  Saving then fails with 400 "Bitte Brutto, Netto und Umsatzsteuer vollständig eingeben."
+  `tests/browser_recovery_state.cjs` stops there; it is left unchanged until this is fixed.
 
 ### Browser test maintenance
 
@@ -181,9 +187,20 @@ Updated tests (stale against `main`, not regressions of this branch):
 - The color scheme switch moved to System; tests set `mantine-color-scheme-value` in
   `localStorage` and reload.
 - The compact density zooms the shell to 80 %. Playwright then misplaces pointer clicks
-  inside the legacy iframes (real mouse input hits correctly). Tests that click inside
-  iframes call `useFullScale()` (density "comfortable") or use `dispatchEvent('click')`.
-  Pixel sizes are compared as layout sizes (`offsetHeight`), not zoomed boxes.
+  inside the legacy iframes (real mouse input hits correctly). Tests click inside iframes
+  with `clickInFrame()` from `tests/browser_helpers.cjs`, a real mouse click at the
+  projected, hit-tested position. `useFullScale()` (density "comfortable") is still used by
+  a few tests, but it changes the layout, so the receipt and offer tests no longer use it.
+  Pixel sizes are compared as layout sizes (`offsetWidth`/`offsetHeight`), not zoomed boxes.
+- Receipts open as the subpage `/belege/<id>` (`?receipt_id=` redirects there) in the iframe
+  "Belegdetails"; the overview is the native React page. Uploads start in the modal iframe
+  "Beleg erfassen oder bearbeiten" and continue on the new receipt's subpage. Save notices
+  appear in `#message`, notes sit in a collapsed `#receiptNotesDetails`, and payments use
+  the tabs `#receiptPaymentTab` / `#receiptDataTab`.
+- Offers open as the subpage `/angebote/<id>` in the iframe "Angebotsdetails"; saving keeps
+  the editor open there. Own-work positions are chosen in the positions dialog
+  (`#offerExtraTools`), the list shows five columns and three rows of tiles (184 px), and
+  manual VAT keeps the entered VAT when gross or net changes.
 - Smaller changes: the PDF preview link carries `#view=FitH&zoom=page-width`, a confirmed
   drawdown asks for the amount in a second prompt, the dashboard drag waits until the new
   tile has rendered (it was flaky on `main`), queued AI actions are gated on
@@ -193,16 +210,14 @@ Updated tests (stale against `main`, not regressions of this branch):
 
 Passing again: sidebar_header, dashboard, project_calendar, project_documents,
 project_backups, project_start, multi_projects, list_sorting, credit_activity,
-financing_receipts, schedule_calendar, self_work.
+financing_receipts, schedule_calendar, self_work, and all receipt and offer tests:
+dialog_navigation, document_inbox, import_deletion, native_receipts, receipt_attribution,
+receipt_entry, receipt_kinds, receipt_phase_ui, receipt_subpage, receipt_template_upgrade,
+request_safety, till_receipts, unassigned_financing, unpaid_receipts, self_work_upload,
+offer_editor, offer_extensions, offer_panels, project_lifecycle, project_work_funding,
+work_dialogs, react_ui.
 
-Still failing, on `main` as well, because the flows were rebuilt on `main`:
+Still failing:
 
-- Receipts open as the subpage `/belege/<id>` (`?receipt_id=` redirects there) instead of
-  the iframe dialog `#receiptWorkflowDialog`: dialog_navigation, document_inbox,
-  import_deletion, native_receipts, receipt_attribution, receipt_entry, receipt_kinds,
-  receipt_phase_ui, receipt_subpage, receipt_template_upgrade, request_safety,
-  till_receipts, unassigned_financing, unpaid_receipts, self_work_upload, recovery_state.
-- Offers open as the subpage `/angebote/<id>` with the iframe "Angebotsdetails"; the form
-  also gained tax-rate fields: offer_editor (layout check), offer_extensions,
-  offer_panels, project_lifecycle, project_work_funding, work_dialogs, react_ui.
-- `funding_plans`: the planning dialog became a step wizard.
+- `recovery_state`: blocked by the offer draft bug above.
+- `funding_plans`: the planning dialog became a step wizard on `main`.

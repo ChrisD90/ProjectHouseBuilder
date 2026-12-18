@@ -1,6 +1,6 @@
 /* Mutates only the disposable project specified in PHB_TEST_URL. No real AI calls. */
-const { chromium } = require("../frontend/node_modules/playwright");
-const { useFullScale } = require("./browser_helpers.cjs");
+const { chromium, expect } = require("../frontend/node_modules/@playwright/test");
+const { useFullScale, clickInFrame } = require("./browser_helpers.cjs");
 const assert = require("node:assert/strict");
 const base = process.env.PHB_TEST_URL;
 if (!base) throw Error("PHB_TEST_URL must point to a disposable project.");
@@ -72,19 +72,25 @@ if (!base) throw Error("PHB_TEST_URL must point to a disposable project.");
     );
     assert.equal(accepted.status(), 201, await accepted.text());
     await page.goto(base + "/angebote?offer_id=" + oid);
-    let frame = page.frameLocator('iframe[title="Angebote"]:not([hidden])');
-    await frame.locator("#offerEditDialog").waitFor();
+    // Offers open on their own subpage; tiles and their actions stay in the list frame.
+    await expect(page).toHaveURL(new RegExp("/angebote/" + oid + "$"));
+    const detail = page.frameLocator(
+      '.frame-slot:not([hidden]) > iframe[title="Angebotsdetails"]:not([hidden])',
+    );
+    const frame = page.frameLocator('iframe[title="Angebote"]:not([hidden])');
+    await detail.locator("#offerEditDialog").waitFor();
     assert.equal(
-      await frame.locator("#offerList [data-offer-unaccept]").count(),
+      await detail.locator("#offerList [data-offer-unaccept]").count(),
       0,
     );
     assert.equal(
-      await frame
+      await detail
         .locator('#offerEditExtras [data-work-open="offer"]')
         .count(),
       0,
     );
-    await frame.locator("#closeOfferEdit").click();
+    await clickInFrame(detail.locator("#closeOfferEdit"));
+    await expect(page).toHaveURL(/\/angebote$/);
     await frame
       .locator(
         '#offerList [data-work-open="offer"][data-work-id="' + oid + '"]',
@@ -163,15 +169,16 @@ if (!base) throw Error("PHB_TEST_URL must point to a disposable project.");
         exact: true,
       })
       .click();
-    frame = page.frameLocator('iframe[title="Angebote"]:not([hidden])');
-    await frame.locator("#offerEditDialog").waitFor();
+    await expect(page).toHaveURL(new RegExp("/angebote/" + oid + "$"));
+    await detail.locator("#offerEditDialog").waitFor();
     assert.equal(
-      await frame
+      await detail
         .locator('#offerEditExtras [data-work-open="offer"]')
         .count(),
       0,
     );
-    await frame.locator("#closeOfferEdit").click();
+    await clickInFrame(detail.locator("#closeOfferEdit"));
+    await expect(page).toHaveURL(/\/angebote$/);
     await frame
       .locator(
         '#offerList [data-work-open="offer"][data-work-id="' + oid + '"]',
@@ -183,16 +190,22 @@ if (!base) throw Error("PHB_TEST_URL must point to a disposable project.");
     await linked
       .getByRole("button", { name: "Schließen", exact: true })
       .click();
-    await frame.locator('[data-offer-edit="' + oid + '"]').click();
-    await frame.locator("#reverseOfferAcceptance").click();
-    await frame
-      .locator("dialog.phb-messagebox[open]")
-      .getByRole("button", { name: "Bestätigen", exact: true })
-      .click();
-    await frame.locator("#offerEditDialog").waitFor({ state: "hidden" });
-    const offer = (
-      await (await page.request.get(base + "/api/offers")).json()
-    ).offers.find((o) => o.id === oid);
+    await clickInFrame(frame.locator('[data-offer-edit="' + oid + '"]'));
+    await expect(page).toHaveURL(new RegExp("/angebote/" + oid + "$"));
+    await clickInFrame(detail.locator("#reverseOfferAcceptance"));
+    await clickInFrame(
+      detail
+        .locator("dialog.phb-messagebox[open]")
+        .getByRole("button", { name: "Bestätigen", exact: true }),
+    );
+    // The subpage reopens the reverted offer in place.
+    const current = async () =>
+      (await (await page.request.get(base + "/api/offers")).json()).offers.find(
+        (o) => o.id === oid,
+      );
+    await expect.poll(async () => (await current()).status).toBe("Angebot");
+    await detail.locator("#offerEditDialog").waitFor();
+    const offer = await current();
     assert.equal(offer.status, "Angebot");
     assert.equal(offer.acceptance_reversals.length, 1);
     console.log(
@@ -243,7 +256,7 @@ if (!base) throw Error("PHB_TEST_URL must point to a disposable project.");
     await choose("Zugeordnete Förderunterlagen", "isfp-" + token + " · iSFP");
     await dialog
       .getByRole("button", {
-        name: "Förderhöhe unverbindlich schätzen",
+        name: "Antragsnahe Förderhöhe unverbindlich schätzen",
         exact: true,
       })
       .click();
@@ -387,10 +400,13 @@ if (!base) throw Error("PHB_TEST_URL must point to a disposable project.");
     await page.getByRole("dialog").waitFor({ state: "hidden" });
     await page.getByRole("tab", { name: "Notizen", exact: true }).click();
     await page.getByText("Projektidee " + token, { exact: true }).waitFor();
-    await page
-      .getByRole("textbox", { name: "Darstellung", exact: true })
-      .click();
-    await page.getByRole("option", { name: "Dunkel", exact: true }).click();
+    // The color scheme setting lives under System; set it directly for the screenshot.
+    await page.evaluate(() =>
+      localStorage.setItem("mantine-color-scheme-value", "dark"),
+    );
+    await page.reload();
+    await page.getByRole("tab", { name: "Notizen", exact: true }).click();
+    await page.getByText("Projektidee " + token, { exact: true }).waitFor();
     await page.screenshot({
       path: "/tmp/phb-work-notes-dark.png",
       fullPage: true,

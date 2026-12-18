@@ -30,20 +30,21 @@ if(!base)throw Error('Use dev/ui_browser_smoke.py.');
    const saved=await page.request.patch(base+'/api/receipts/'+rid,{headers,data:{invoice_number:number,supplier:'Fachbetrieb',document_date:'2026-11-04',gross_amount:100,cost_item_id:cost}});
    assert(saved.ok(),await saved.text());
   }
-  for(let i=0;i<6;i++){
+  // Three full rows of five tiles fit, so 16 tiles make the list scroll on every width.
+  for(let i=0;i<13;i++){
    const response=await page.request.post(base+'/api/offers/manual',{headers,data:{vendor:'Weiterer Betrieb '+i,gross:100,category:'Elektro'}});assert(response.ok(),await response.text());
   }
   await page.goto(base+'/p/'+owner+'/angebote');
   const frame=page.frameLocator('iframe[title="Angebote"]:not([hidden])');
   await expect(frame.locator('.offers-heading')).toContainText('Erst wenn du');
   await expect(frame.locator('.offers-how,.offers-clarity')).toHaveCount(0);
-  await expect(frame.locator('#angebotsliste [data-offer-card]')).toHaveCount(9);
+  await expect(frame.locator('#angebotsliste [data-offer-card]')).toHaveCount(16);
   for(const theme of ['light','dark']){
    await frame.locator('body').evaluate((_,theme)=>window.PHBUI.setTheme(theme),theme);
    for(const width of [1600,1280,1040,820,390]){
     await page.setViewportSize({width,height:1000});
     await expect.poll(()=>frame.locator('body').evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
-    if(width===1600)await expect.poll(()=>frame.locator('#offerList').evaluate(node=>getComputedStyle(node).gridTemplateColumns.split(' ').length)).toBe(4);
+    if(width===1600)await expect.poll(()=>frame.locator('#offerList').evaluate(node=>getComputedStyle(node).gridTemplateColumns.split(' ').length)).toBe(5);
     const tile=frame.locator('#offerList [data-offer-card="'+accepted+'"]');
     const layout=await tile.evaluate(node=>{
      const rect=node.getBoundingClientRect(),header=node.querySelector('.offer-tile-header').getBoundingClientRect(),vendor=node.querySelector('.offer-tile-vendor').getBoundingClientRect(),price=node.querySelector('.offer-tile-price').getBoundingClientRect(),actions=node.querySelector('.offer-tile-actions').getBoundingClientRect();
@@ -96,6 +97,6 @@ if(!base)throw Error('Use dev/ui_browser_smoke.py.');
   const fits=await summary.evaluate(node=>node.getBoundingClientRect().right<=innerWidth+1);assert(fits);
   await panel.screenshot({path:'/tmp/phb-offer-comparison.png'});
   assert.deepEqual(errors,[]);
-  console.log('PASS four-column offer tiles, responsive scrolling, long vendor names, aligned invoice actions in light/dark and mobile, collapsed comparison and live connection guard.');
+  console.log('PASS five-column offer tiles, responsive scrolling, long vendor names, aligned invoice actions in light/dark and mobile, collapsed comparison and live connection guard.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1);});

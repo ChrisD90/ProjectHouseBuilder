@@ -136,9 +136,11 @@ export function MasterData() {
       setParams(next, { replace: true });
     }
   }
-  function save() {
+  async function save() {
     if (form.validate().hasErrors) return;
-    return dialog.send({
+    const receipt = params.get('receipt_id');
+    let savedId = 0;
+    const done = await dialog.send({
       request: () =>
         api(
           '/api/contractors' + (record ? '/' + record.id : ''),
@@ -146,18 +148,16 @@ export function MasterData() {
           form.values,
         ),
       onDone: (saved) => {
+        savedId = saved.contractor.id;
         closeCompany();
-        // Return to a receipt that asked for this company once the list is current.
-        const receipt = params.get('receipt_id');
-        if (receipt && /^[1-9]\d*$/.test(receipt))
-          setTimeout(
-            () => navigate('/belege/' + receipt + '?new_company_id=' + saved.contractor.id),
-            0,
-          );
       },
       refresh: '/api/contractors',
       success: 'Firma gespeichert.',
     });
+    // Return to a receipt that asked for this company once the list is current. This runs
+    // after the refresh, so the dialog's URL cleanup has already happened and cannot undo it.
+    if (done && receipt && /^[1-9]\d*$/.test(receipt))
+      navigate('/belege/' + receipt + '?new_company_id=' + savedId);
   }
   function remove() {
     if (!record) return;

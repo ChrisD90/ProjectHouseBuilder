@@ -177,16 +177,24 @@ if (!base) throw Error("Use a disposable PHB_TEST_URL.");
     );
     assert.equal(accepted.status(), 201, await accepted.text());
     await page.goto(base + "/p/" + owner + "/angebote?offer_id=" + oid);
-    const frame = page.frameLocator('iframe[title="Angebote"]:not([hidden])');
+    // The legacy query link opens the offer subpage; the tile lives in the list.
+    await expect(page).toHaveURL(base + "/p/" + owner + "/angebote/" + oid);
+    const frame = page.frameLocator(
+      '.frame-slot:not([hidden]) > iframe[title="Angebotsdetails"]:not([hidden])',
+    );
     await expect(frame.locator("#offerEditDialog")).toBeVisible();
     await expect(
       frame.locator("#offerEditExtras [data-work-open]"),
     ).toHaveCount(0);
+    await page.goto(base + "/p/" + owner + "/angebote");
+    const list = page.frameLocator('iframe[title="Angebote"]:not([hidden])');
     await expect(
-      frame.locator(
+      list.locator(
         '#offerList [data-work-open="offer"][data-work-id="' + oid + '"]',
       ),
     ).toHaveCount(1);
+    await expect(list.locator(".offer-tile-paid")).toContainText("0 % bezahlt");
+    await page.goto(base + "/p/" + owner + "/angebote/" + oid);
     // Theme and semantic stage variations retain readable shared foregrounds and surfaces.
     for (const theme of ["dark", "light"]) {
       await page.evaluate((theme) => {
@@ -201,7 +209,6 @@ if (!base) throw Error("Use a disposable PHB_TEST_URL.");
         background:getComputedStyle(element).backgroundColor
       }));
       assert.equal(colors.theme,theme);assert.notEqual(colors.foreground,colors.background);
-      await expect(frame.locator('.offer-tile-paid')).toContainText('0 % bezahlt');
       await page.screenshot({
         path: "/tmp/phb-offer-detail-" + theme + ".png",
         fullPage: true,

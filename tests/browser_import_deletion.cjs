@@ -1,5 +1,5 @@
 const {chromium,expect}=require('../frontend/node_modules/@playwright/test');
-const { skipProjectTour } = require("./browser_helpers.cjs");
+const { skipProjectTour, clickInFrame } = require("./browser_helpers.cjs");
 const assert=require('node:assert/strict');
 const base=process.env.PHB_TEST_URL;
 if(!base)throw Error('Use dev/ui_browser_smoke.py.');
@@ -36,13 +36,14 @@ function quotePDF(){
   for(const kind of ['Rechnung','Kassenzettel']){
    const job=await enqueue('receipts',kind+'.pdf',{receipt_kind:kind});
    await page.goto(path('/belege?receipt_id='+job.result_id));
-   const frame=page.frameLocator('iframe[title="Rechnungen & Belege"]:not([hidden])');
+   await expect(page).toHaveURL(path("/belege/"+job.result_id));
+   const frame=page.frameLocator('.frame-slot:not([hidden]) > iframe[title="Belegdetails"]:not([hidden])');
    await expect(frame.locator('#receiptWorkflowDialog')).toBeVisible();
-   await frame.locator('#delete').click();
+   await clickInFrame(frame.locator('#delete'));
    const confirm=frame.locator('dialog.phb-messagebox');
-   await confirm.getByRole('button',{name:'Abbrechen',exact:true}).click();
+   await clickInFrame(confirm.getByRole('button',{name:'Abbrechen',exact:true}));
    assert.equal((await jobs()).length,1);await expect(frame.locator('#receiptWorkflowDialog')).toBeVisible();
-   await frame.locator('#delete').click();await confirm.getByRole('button',{name:'Bestätigen',exact:true}).click();
+   await clickInFrame(frame.locator('#delete'));await clickInFrame(confirm.getByRole('button',{name:'Bestätigen',exact:true}));
    await expect(frame.locator('#receiptWorkflowDialog')).not.toBeVisible();
    await expect(page).toHaveURL(path('/belege'));await queueIsEmpty();
    await page.reload();await expect(frame.locator('#receiptWorkflowDialog')).not.toBeVisible();
@@ -50,8 +51,8 @@ function quotePDF(){
   const offer=await enqueue('offers','Angebot.pdf');
   await page.goto(path('/angebote?offer_draft='+offer.result_id));
   const offers=page.frameLocator('iframe[title="Angebote"]:not([hidden])');
-  await offers.locator('#offerDrafts [data-offer-delete]').click();
-  await offers.locator('dialog.phb-messagebox').getByRole('button',{name:'Bestätigen',exact:true}).click();
+  await clickInFrame(offers.locator('#offerDrafts [data-offer-delete]'));
+  await clickInFrame(offers.locator('dialog.phb-messagebox').getByRole('button',{name:'Bestätigen',exact:true}));
   await expect(offers.locator('#offerWorkflowDialog')).not.toBeVisible();await queueIsEmpty();
   const document=await enqueue('documents','Unterlage.txt');
   await page.goto(path('/dokumente?document_id='+document.result_id));
@@ -63,8 +64,8 @@ function quotePDF(){
   assert(manual.ok(),await manual.text());const original=(await manual.json()).id;
   await enqueue('versions','Version.pdf',{offer_id:String(original)});
   await page.goto(path('/angebote?offer_draft='+original));
-  await offers.locator('#offerDrafts [data-version-discard]').click();
-  await offers.locator('dialog.phb-messagebox').getByRole('button',{name:'Bestätigen',exact:true}).click();
+  await clickInFrame(offers.locator('#offerDrafts [data-version-discard]'));
+  await clickInFrame(offers.locator('dialog.phb-messagebox').getByRole('button',{name:'Bestätigen',exact:true}));
   await expect(offers.locator('#offerWorkflowDialog')).not.toBeVisible();await queueIsEmpty();
   assert.deepEqual(errors,[]);
   console.log('PASS delete/cancel invoice and till drafts, clean URLs, no reopening, empty live queue, offer/document deletion and version discard.');

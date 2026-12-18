@@ -1,7 +1,7 @@
 /* Requires Playwright + Chromium and a disposable database. Creates test records. */
 const { chromium } = require("../frontend/node_modules/playwright"),
   assert = require("node:assert/strict");
-const { useFullScale } = require("./browser_helpers.cjs");
+const { useFullScale, clickInFrame } = require("./browser_helpers.cjs");
 const base = process.env.PHB_TEST_URL;
 if (!base) throw Error("Set PHB_TEST_URL to a disposable local app instance.");
 (async () => {
@@ -350,41 +350,40 @@ if (!base) throw Error("Set PHB_TEST_URL to a disposable local app instance.");
     await page.waitForFunction(()=>!new URL(location.href).searchParams.has('loan_id'));
     console.log("loan saved");
     await visit("Rechnungen & Belege");
-    let invoices = page.frameLocator(
-      'iframe[title="Rechnungen & Belege"]:not([hidden])',
+    // Uploads start in a modal on the native receipt page and continue on the receipt subpage.
+    await page.getByRole("button", { name: "Rechnung erfassen", exact: true }).click();
+    const upload = page.frameLocator(
+      'iframe[title="Beleg erfassen oder bearbeiten"]',
     );
-    await invoices.locator("#openReceiptWorkflow").click();
-    await invoices.locator("#upload input[type=file]").setInputFiles({
+    await upload.locator("#upload input[type=file]").setInputFiles({
       name: "UI-Test-Rechnung-" + Date.now() + ".pdf",
       mimeType: "application/pdf",
       buffer: invoicePDF(),
     });
-    await invoices.locator("#receiptUploadButton").click();
-    await page.waitForURL(
-      (url) => url.pathname.endsWith("/belege") && url.searchParams.has("receipt_id"),
-      { timeout: 20000 },
-    );
-    invoices = page.frameLocator(
-      'iframe[title="Rechnungen & Belege"]:not([hidden])',
+    await clickInFrame(upload.locator("#receiptUploadButton"));
+    await page.waitForURL((url) => /\/belege\/\d+$/.test(url.pathname), {
+      timeout: 20000,
+    });
+    const invoices = page.frameLocator(
+      '.frame-slot:not([hidden]) > iframe[title="Belegdetails"]:not([hidden])',
     );
     await invoices.locator("#review").waitFor();
     await invoices.locator("#receiptAssignmentType").selectOption("Betrieb");
     await invoices.locator("#receiptSupplierCompany").selectOption({ label: name });
     await invoices.locator("#review [name=document_date]").fill("2026-10-31");
     await invoices.locator("#review [name=gross_amount]").fill("120,00");
-    await invoices.locator("#book").click();
-    await invoices
-      .locator("dialog.phb-messagebox[open]")
-      .getByRole("button", { name: "Bestätigen", exact: true })
-      .click();
+    await clickInFrame(invoices.locator("#book"));
+    await clickInFrame(
+      invoices
+        .locator("dialog.phb-messagebox[open]")
+        .getByRole("button", { name: "Bestätigen", exact: true }),
+    );
     await invoices
       .locator("#receiptReviewState")
       .filter({ hasText: "Gebucht" })
       .waitFor({ state: "attached" });
-    await invoices.locator("#closeReceiptWorkflow").click();
-    await invoices
-      .locator("#receiptWorkflowDialog")
-      .waitFor({ state: "hidden" });
+    await clickInFrame(invoices.locator("#closeReceiptWorkflow"));
+    await page.waitForURL((url) => url.pathname.endsWith("/belege"));
     assert.equal(
       await page.getByRole("dialog").count(),
       0,
@@ -396,10 +395,11 @@ if (!base) throw Error("Set PHB_TEST_URL to a disposable local app instance.");
     await page.waitForURL((url) => url.pathname.endsWith("/belege"));
     await page.goForward();
     await page.waitForURL("**/kosten");
-    await page
-      .getByRole("textbox", { name: "Darstellung", exact: true })
-      .click();
-    await page.getByRole("option", { name: "Dunkel", exact: true }).click();
+    // The color scheme setting lives under System; set it directly.
+    await page.evaluate(() =>
+      localStorage.setItem("mantine-color-scheme-value", "dark"),
+    );
+    await page.reload();
     assert.equal(
       await page.locator("html").getAttribute("data-mantine-color-scheme"),
       "dark",
@@ -483,7 +483,8 @@ if (!base) throw Error("Set PHB_TEST_URL to a disposable local app instance.");
     const failedView = await browser.newPage();
     failedView.on("pageerror", (e) => errors.push(e.message));
     await failedView.goto(base + "/kosten");
-    await failedView.route("**/belege?*", (route) =>
+    // The receipt overview is native now; a classic framed page covers the load failure.
+    await failedView.route("**/angebote?*", (route) =>
       route.fulfill({
         status: 503,
         contentType: "text/html",
@@ -491,19 +492,19 @@ if (!base) throw Error("Set PHB_TEST_URL to a disposable local app instance.");
       }),
     );
     await failedView
-      .getByRole("link", { name: "Rechnungen & Belege", exact: true })
+      .getByRole("link", { name: "Angebote", exact: true })
       .click();
     await failedView
       .getByText("Ansicht konnte nicht geladen werden", { exact: true })
       .waitFor();
-    await failedView.unroute("**/belege?*");
+    await failedView.unroute("**/angebote?*");
     await failedView
       .getByRole("button", { name: "Erneut laden", exact: true })
       .click();
     await failedView
-      .frameLocator('iframe[title="Rechnungen & Belege"]:not([hidden])')
-      .locator("#openReceiptWorkflow")
-      .waitFor();
+      .frameLocator('iframe[title="Angebote"]:not([hidden])')
+      .locator("#offerList")
+      .waitFor({ state: "attached" });
     await failedView.close();
     const consent = await browser.newPage();
     consent.on("pageerror", (e) => errors.push(e.message));

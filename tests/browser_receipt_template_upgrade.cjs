@@ -16,14 +16,17 @@ if(!base)throw Error('Use dev/ui_browser_smoke.py.');
   for(const legacy of [false,true]) {
     const page=await browser.newPage(),errors=[];
     page.on('pageerror',e=>{errors.push(e.message);console.log('PAGE ERROR: '+e.message);});
-    if(legacy)await page.route('**/belege?**',async route=>{
+    // The subpage loads the classic receipt page; serve it as an older template would.
+    if(legacy)await page.route(url=>/\/belege\/\d+$/.test(new URL(url).pathname)&&new URL(url).searchParams.has('_classic'),async route=>{
       const response=await route.fetch();
       await route.fulfill({response,body:(await response.text()).replace(/<label id="receiptSelfWorkWrap"[^]*?<\/label>/,'').replace(/<button[^>]*id="openTillReceiptWorkflow"[^]*?<\/button>/,'')});
     });
     await page.goto(base+'/p/'+owner+'/belege');
-    const frame=page.frameLocator('iframe[title="Rechnungen & Belege"]:not([hidden])');
-    await expect(frame.locator('.entry[data-id="'+rid+'"]')).toBeVisible();
-    await frame.locator('.entry[data-id="'+rid+'"]').click();
+    const card=page.locator('.receipt-native-card').filter({hasText:'Bestandsbeleg.pdf'});
+    await expect(card).toBeVisible();
+    await card.locator('.receipt-native-open').click();
+    await expect(page).toHaveURL(new RegExp('/belege/'+rid+'$'));
+    const frame=page.frameLocator('.frame-slot:not([hidden]) > iframe[title="Belegdetails"]:not([hidden])');
     await expect(frame.locator('#receiptWorkflowDialog')).toBeVisible();
     await expect(frame.locator('#receiptSelfWork')).toHaveCount(1);
     await expect(frame.locator('#openTillReceiptWorkflow')).toHaveCount(1);

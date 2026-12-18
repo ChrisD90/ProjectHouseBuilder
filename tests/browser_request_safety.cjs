@@ -3,7 +3,7 @@ const {
   chromium,
   expect,
 } = require("../frontend/node_modules/@playwright/test");
-const { skipProjectTour } = require("./browser_helpers.cjs");
+const { skipProjectTour, clickInFrame } = require("./browser_helpers.cjs");
 const assert = require("node:assert/strict");
 const base = process.env.PHB_TEST_URL;
 if (!base) throw Error("Use dev/ui_browser_smoke.py.");
@@ -49,10 +49,19 @@ if (!base) throw Error("Use dev/ui_browser_smoke.py.");
     const url = base + "/p/" + owner + "/belege?receipt_id=" + ident;
     await a.goto(url);
     await b.goto(url);
-    const af = a.frameLocator('iframe[title="Rechnungen & Belege"]'),
-      bf = b.frameLocator('iframe[title="Rechnungen & Belege"]');
-    await expect(af.locator("#receiptWorkflowDialog")).toBeVisible();
-    await expect(bf.locator("#receiptWorkflowDialog")).toBeVisible();
+    // The legacy query link redirects to the receipt subpage.
+    await expect(a).toHaveURL(new RegExp("/belege/" + ident + "$"));
+    await expect(b).toHaveURL(new RegExp("/belege/" + ident + "$"));
+    const detail =
+      '.frame-slot:not([hidden]) > iframe[title="Belegdetails"]:not([hidden])';
+    const af = a.frameLocator(detail),
+      bf = b.frameLocator(detail);
+    await expect(af.locator("#review")).toBeVisible();
+    await expect(bf.locator("#review")).toBeVisible();
+    for (const frame of [af, bf])
+      await frame
+        .locator("#receiptNotesDetails summary")
+        .evaluate((n) => n.click());
     await bf
       .locator("#review textarea[name=notes]")
       .fill("Gespeichert in Tab B");
@@ -61,7 +70,7 @@ if (!base) throw Error("Use dev/ui_browser_smoke.py.");
         r.url().includes("/api/receipts/" + ident) &&
         r.request().method() === "PATCH",
     );
-    await bf.locator("#saveReceiptDraft").click();
+    await clickInFrame(bf.locator("#saveReceiptDraft"));
     const saved = await saving;
     assert.equal(
       saved.status(),
@@ -81,7 +90,7 @@ if (!base) throw Error("Use dev/ui_browser_smoke.py.");
     await af
       .locator("#review textarea[name=notes]")
       .fill("Meine ungespeicherten Angaben in Tab A");
-    await af.locator("#saveReceiptDraft").click();
+    await clickInFrame(af.locator("#saveReceiptDraft"));
     const conflict = a.locator("#phbRequestNotice");
     await expect(conflict).toBeVisible();
     await expect(conflict).toContainText("Gespeichert in Tab B");
@@ -92,7 +101,7 @@ if (!base) throw Error("Use dev/ui_browser_smoke.py.");
       "Meine ungespeicherten Angaben in Tab A",
     );
     // Explicitly selecting a conflicting field is required to overwrite it.
-    await af.locator("#saveReceiptDraft").click();
+    await clickInFrame(af.locator("#saveReceiptDraft"));
     await expect(conflict).toBeVisible();
     await expect(conflict.locator("input[type=checkbox]")).not.toBeChecked();
     await conflict.locator("input[type=checkbox]").check();
@@ -213,11 +222,12 @@ if (!base) throw Error("Use dev/ui_browser_smoke.py.");
     await expect(a.locator("#phbRequestNotice")).toHaveCount(0);
     // Filter restoration is scoped to this project and survives a complete reload.
     await b.goto(base + "/p/" + owner + "/belege");
-    await bf.locator("#receiptSearch").fill("Konflikt");
+    const search = b.getByPlaceholder("Rechnung suchen");
+    await search.fill("Konflikt");
     await b.reload();
-    await expect(bf.locator("#receiptSearch")).toHaveValue("Konflikt");
+    await expect(search).toHaveValue("Konflikt");
     await b.goto(base + "/p/1/belege");
-    await expect(bf.locator("#receiptSearch")).toHaveValue("");
+    await expect(search).toHaveValue("");
     console.log(
       "PASS stale-tab conflict preserves input, repeated payment is single, filters persist per project.",
     );
