@@ -1,4 +1,5 @@
 const {chromium,expect}=require('../frontend/node_modules/@playwright/test');
+const { useFullScale, skipProjectTour } = require("./browser_helpers.cjs");
 const assert=require('node:assert/strict');
 const base=process.env.PHB_TEST_URL;
 if(!base)throw Error('Use dev/ui_browser_smoke.py.');
@@ -6,8 +7,9 @@ if(!base)throw Error('Use dev/ui_browser_smoke.py.');
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
  try {
   const page=await browser.newPage({locale:'de-DE',viewport:{width:1280,height:1000}}),errors=[];
+  await useFullScale(page);
   page.on('pageerror',e=>errors.push(e.message));
-  const owner=(await(await page.request.post(base+'/api/projects',{data:{title:'Kassenzettel-Workflow'}})).json()).project.id;
+  const owner=(await(await page.request.post(base+'/api/projects',{data:{title:'Kassenzettel-Workflow'}})).json()).project.id;await skipProjectTour(page.request,base,owner);
   const headers={'X-PHB-Project':String(owner)};
   await page.goto(base+'/p/'+owner+'/belege');
   const frame=page.frameLocator('iframe[title="Rechnungen & Belege"]:not([hidden])');

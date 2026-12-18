@@ -206,7 +206,8 @@ if (!base) throw Error("Use dev/ui_browser_smoke.py.");
     await expect(guidePopover).toContainText("API-Kosten im Standardmodus");
     const popoverBox = await guidePopover.boundingBox();
     assert.ok(popoverBox && popoverBox.y >= 15);
-    assert.ok(popoverBox.y + popoverBox.height <= 465);
+    // Fully inside the 480px viewport; the 16px layout margin shrinks to ~10px at 80% UI zoom.
+    assert.ok(popoverBox.y + popoverBox.height <= 472);
     const guideViewport = guidePopover.locator(".mantine-ScrollArea-viewport");
     await expect(guideViewport).toHaveCount(1);
     assert.equal(
@@ -258,8 +259,9 @@ if (!base) throw Error("Use dev/ui_browser_smoke.py.");
       .check();
     let release;
     const gate = new Promise((resolve) => (release = resolve));
-    await page.route("**/api/self-work/ai/consult", async (route) => {
-      await gate;
+    // AI calls run as queued jobs; hold the job creation to observe the busy dialog.
+    await page.route("**/api/ai-actions", async (route) => {
+      if (route.request().method() === "POST") await gate;
       await route.continue();
     });
     await ai

@@ -1,4 +1,5 @@
 const {chromium,expect}=require('../frontend/node_modules/@playwright/test');
+const { skipProjectTour, useFullScale } = require("./browser_helpers.cjs");
 const assert=require('node:assert/strict');
 const base=process.env.PHB_TEST_URL;
 if(!base)throw Error('Use dev/ui_browser_smoke.py.');
@@ -6,7 +7,9 @@ if(!base)throw Error('Use dev/ui_browser_smoke.py.');
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
  try{
   const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await useFullScale(page);
   const owner=(await(await page.request.post(base+'/api/projects',{data:{title:'Dialognavigation'}})).json()).project.id;
+  await skipProjectTour(page.request,base,owner);
   const headers={'X-PHB-Project':String(owner)};
   const path=p=>base+'/p/'+owner+p;
   async function post(url,data){const response=await page.request.post(base+url,{headers,data});assert(response.ok(),await response.text());return response.json();}
@@ -74,8 +77,8 @@ if(!base)throw Error('Use dev/ui_browser_smoke.py.');
   for(const [route,title,dialog,close,key,id] of [
    ['/angebote','Angebote','#offerEditDialog','#closeOfferEdit','offer_id',offer.id],
    ['/finanzierung','Kredite & Eigenkapital','#loanDialog','#closeLoan','loan_id',loan],
-   ['/','Projektkalender','#overlay','#closeTask','task_id',task],
-   ['/','Projektkalender','#phaseDialog','#closePhaseDialog','phase_id',phase],
+   ['/','Kalender','#overlay','#closeTask','task_id',task],
+   ['/','Kalender','#phaseDialog','#closePhaseDialog','phase_id',phase],
   ]){
    await page.goto(path(route+'?'+key+'='+id));
    const frame=page.frameLocator('iframe[title="'+title+'"]:not([hidden])');

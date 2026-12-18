@@ -1,4 +1,5 @@
 const {chromium,expect}=require('../frontend/node_modules/@playwright/test');
+const { skipProjectTour, useFullScale } = require("./browser_helpers.cjs");
 const assert=require('node:assert/strict');
 const base=process.env.PHB_TEST_URL;
 if(!base)throw Error('Use dev/ui_browser_smoke.py.');
@@ -13,8 +14,10 @@ function quotePDF(){
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
  const page=await browser.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));
+ await useFullScale(page);
  try{
   const owner=(await(await page.request.post(base+'/api/projects',{data:{title:'Upload löschen'}})).json()).project.id;
+  await skipProjectTour(page.request,base,owner);
   const headers={'X-PHB-Project':String(owner)};
   const path=value=>base+'/p/'+owner+value;
   const jobs=async()=>(await(await page.request.get(base+'/api/import-jobs',{headers})).json()).jobs;

@@ -1,6 +1,6 @@
 const {chromium,expect}=require('../frontend/node_modules/@playwright/test');
 const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
-const {skipProjectTour}=require('./browser_helpers.cjs');
+const {skipProjectTour, useFullScale}=require('./browser_helpers.cjs');
 const base=process.env.PHB_TEST_URL;
 (async()=>{
  const folder=fs.mkdtempSync(path.join(os.tmpdir(),'phb-inbox-browser-'));
@@ -10,6 +10,7 @@ const base=process.env.PHB_TEST_URL;
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
  try{
   const page=await browser.newPage({locale:'de-DE',viewport:{width:1440,height:1000}}),errors=[];page.setDefaultTimeout(12000);page.on('pageerror',e=>errors.push(e.message));
+  await useFullScale(page);
   const owner=(await(await page.request.post(base+'/api/projects',{data:{title:'Dokumenteneingang prüfen'}})).json()).project.id,headers={'X-PHB-Project':String(owner)};
   await skipProjectTour(page.request,base,owner);
   const trigger=()=>page.getByRole('button',{name:/^Dokumenteneingang(?::|$)/});
@@ -27,7 +28,7 @@ const base=process.env.PHB_TEST_URL;
   const doc=page.getByRole('dialog',{name:'Dokument pflegen',exact:true});await expect(doc).toBeVisible({timeout:30000});await doc.getByRole('button',{name:'Schließen',exact:true}).click();
   write('Neu.txt','Neue Unterlage');await trigger().click();await inbox.getByRole('button',{name:'Jetzt prüfen',exact:true}).click();await expect(trigger()).toHaveAccessibleName('Dokumenteneingang: 1');
   await inbox.getByRole('button',{name:'Aus Eingang ausblenden: Neu.txt',exact:true}).click();await expect(trigger()).toHaveAccessibleName('Dokumenteneingang');await inbox.getByRole('checkbox',{name:'Ausgeblendete anzeigen',exact:true}).check();await inbox.getByRole('button',{name:'Wieder anzeigen: Neu.txt',exact:true}).click();await expect(trigger()).toHaveAccessibleName('Dokumenteneingang: 1');
-  await inbox.getByRole('button',{name:'Schließen',exact:true}).click();await page.locator('#app-navigation').getByRole('link',{name:'Daten & Sicherung',exact:true}).click();const dataFrame=page.frameLocator('iframe[title="Daten & Sicherung"]:not([hidden])');await dataFrame.locator('#documentInboxSettings').click();await expect(settings).toBeVisible();await expect(settings.getByRole('textbox',{name:'Eingangsordner',exact:true})).toHaveValue(folder);
+  await inbox.getByRole('button',{name:'Schließen',exact:true}).click();await page.locator('#app-navigation').getByRole('link',{name:'Daten & Backups',exact:true}).click();const dataFrame=page.frameLocator('iframe[title="Daten & Backups"]:not([hidden])');await dataFrame.locator('#documentInboxSettings').click();await expect(settings).toBeVisible();await expect(settings.getByRole('textbox',{name:'Eingangsordner',exact:true})).toHaveValue(folder);
   let nativeCalls=0,releaseNative;const nativeGate=new Promise(resolve=>releaseNative=resolve);
   await page.route('**/api/document-inbox/native-folder',async route=>{
    nativeCalls++;assert.equal(route.request().method(),'POST');

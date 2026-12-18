@@ -1,5 +1,6 @@
 /* Mutates only the disposable project specified in PHB_TEST_URL. No real AI calls. */
 const { chromium } = require("../frontend/node_modules/playwright");
+const { useFullScale } = require("./browser_helpers.cjs");
 const assert = require("node:assert/strict");
 const base = process.env.PHB_TEST_URL;
 if (!base) throw Error("PHB_TEST_URL must point to a disposable project.");
@@ -15,6 +16,7 @@ if (!base) throw Error("PHB_TEST_URL must point to a disposable project.");
   try {
     const page = await browser.newPage({ locale: "de-DE" }),
       errors = [];
+    await useFullScale(page);
     page.on("pageerror", (e) => errors.push(e.message));
     const token = Date.now();
     await page.route("**/api/ai/status", (r) =>
@@ -126,7 +128,7 @@ if (!base) throw Error("PHB_TEST_URL must point to a disposable project.");
       .getByRole("button", { name: "Schließen", exact: true })
       .click();
     await page
-      .getByRole("link", { name: "To-dos & Notizen", exact: true })
+      .getByRole("link", { name: "To-Dos & Notizen", exact: true })
       .click();
     await page
       .getByRole("checkbox", { name: "Erledigte anzeigen", exact: true })
@@ -375,7 +377,7 @@ if (!base) throw Error("PHB_TEST_URL must point to a disposable project.");
     await edit.waitFor();
     await edit.getByRole("button", { name: "Schließen", exact: true }).click();
     await page
-      .getByRole("link", { name: "To-dos & Notizen", exact: true })
+      .getByRole("link", { name: "To-Dos & Notizen", exact: true })
       .click();
     await page.getByRole("button", { name: "Neue Notiz", exact: true }).click();
     await page

@@ -75,8 +75,9 @@ const base = process.env.PHB_TEST_URL;
     const legacy=await page.request.post(base+'/api/tasks',{headers,data:{code:'ALT-1',name:'Vorhandenes Arbeitspaket',trade:trades[0].name,duration:1}});
     assert.equal(legacy.status(),201,await legacy.text()); const task=await legacy.json();
     await page.goto(base+'/p/'+owner+'/?task_id='+task.id);
-    const frame=page.frameLocator('iframe[title="Projektkalender"]');await expect(frame.locator('#overlay')).toBeVisible();
-    await frame.locator('#closeTask').click();await expect(page.getByRole('heading',{name:'Projektkalender',exact:true})).toBeVisible();
+    const frame=page.frameLocator('iframe[title="Kalender"]');await expect(frame.locator('#overlay')).toBeVisible();
+    // Pointer clicks are misplaced inside iframes of the zoomed shell; fire the click directly.
+    await frame.locator('#closeTask').dispatchEvent('click');await expect(page.getByRole('heading',{name:'Projektkalender',exact:true})).toBeVisible();
     assert.deepEqual(errors,[]);
     console.log('PASS native calendar create/edit/delete, times/trades, search, week navigation, persistence, dark/mobile, project isolation and preserved legacy deep links.');
   } finally { await browser.close(); }

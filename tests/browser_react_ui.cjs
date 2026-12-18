@@ -1,6 +1,7 @@
 /* Requires Playwright + Chromium and a disposable database. Creates test records. */
 const { chromium } = require("../frontend/node_modules/playwright"),
   assert = require("node:assert/strict");
+const { useFullScale } = require("./browser_helpers.cjs");
 const base = process.env.PHB_TEST_URL;
 if (!base) throw Error("Set PHB_TEST_URL to a disposable local app instance.");
 (async () => {
@@ -17,6 +18,7 @@ if (!base) throw Error("Set PHB_TEST_URL to a disposable local app instance.");
     const page = await browser.newPage({ locale: "de-DE" }),
       errors = [],
       requests = [];
+    await useFullScale(page);
     page.on("pageerror", (e) => errors.push(e.message));
     page.on("request", (r) =>
       requests.push({
@@ -28,7 +30,7 @@ if (!base) throw Error("Set PHB_TEST_URL to a disposable local app instance.");
     await page.goto(base + "/p/1/?legacy_schedule=1");
     await page.waitForFunction(() => !!window.PHBReactBridge);
     await page
-      .frameLocator('iframe[title="Projektkalender"]')
+      .frameLocator('iframe[title="Kalender"]')
       .locator("#count")
       .waitFor();
     await page.evaluate(() => {
@@ -44,7 +46,7 @@ if (!base) throw Error("Set PHB_TEST_URL to a disposable local app instance.");
       .click();
     for (let i = 0; i < 2; i++)
       for (const name of [
-        "To-dos & Notizen",
+        "To-Dos & Notizen",
         "Stammdaten",
         "Kosten & Budget",
         "Energetische Planung",
@@ -52,8 +54,8 @@ if (!base) throw Error("Set PHB_TEST_URL to a disposable local app instance.");
         "Rechnungen & Belege",
         "Kredite & Eigenkapital",
         "Dokumente",
-        "Daten & Sicherung",
-        "Projektkalender",
+        "Daten & Backups",
+        "Kalender",
       ]) {
         await visit(name);
         assert(
@@ -313,9 +315,9 @@ if (!base) throw Error("Set PHB_TEST_URL to a disposable local app instance.");
     await page.getByRole("dialog").waitFor({ state: "hidden" });
     console.log("background document review passed");
 
-    await visit("Projektkalender");
+    await visit("Kalender");
     await page.goto(base + "/p/1/?legacy_schedule=1");
-    const plan = page.frameLocator('iframe[title="Projektkalender"]');
+    const plan = page.frameLocator('iframe[title="Kalender"]');
     await plan.locator('[data-schedule-view="gantt"]').click();
     await plan.locator("#newTask").click();
     await plan.locator("#taskForm [name=name]").fill("Browser-Arbeitspaket");

@@ -1,4 +1,5 @@
 const {chromium,expect}=require('../frontend/node_modules/@playwright/test');
+const { useFullScale, skipProjectTour } = require("./browser_helpers.cjs");
 const assert=require('node:assert/strict');
 const base=process.env.PHB_TEST_URL;
 if(!base)throw Error('Use dev/ui_browser_smoke.py.');
@@ -6,7 +7,8 @@ if(!base)throw Error('Use dev/ui_browser_smoke.py.');
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
  try{
   const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
-  const owner=(await(await page.request.post(base+'/api/projects',{data:{title:'Offene Finanzierungszuordnung'}})).json()).project.id;
+  await useFullScale(page);
+  const owner=(await(await page.request.post(base+'/api/projects',{data:{title:'Offene Finanzierungszuordnung'}})).json()).project.id;await skipProjectTour(page.request,base,owner);
   const headers={'X-PHB-Project':String(owner)};
   async function post(path,data){const r=await page.request.post(base+path,{headers,data});assert(r.ok(),await r.text());return r.json();}
   const equity=(await post('/api/financing/equity',{name:'Baukonto',opening_balance:500,reserve:0})).id;

@@ -22,6 +22,10 @@ if (!base) throw Error("Use dev/funding_plan_browser_smoke.py.");
       }),
       errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
+    // "Förderung planen" is offered only while ChatGPT sharing is active.
+    await page.route("**/api/ai/status", (r) =>
+      r.fulfill({ json: { sharing: true, connected: true, credits_acknowledged: true } }),
+    );
     await page.route("**/api/ai/models", (r) =>
       r.fulfill({ json: { models: [{ slug: "test", title: "Testmodell" }] } }),
     );

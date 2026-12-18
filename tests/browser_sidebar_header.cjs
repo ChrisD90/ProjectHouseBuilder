@@ -1,5 +1,6 @@
 const {chromium,expect}=require('../frontend/node_modules/@playwright/test');
 const assert=require('node:assert/strict');
+const {skipProjectTour}=require('./browser_helpers.cjs');
 const base=process.env.PHB_TEST_URL;
 if(!base)throw Error('Use dev/ui_browser_smoke.py.');
 (async()=>{
@@ -8,7 +9,7 @@ if(!base)throw Error('Use dev/ui_browser_smoke.py.');
   const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   const title='Unser Sanierungsprojekt mit einem besonders langen Projektnamen für die Prüfung der Kopfzeile';
-  const owner=(await(await page.request.post(base+'/api/projects',{data:{title}})).json()).project.id;
+  const owner=(await(await page.request.post(base+'/api/projects',{data:{title}})).json()).project.id;await skipProjectTour(page.request,base,owner);
   await page.goto(base+'/');
   await expect(page.getByRole('heading',{name:'Deine Projekte',exact:true})).toBeVisible();
   await expect(page.getByRole('button',{name:'Abmelden',exact:true})).toHaveCount(0);
@@ -24,33 +25,37 @@ if(!base)throw Error('Use dev/ui_browser_smoke.py.');
   await expect(nav.getByText(title,{exact:true})).toHaveCount(0);
   async function checkControls(){
    await expect.poll(()=>nav.evaluate(n=>Math.abs(n.getBoundingClientRect().x))).toBeLessThan(1);
-   const home=await top.getByRole('link',{name:'Alle Projekte',exact:true}).boundingBox();
+   const home=await top.getByRole('link',{name:/Alle Projekte$/}).boundingBox();
    const toggle=await top.getByRole('button').boundingBox(),bounds=await nav.boundingBox();
    assert(home&&toggle&&bounds);
-   assert(home.x+home.width<=toggle.x&&Math.abs(home.y-toggle.y)<2,'Home und Einklappen müssen in einer Zeile nebeneinander liegen.');
+   assert(home.x+home.width<=toggle.x&&Math.abs(home.y+home.height/2-toggle.y-toggle.height/2)<2,'Home und Einklappen müssen in einer Zeile nebeneinander liegen.');
    assert(home.x>=bounds.x-1&&toggle.x+toggle.width<=bounds.x+bounds.width+1,'Die obere Leiste muss in die Sidebar passen: '+JSON.stringify({home,toggle,bounds}));
   }
   await checkControls();
   for(const mode of ['Hell','Dunkel']){
-   await header.getByRole('textbox',{name:'Darstellung',exact:true}).click();
-   await page.getByRole('option',{name:mode,exact:true}).click();
+   // The color scheme moved from the header to system settings; set it as the app stores it.
+   await page.evaluate(value=>localStorage.setItem('mantine-color-scheme-value',value),mode==='Dunkel'?'dark':'light');await page.reload();
+   await expect(page.locator('html')).toHaveAttribute('data-mantine-color-scheme',mode==='Dunkel'?'dark':'light');
+   await frame.locator('.project-calendar-panel').evaluate(()=>window.sidebarSentinel='retained');
    await top.getByRole('button',{name:'Sidebar einklappen',exact:true}).click();
    await expect(nav).toHaveAttribute('data-collapsed','true');
    await checkControls();
    await expect(top.getByRole('button',{name:'Sidebar ausklappen',exact:true})).toHaveAttribute('aria-expanded','false');
-   const center=await nav.getByRole('link',{name:'Projektkalender',exact:true}).evaluate(n=>{
+   const center=await nav.getByRole('link',{name:'Kalender',exact:true}).evaluate(n=>{
     const link=n.getBoundingClientRect(),icon=n.querySelector('svg').getBoundingClientRect();return Math.abs(link.x+link.width/2-icon.x-icon.width/2);
    });assert(center<2,'Die Symbole müssen im eingeklappten Menü zentriert sein.');
    await page.screenshot({path:'/tmp/phb-sidebar-'+mode+'-collapsed.png'});
    assert.equal(await frame.locator('.project-calendar-panel').evaluate(()=>window.sidebarSentinel),'retained');
    await nav.getByRole('link',{name:'Kosten & Budget',exact:true}).click();
-   await nav.getByRole('link',{name:'Projektkalender',exact:true}).click();
+   await nav.getByRole('link',{name:'Kalender',exact:true}).click();
    await expect(frame.locator('.project-calendar-panel')).toBeVisible();
    await expect(nav).toHaveAttribute('data-collapsed','true');
    await top.getByRole('button',{name:'Sidebar ausklappen',exact:true}).click();
    await expect(nav).toHaveAttribute('data-collapsed','false');await checkControls();
    const logo=await header.locator('.brand-logo:visible').boundingBox(),name=await header.locator('.header-project-title').boundingBox();
-   assert(logo.width>200&&name.x>=logo.x+logo.width,'Größeres Logo und Projektname müssen nebeneinander stehen.');
+   // The logo is 200px wide in CSS; the app scales its interface by --phb-ui-zoom (default 0.8).
+   const zoom=await page.evaluate(()=>Number(getComputedStyle(document.documentElement).getPropertyValue('--phb-ui-zoom'))||1);
+   assert(logo.width>=200*zoom-1&&name.x>=logo.x+logo.width,'Größeres Logo und Projektname müssen nebeneinander stehen.');
    await page.screenshot({path:'/tmp/phb-sidebar-'+mode+'-expanded.png'});
   }
   await top.getByRole('button',{name:'Sidebar einklappen',exact:true}).click();
@@ -71,7 +76,7 @@ if(!base)throw Error('Use dev/ui_browser_smoke.py.');
    await page.screenshot({path:'/tmp/phb-sidebar-width-'+width+'.png'});
   }
   await page.setViewportSize({width:1280,height:900});
-  await top.getByRole('link',{name:'Alle Projekte',exact:true}).click();
+  await top.getByRole('link',{name:/Alle Projekte$/}).click();
   await expect(page).toHaveURL(base+'/');
   await expect(page.getByRole('heading',{name:'Deine Projekte',exact:true})).toBeVisible();
   assert.deepEqual(errors,[]);

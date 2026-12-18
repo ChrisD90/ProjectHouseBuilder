@@ -1,4 +1,5 @@
 const {chromium,expect}=require('../frontend/node_modules/@playwright/test');
+const { skipProjectTour, useFullScale } = require("./browser_helpers.cjs");
 const assert=require('node:assert/strict');
 const base=process.env.PHB_TEST_URL;
 if(!base)throw Error('Use dev/ui_browser_smoke.py.');
@@ -6,8 +7,10 @@ if(!base)throw Error('Use dev/ui_browser_smoke.py.');
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
  try{
   const page=await browser.newPage({viewport:{width:1280,height:1000}}),errors=[];
+  await useFullScale(page);
   page.on('pageerror',e=>errors.push(e.message));
   const owner=(await(await page.request.post(base+'/api/projects',{data:{title:'Finanzierungsbelege'}})).json()).project.id;
+  await skipProjectTour(page.request,base,owner);
   const headers={'X-PHB-Project':String(owner)};
   async function post(path,data){const r=await page.request.post(base+path,{headers,data});assert(r.ok(),await r.text());return r.json();}
   const equity=(await post('/api/financing/equity',{name:'Baukonto',opening_balance:500,reserve:0})).id;
@@ -37,7 +40,7 @@ if(!base)throw Error('Use dev/ui_browser_smoke.py.');
   await expect(overview.locator('tbody tr')).toHaveCount(1);
   await expect(overview.getByRole('columnheader',{name:'Aus diesem Kredit',exact:true})).toBeVisible();
   await expect(overview.locator('tbody tr td').nth(5)).toContainText('20,00');
-  await expect(overview.getByRole('link',{name:'Original ansehen'})).toHaveAttribute('href','/api/receipts/'+first+'/preview?project_id='+owner);
+  await expect(overview.getByRole('link',{name:'Original ansehen'})).toHaveAttribute('href','/api/receipts/'+first+'/preview?project_id='+owner+'#view=FitH&zoom=page-width');
   await overview.getByRole('button',{name:'Schließen',exact:true}).click();
   const equityButton=frame.locator('[data-receipt-source="equity"][data-account-id="'+equity+'"]');
   await expect(equityButton).toHaveAccessibleName('Zugeordnete Rechnungen & Belege: 2');

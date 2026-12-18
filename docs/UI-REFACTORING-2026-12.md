@@ -162,13 +162,47 @@ Two places assumed that the topmost dialog is also the last one in the document:
 - The Python suite (652 tests) passes on `main` and on this branch since the test fixes
   from `main` were merged.
 - One request returns 404 on every page load, also on `main`.
-- Browser tests still failing on `main` and on this branch, at the same step:
-  `schedule_calendar`, `work_dialogs`, `request_safety` and `recovery_state` drive the
-  retained iframe pages (old schedule view, offers, receipts) whose markup changed;
-  `project_calendar` ends with an old `?task_id=` deep link that the React calendar no
-  longer opens (self-work still links to it).
-- `self_work` stops at a popover position check in the ChatGPT model guide,
-  `funding_plans` needs a connected ChatGPT account, `project_documents` checks a card
-  height and `dashboard` looks for a removed "Übersicht anpassen" button.
-- `sidebar_header` looks for a removed "Alle Projekte" link and `react_ui` for the old
-  iframe calendar.
+- **Product bug (on `main`): queued ChatGPT actions are rejected.** `runAIAction`
+  (`frontend/src/ai-action.ts`) posts `{action, payload, target, title}`, but
+  `POST /api/ai-actions` calls `_ai_request_required()`, which reads `plan_only` from the
+  top level of the request. `plan_only` is only inside `payload`, so every queued action
+  (self-work consult/plan, funding check, glossary explanation) ends in 403 "Vor der
+  KI-Nutzung bestätigen …". No Python test covers the enqueue endpoint. Not fixed here.
+
+### Browser test maintenance
+
+Updated tests (stale against `main`, not regressions of this branch):
+
+- Navigation labels: "Kalender", "Daten & Backups", "Unterlagen", "To-Dos & Notizen";
+  the project card opens `/p/<id>/uebersicht`; the home link is named "Home · Alle Projekte".
+- New projects start the welcome tour, whose modal covers every page. Tests call
+  `skipProjectTour()` from `tests/browser_helpers.cjs` after creating a project.
+- The color scheme switch moved to System; tests set `mantine-color-scheme-value` in
+  `localStorage` and reload.
+- The compact density zooms the shell to 80 %. Playwright then misplaces pointer clicks
+  inside the legacy iframes (real mouse input hits correctly). Tests that click inside
+  iframes call `useFullScale()` (density "comfortable") or use `dispatchEvent('click')`.
+  Pixel sizes are compared as layout sizes (`offsetHeight`), not zoomed boxes.
+- Smaller changes: the PDF preview link carries `#view=FitH&zoom=page-width`, a confirmed
+  drawdown asks for the amount in a second prompt, the dashboard drag waits until the new
+  tile has rendered (it was flaky on `main`), queued AI actions are gated on
+  `/api/ai-actions`, and the AI status is mocked where "Förderung planen" needs it.
+- The old `?task_id=` / `?phase_id=` deep links still open the retained editor; the iframe
+  is now titled "Kalender".
+
+Passing again: sidebar_header, dashboard, project_calendar, project_documents,
+project_backups, project_start, multi_projects, list_sorting, credit_activity,
+financing_receipts, schedule_calendar.
+
+Still failing, on `main` as well, because the flows were rebuilt on `main`:
+
+- Receipts open as the subpage `/belege/<id>` (`?receipt_id=` redirects there) instead of
+  the iframe dialog `#receiptWorkflowDialog`: dialog_navigation, document_inbox,
+  import_deletion, native_receipts, receipt_attribution, receipt_entry, receipt_kinds,
+  receipt_phase_ui, receipt_subpage, receipt_template_upgrade, request_safety,
+  till_receipts, unassigned_financing, unpaid_receipts, self_work_upload, recovery_state.
+- Offers open as the subpage `/angebote/<id>` with the iframe "Angebotsdetails"; the form
+  also gained tax-rate fields: offer_editor (layout check), offer_extensions,
+  offer_panels, project_lifecycle, project_work_funding, work_dialogs, react_ui.
+- `funding_plans`: the planning dialog became a step wizard; `self_work`: blocked by the
+  AI queue bug above.

@@ -1,11 +1,14 @@
 const {chromium,expect}=require('../frontend/node_modules/@playwright/test');
+const { skipProjectTour, useFullScale } = require("./browser_helpers.cjs");
 const assert=require('node:assert/strict');
 const base=process.env.PHB_TEST_URL;
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
  try{
   const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];page.on('pageerror',error=>errors.push(error.message));
+  await useFullScale(page);
   const owner=(await(await page.request.post(base+'/api/projects',{data:{title:'Kreditverlauf'}})).json()).project.id,headers={'X-PHB-Project':String(owner)};
+  await skipProjectTour(page.request,base,owner);
   async function api(method,path,data){const r=await page.request[method](base+path,{headers,data});assert(r.ok(),await r.text());return r.json();}
   const first=(await api('post','/api/financing/loans',{name:'Baukredit',principal:1000,interest_rate:3,monthly_payment:10})).id;
   const second=(await api('post','/api/financing/loans',{name:'Dachkredit',principal:500,interest_rate:3,monthly_payment:10})).id;
@@ -23,6 +26,8 @@ const base=process.env.PHB_TEST_URL;
   await expect(frame.locator('[data-credit-activity="event:'+manual+'"]')).toBeVisible();
   const drawdown=frame.locator('[data-credit-activity="drawdown:'+draft.id+'"]');await expect(drawdown).toContainText('Eingereicht');
   await drawdown.getByRole('button',{name:'Auszahlung eingegangen',exact:true}).click();const prompt=frame.locator('dialog.phb-messagebox');await prompt.getByRole('textbox').fill('2026-11-04');await prompt.getByRole('button',{name:'Übernehmen',exact:true}).click();
+  // Second prompt: actual amount, prefilled with the open remainder.
+  await expect(prompt).toContainText('Tatsächlich ausgezahlter Betrag');await prompt.getByRole('button',{name:'Übernehmen',exact:true}).click();
   await expect(drawdown).toContainText('Ausgezahlt');await expect(firstCard.locator('.loan-drawdown-count')).toHaveText('2 Abrufe');
   await drawdown.locator('summary').click();await expect(drawdown.locator('.credit-linked-usages')).toContainText('Fachbetrieb');await expect(drawdown.locator('.credit-linked-usages')).toContainText('100,00');
   assert.equal((await api('get','/api/receipts')).receipts.find(r=>r.id===rid).paid_amount,100);
@@ -39,7 +44,7 @@ const base=process.env.PHB_TEST_URL;
   assert(await frame.locator('body').evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   await frame.locator('#creditHistoryLoanFilter').selectOption('');const usageRow=frame.locator('[data-credit-activity^="usage:"]');await usageRow.getByRole('button',{name:'Verwendung zurücknehmen',exact:true}).click();await prompt.getByRole('button',{name:'Bestätigen',exact:true}).click();await expect(usageRow).toContainText('Zurückgenommen');await expect(secondCard.locator('.loan-drawdown-count')).toHaveText('1 Abruf');
   assert.equal((await api('get','/api/financing')).loans.find(l=>l.id===second).balance.unallocated_drawn,200);
-  const other=(await(await page.request.post(base+'/api/projects',{data:{title:'Anderes Projekt'}})).json()).project.id;await page.goto(base+'/p/'+other+'/finanzierung');await expect(frame.locator('#creditHistory')).toContainText('Noch keine Kreditvorgänge');
+  const other=(await(await page.request.post(base+'/api/projects',{data:{title:'Anderes Projekt'}})).json()).project.id;await skipProjectTour(page.request,base,other);await page.goto(base+'/p/'+other+'/finanzierung');await expect(frame.locator('#creditHistory')).toContainText('Noch keine Kreditvorgänge');
   assert.deepEqual(errors,[]);console.log('PASS unified credit entry/history, selected loans, manual counts, no double counting on bank confirmation, nested payments, preserved balances, filters, reversal, themes/mobile and project separation.');
  }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exit(1);});

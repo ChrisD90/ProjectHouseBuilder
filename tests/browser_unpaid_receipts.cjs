@@ -1,11 +1,13 @@
 const {chromium,expect}=require('../frontend/node_modules/@playwright/test');
+const { useFullScale, skipProjectTour } = require("./browser_helpers.cjs");
 const assert=require('node:assert/strict');
 const base=process.env.PHB_TEST_URL;
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
  try{
   const page=await browser.newPage({locale:'de-DE',viewport:{width:1440,height:1000}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
-  const owner=(await(await page.request.post(base+'/api/projects',{data:{title:'Offene Rechnungen'}})).json()).project.id,headers={'X-PHB-Project':String(owner)};
+  await useFullScale(page);
+  const owner=(await(await page.request.post(base+'/api/projects',{data:{title:'Offene Rechnungen'}})).json()).project.id,headers={'X-PHB-Project':String(owner)};await skipProjectTour(page.request,base,owner);
   async function api(method,path,data){const r=await page.request[method](base+path,{headers,data});assert(r.ok(),await r.text());return r.json();}
   async function receipt(name,paid=0,book=true){
    const r=await page.request.post(base+'/api/receipts',{headers,multipart:{analysis_mode:'none',file:{name:name+'.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\n'+name)}}});assert(r.ok(),await r.text());const id=(await r.json()).id;
@@ -48,7 +50,7 @@ const base=process.env.PHB_TEST_URL;
   await frame.locator('#list').screenshot({path:'/tmp/phb-receipt-footer-date.png'});
   await page.getByRole('button',{name:'Offene Rechnungen: 1',exact:true}).click();await modal.getByRole('button',{name:'Rechnung R-teilweise bezahlen',exact:true}).click();await expect(frame.locator('#receiptPaymentsPanel')).toBeVisible();
   await frame.locator('#submitReceiptPayment').click();await frame.locator('dialog.phb-messagebox').getByRole('button',{name:'Bestätigen',exact:true}).click();await expect(page.getByRole('button',{name:/Offene Rechnungen:/})).toHaveCount(0);await expect(frame.locator('#receiptPaymentMessage')).toHaveText('Gespeichert. Zahlungsstand aktualisiert.');await frame.locator('#closeReceiptWorkflow').click();
-  const other=(await(await page.request.post(base+'/api/projects',{data:{title:'Anderes Projekt'}})).json()).project.id;await page.goto(base+'/p/'+other+'/belege');await expect(page.getByRole('button',{name:/Offene Rechnungen:/})).toHaveCount(0);
+  const other=(await(await page.request.post(base+'/api/projects',{data:{title:'Anderes Projekt'}})).json()).project.id;await skipProjectTour(page.request,base,other);await page.goto(base+'/p/'+other+'/belege');await expect(page.getByRole('button',{name:/Offene Rechnungen:/})).toHaveCount(0);
   const english=await browser.newContext({locale:'en-US'}),englishPage=await english.newPage();await englishPage.goto(base+'/p/'+owner+'/belege');
   const englishFrame=englishPage.frameLocator('iframe[title="Rechnungen & Belege"]:not([hidden])');await expect(englishFrame.locator('.entry[data-id="'+unpaid+'"] .receipt-card-date')).toHaveText('11/04/2026');await english.close();
   const mixed=await browser.newContext({locale:'en-US'});await mixed.addInitScript(()=>Object.defineProperty(navigator,'languages',{get:()=>['en-US','de-DE']}));

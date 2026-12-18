@@ -1,4 +1,5 @@
 const {chromium,expect}=require('../frontend/node_modules/@playwright/test');
+const { skipProjectTour, useFullScale } = require("./browser_helpers.cjs");
 const assert=require('node:assert/strict');
 const base=process.env.PHB_TEST_URL;
 function pdf(){
@@ -10,8 +11,10 @@ function pdf(){
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
  const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];page.on('pageerror',error=>errors.push(error.message));
+ await useFullScale(page);
  try{
   const owner=(await(await page.request.post(base+'/api/projects',{data:{title:'Angebote prüfen und planen'}})).json()).project.id,headers={'X-PHB-Project':String(owner)};
+  await skipProjectTour(page.request,base,owner);
   async function api(method,path,data){const r=await page.request[method](base+path,{headers,data});assert(r.ok(),await r.text());return r.json();}
   const company=(await api('post','/api/contractors',{name:'Testfirma GmbH',trade:'Elektro'})).contractor.id;
   const upload=await page.request.post(base+'/api/offers/import',{headers,multipart:{analysis_mode:'local',file:{name:'Angebot.pdf',mimeType:'application/pdf',buffer:pdf()}}});assert(upload.ok(),await upload.text());const id=(await upload.json()).id;

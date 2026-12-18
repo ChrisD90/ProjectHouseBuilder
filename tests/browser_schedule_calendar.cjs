@@ -1,7 +1,7 @@
 /* Calendar projections use the same persisted tasks, dependency checks and stacked editors. */
 require('./schedule_calendar_model.cjs');
 const {chromium,expect}=require('../frontend/node_modules/@playwright/test');
-const {skipProjectTour}=require('./browser_helpers.cjs');
+const {skipProjectTour, useFullScale}=require('./browser_helpers.cjs');
 const assert=require('node:assert/strict'),M=require('../static/schedule_calendar_model.js');
 const base=process.env.PHB_TEST_URL;
 if(!base)throw Error('Use dev/ui_browser_smoke.py.');
@@ -9,6 +9,7 @@ if(!base)throw Error('Use dev/ui_browser_smoke.py.');
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
  try{
   const page=await browser.newPage({locale:'de-DE',viewport:{width:1520,height:1100}}),errors=[];
+  await useFullScale(page);
   page.on('pageerror',error=>errors.push(error.message));
   const now=new Date().toLocaleDateString('sv-SE'),start=M.monday(now);
   const owner=(await(await page.request.post(base+'/api/projects',{data:{title:'Kalenderprüfung',start_date:M.add(start,-70)}})).json()).project.id;await skipProjectTour(page.request,base,owner);
@@ -25,7 +26,7 @@ if(!base)throw Error('Use dev/ui_browser_smoke.py.');
   for(let n=6;n<=11;n++)await add('K-'+n,{name:'Paralleles Paket '+n,duration:7});
   const read=async()=>await(await page.request.get(base+'/api/project',{headers})).json();
   await page.goto(base+'/p/'+owner+'/?legacy_schedule=1');
-  let frame=page.frameLocator('iframe[title="Projektkalender"]');
+  let frame=page.frameLocator('iframe[title="Kalender"]');
   const event=id=>frame.locator('.schedule-calendar-event[data-calendar-task="'+id+'"]'),popup=()=>frame.locator('dialog.phb-messagebox');
   await expect(frame.locator('[data-schedule-view=week]')).toHaveAttribute('aria-pressed','true');
   await expect(event(main)).toBeVisible();
@@ -111,7 +112,8 @@ if(!base)throw Error('Use dev/ui_browser_smoke.py.');
   await expect(frame.locator('#calendarDayDialog')).toBeVisible();await frame.locator('#closeCalendarDay').click();
   // Light/dark and narrow screens: horizontal scroll stays inside the calendar.
   for(const mode of ['Hell','Dunkel']){
-   await page.getByRole('banner').getByRole('textbox',{name:'Darstellung',exact:true}).click();await page.getByRole('option',{name:mode,exact:true}).click();
+   // The color scheme switch moved to the system settings; set the stored scheme directly.
+   await page.evaluate(value=>localStorage.setItem('mantine-color-scheme-value',value),mode==='Dunkel'?'dark':'light');await page.reload();
    await expect.poll(()=>frame.locator('#filter').evaluate(node=>{const style=getComputedStyle(node);return style.backgroundColor;})).toBe(mode==='Dunkel'?'rgb(21, 36, 38)':'rgb(255, 255, 255)');
    await page.screenshot({path:'/tmp/phb-calendar-'+mode+'.png'});
   }
@@ -128,7 +130,7 @@ if(!base)throw Error('Use dev/ui_browser_smoke.py.');
   await expect(listRows).toContainText('Lange laufendes Paket');await frame.locator('#closeCalendarDay').click();
   await page.reload();await expect(frame.locator('[data-schedule-view=gantt]')).toHaveAttribute('aria-pressed','true');
   const other=(await(await page.request.post(base+'/api/projects',{data:{title:'Getrennter Kalender',start_date:M.add(now,90)}})).json()).project.id;await skipProjectTour(page.request,base,other);
-  await page.goto(base+'/p/'+other+'/?legacy_schedule=1');frame=page.frameLocator('iframe[title="Projektkalender"]');await expect(frame.locator('[data-schedule-view=week]')).toHaveAttribute('aria-pressed','true');
+  await page.goto(base+'/p/'+other+'/?legacy_schedule=1');frame=page.frameLocator('iframe[title="Kalender"]');await expect(frame.locator('[data-schedule-view=week]')).toHaveAttribute('aria-pressed','true');
   await expect(frame.locator('.schedule-calendar-event')).toHaveCount(0);
   await frame.locator('#newTask').click();await frame.locator('#taskForm [name=name]').fill('Erstes zukünftiges Paket');await frame.locator('#taskForm button[type=submit]').click();await expect(frame.locator('#overlay')).toBeHidden();
   await expect(frame.locator('.schedule-calendar-event')).toContainText('Erstes zukünftiges Paket');

@@ -3,6 +3,7 @@ const {
   chromium,
   expect,
 } = require("../frontend/node_modules/@playwright/test");
+const { skipProjectTour, useFullScale } = require("./browser_helpers.cjs");
 const assert = require("node:assert/strict");
 const base = process.env.PHB_TEST_URL;
 if (!base) throw Error("Use a disposable PHB_TEST_URL.");
@@ -14,6 +15,7 @@ if (!base) throw Error("Use a disposable PHB_TEST_URL.");
   try {
     const page = await browser.newPage({ locale: "de-DE" }),
       errors = [];
+    await useFullScale(page);
     page.on("pageerror", (error) => errors.push(error.message));
     const token = Date.now(),
       created = await page.request.post(base + "/api/projects", {
@@ -21,6 +23,7 @@ if (!base) throw Error("Use a disposable PHB_TEST_URL.");
       });
     const owner = (await created.json()).project.id,
       headers = { "X-PHB-Project": String(owner) };
+    await skipProjectTour(page.request, base, owner);
     const upload = await page.request.post(base + "/api/receipts", {
       headers,
       multipart: {
@@ -114,7 +117,7 @@ if (!base) throw Error("Use a disposable PHB_TEST_URL.");
     assert.equal(phase.status(), 201, await phase.text());
     const pid = (await phase.json()).phase.id;
     await page.goto(base + "/p/" + owner + "/?legacy_schedule=1");
-    const gantt = page.frameLocator('iframe[title="Projektkalender"]');
+    const gantt = page.frameLocator('iframe[title="Kalender"]');
     await gantt.locator('[data-schedule-view="gantt"]').click();
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 900 });

@@ -1,4 +1,5 @@
 const {chromium,expect}=require('../frontend/node_modules/@playwright/test');
+const { skipProjectTour, useFullScale } = require("./browser_helpers.cjs");
 const assert=require('node:assert/strict');
 const base=process.env.PHB_TEST_URL;
 if(!base)throw Error('Use dev/ui_browser_smoke.py.');
@@ -6,11 +7,13 @@ if(!base)throw Error('Use dev/ui_browser_smoke.py.');
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
  try{
   const page=await browser.newPage({viewport:{width:1280,height:1000}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await useFullScale(page);
   let connected=false,requests=0;
   await page.route('**/api/ai/status*',route=>route.fulfill({json:{connected,sharing:connected,credits_acknowledged:connected}}));
   await page.route('**/api/ai/models*',route=>route.fulfill({json:{models:[{slug:'test',name:'Testmodell'}]}}));
   await page.route('**/api/ai/offers/compare*',route=>{requests++;return route.fulfill({json:{analysis:'Vergleich erfolgreich'}});});
   const owner=(await(await page.request.post(base+'/api/projects',{data:{title:'Angebotspanels'}})).json()).project.id;
+  await skipProjectTour(page.request,base,owner);
   const headers={'X-PHB-Project':String(owner)};
   for(const vendor of ['Firma A','Firma B']){
    const response=await page.request.post(base+'/api/offers/manual',{headers,data:{vendor,gross:100,category:'Elektro'}});

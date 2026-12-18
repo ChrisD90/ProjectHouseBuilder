@@ -1,5 +1,6 @@
 /* One focused integration check for the native collection / classic form boundary. */
 const { chromium, expect } = require('../frontend/node_modules/@playwright/test');
+const { skipProjectTour, useFullScale } = require("./browser_helpers.cjs");
 const assert = require('node:assert/strict');
 const base = process.env.PHB_TEST_URL;
 if (!base) throw Error('Use a disposable PHB_TEST_URL.');
@@ -7,10 +8,12 @@ if (!base) throw Error('Use a disposable PHB_TEST_URL.');
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium', args: ['--no-sandbox'] });
   try {
     const page = await browser.newPage({ locale: 'de-DE' });
+    await useFullScale(page);
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     const created = await page.request.post(base + '/api/projects', { data: { title: 'Native Belegprüfung' } });
     const id = (await created.json()).project.id;
+    await skipProjectTour(page.request, base, id);
     const upload = await page.request.post(base + '/api/receipts', { headers: { 'X-PHB-Project': String(id) }, multipart: {
       analysis_mode: 'none', file: { name: 'Prüfbeleg.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n% unanalysierter Testentwurf\n%%EOF') },
     } });

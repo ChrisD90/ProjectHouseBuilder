@@ -3,6 +3,7 @@ const {
   chromium,
   expect,
 } = require("../frontend/node_modules/@playwright/test");
+const { skipProjectTour, useFullScale } = require("./browser_helpers.cjs");
 const assert = require("node:assert/strict");
 const base = process.env.PHB_TEST_URL;
 if (!base)
@@ -19,6 +20,7 @@ if (!base)
   try {
     const page = await browser.newPage({ locale: "de-DE" }),
       errors = [];
+    await useFullScale(page);
     page.on("pageerror", (e) => errors.push(e.message));
     const token = Date.now();
     async function create(path, data, owner) {
@@ -33,6 +35,7 @@ if (!base)
       .project.id;
     const b = (await create("/api/projects", { title: "Backup B " + token }))
       .project.id;
+    for (const id of [a, b]) await skipProjectTour(page.request, base, id);
     for (const id of [a, b]) {
       await create(
         "/api/project-work",
@@ -67,7 +70,7 @@ if (!base)
     ).documents;
     const backupB = await create("/api/backup/create", {}, b);
     await page.goto(base + "/p/" + a + "/daten");
-    const frame = page.frameLocator('iframe[title="Daten & Sicherung"]');
+    const frame = page.frameLocator('iframe[title="Daten & Backups"]');
     await expect(frame.locator("#backupInfo")).toContainText(
       "Backup A " + token,
     );

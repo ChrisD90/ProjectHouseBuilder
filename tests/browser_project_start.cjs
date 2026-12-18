@@ -1,5 +1,6 @@
 /* Isolated UI check: blur, cancellation and signed calendar-day shifts. */
 const {chromium,expect}=require('../frontend/node_modules/@playwright/test');
+const { skipProjectTour, useFullScale } = require("./browser_helpers.cjs");
 const assert=require('node:assert/strict');
 const base=process.env.PHB_TEST_URL;
 if(!base)throw Error('Use dev/ui_browser_smoke.py.');
@@ -7,8 +8,10 @@ if(!base)throw Error('Use dev/ui_browser_smoke.py.');
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
  try{
   const page=await browser.newPage({locale:'de-DE'});
+  await useFullScale(page);
   const created=await page.request.post(base+'/api/projects',{data:{title:'Projektstart-Prüfung',start_date:'2028-02-25'}});
   const owner=(await created.json()).project.id,headers={'X-PHB-Project':String(owner)};
+  await skipProjectTour(page.request,base,owner);
   const phase=await page.request.post(base+'/api/phases',{headers,data:{title:'Ausführung',start_date:'2028-02-27',end_date:'2028-03-08'}});
   const phaseID=(await phase.json()).phase.id;
   for(const [code,phase_id] of [['T-1',phaseID],['T-2',null]]){
@@ -18,7 +21,7 @@ if(!base)throw Error('Use dev/ui_browser_smoke.py.');
   const read=async()=>await(await page.request.get(base+'/api/project',{headers})).json();
   const before=await read();
   await page.goto(base+'/p/'+owner+'/?legacy_schedule=1');
-  const frame=page.frameLocator('iframe[title="Projektkalender"]'),input=frame.locator('#projectStart'),popup=frame.locator('dialog.phb-messagebox');
+  const frame=page.frameLocator('iframe[title="Kalender"]'),input=frame.locator('#projectStart'),popup=frame.locator('dialog.phb-messagebox');
   await expect(input).toHaveValue('2028-02-25');
   await input.fill('2028-03-08');
   await expect(popup).toHaveCount(0);

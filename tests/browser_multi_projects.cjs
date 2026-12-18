@@ -1,6 +1,7 @@
 /* Requires a disposable PHB_TEST_URL. Creates multiple projects and their records. */
 const { chromium } = require("../frontend/node_modules/playwright"),
   assert = require("node:assert/strict");
+const { skipProjectTour, useFullScale } = require("./browser_helpers.cjs");
 const base = process.env.PHB_TEST_URL;
 if (!base) throw Error("Use a disposable PHB_TEST_URL.");
 (async () => {
@@ -14,6 +15,7 @@ if (!base) throw Error("Use a disposable PHB_TEST_URL.");
   });
   try {
     const context = await browser.newContext({ locale: "de-DE" });
+    await useFullScale(context);
     const page = await context.newPage(),
       errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
@@ -44,6 +46,7 @@ if (!base) throw Error("Use a disposable PHB_TEST_URL.");
       ).projects,
       project = projects.find((x) => x.title === "Garten " + token);
     assert(project);
+    await skipProjectTour(page.request, base, project.id);
     assert.equal(project.tasks, 0);
     assert.equal(project.forecast, 0);
     await page
@@ -52,12 +55,12 @@ if (!base) throw Error("Use a disposable PHB_TEST_URL.");
         has: page.getByRole("heading", { name: project.title, exact: true }),
       })
       .click();
-    await page.waitForURL("**/p/" + project.id + "/");
+    await page.waitForURL("**/p/" + project.id + "/uebersicht");
     await page
-      .getByRole("link", { name: "Alle Projekte", exact: true })
+      .getByRole("link", { name: /Alle Projekte$/ })
       .waitFor();
     await page.goto(base + '/p/' + project.id + '/?legacy_schedule=1');
-    const frame = page.frameLocator('iframe[title="Projektkalender"]');
+    const frame = page.frameLocator('iframe[title="Kalender"]');
     await frame.locator('[data-schedule-view="gantt"]').click();
     await frame.locator("#count").filter({ hasText: "0" }).waitFor();
     await frame.locator("#managePhases").click();
@@ -142,10 +145,11 @@ if (!base) throw Error("Use a disposable PHB_TEST_URL.");
     });
     assert.equal(result.status(), 201);
     const other = (await result.json()).project;
+    await skipProjectTour(page.request, base, other.id);
     const second = await context.newPage();
     second.on("pageerror", (e) => errors.push(e.message));
     await second.goto(base + "/p/" + other.id + "/?legacy_schedule=1");
-    const otherFrame = second.frameLocator('iframe[title="Projektkalender"]');
+    const otherFrame = second.frameLocator('iframe[title="Kalender"]');
     await otherFrame.locator("#count").filter({ hasText: "0" }).waitFor();
     await otherFrame.locator("#newTask").click();
     await otherFrame
@@ -260,7 +264,7 @@ if (!base) throw Error("Use a disposable PHB_TEST_URL.");
       404,
     );
     await page
-      .getByRole("link", { name: "Alle Projekte", exact: true })
+      .getByRole("link", { name: /Alle Projekte$/ })
       .click();
     await page
       .getByRole("heading", { name: "Deine Projekte", exact: true })

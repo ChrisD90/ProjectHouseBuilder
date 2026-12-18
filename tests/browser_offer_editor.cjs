@@ -1,19 +1,22 @@
 const {chromium,expect}=require('../frontend/node_modules/@playwright/test');
+const { skipProjectTour, useFullScale } = require("./browser_helpers.cjs");
 const assert=require('node:assert/strict');
 const base=process.env.PHB_TEST_URL;
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
  try{
   const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];page.on('pageerror',error=>errors.push(error.message));
+  await useFullScale(page);
   const owner=(await(await page.request.post(base+'/api/projects',{data:{title:'Angebotseditor'}})).json()).project.id,headers={'X-PHB-Project':String(owner)};
+  await skipProjectTour(page.request,base,owner);
   async function api(method,path,data){const response=await page.request[method](base+path,{headers,data});assert(response.ok(),await response.text());return response.json();}
   const company=(await api('post','/api/contractors',{name:'Testfirma',trade:'Elektro'})).contractor.id;
   const created=await api('post','/api/offers/manual',{contractor_id:company,gross:1190,net:1000,vat:190,category:'Elektro'}),id=created.id;
   await page.goto(base+'/p/'+owner+'/angebote?offer_id='+id);
-  const frame=page.frameLocator('iframe[title="Angebote"]:not([hidden])'),editor=frame.locator('#offerEditDialog'),form=editor.locator('#offerEditForm');
+  const frame=page.frameLocator('iframe[title="Angebotsdetails"]:not([hidden])'),editor=frame.locator('#offerEditDialog'),form=editor.locator('#offerEditForm');
   await expect(editor).toBeVisible();await expect(form.locator('[data-offer-tax]')).toHaveValue('19');
   await expect(editor.getByRole('button',{name:'Abbrechen',exact:true})).toHaveCount(0);await expect(form.locator('[name=budget_line_id]')).toHaveCount(0);await expect(editor.locator('.offer-billing,.offer-attachments')).toHaveCount(0);await expect(editor.locator('#offerDocumentsCount')).toBeHidden();
-  const rowNames=await form.locator('.offer-field-row').evaluateAll(rows=>rows.map(row=>[...row.querySelectorAll('input[name],select[name]')].map(input=>input.name)));assert.deepEqual(rowNames,[['contractor_id','category'],['number','issued','expires'],['gross','vat','net']]);
+  const rowNames=await form.locator('.offer-field-row').evaluateAll(rows=>rows.map(row=>[...row.querySelectorAll('input[name],select[name]')].map(input=>input.name)));assert.deepEqual(rowNames,[['contractor_id','category'],['number','issued','expires'],['amounts_token','gross','amount_tax_rate','net','vat']]);
   assert(await form.locator('.offer-amount-row input').evaluateAll(inputs=>Math.max(...inputs.map(node=>node.getBoundingClientRect().top))-Math.min(...inputs.map(node=>node.getBoundingClientRect().top))<2),'Betragsfelder müssen gleichmäßig ausgerichtet sein.');
   await editor.locator('#openOfferVersionHistory').click();const history=frame.locator('#offerVersionHistoryDialog');await expect(history).toBeVisible();await expect(history).toContainText('Version 1');
   await history.locator('#closeOfferVersionHistory').click();await expect(editor).toBeVisible();

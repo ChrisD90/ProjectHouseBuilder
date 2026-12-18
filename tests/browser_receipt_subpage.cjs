@@ -1,10 +1,13 @@
 /* Focused receipt workflow/navigation and lean-load check on disposable data. */
 const {chromium,expect}=require('../frontend/node_modules/@playwright/test');
+const { useFullScale, skipProjectTour } = require("./browser_helpers.cjs");
 const assert=require('node:assert/strict');
 (async()=>{const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});try{
  const page=await browser.newPage({locale:'de-DE'}),base=process.env.PHB_TEST_URL,errors=[],requests=[];page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>requests.push(new URL(r.url()).pathname));
+ await useFullScale(page);
  async function post(path,data,headers){const r=await page.request.post(base+path,{headers,data});assert(r.ok(),await r.text());return r.json();}
  const owner=(await post('/api/projects',{title:'Belegunterseiten'})).project.id,headers={'X-PHB-Project':String(owner)},company=(await post('/api/contractors',{name:'Belegbetrieb',trade:'Elektro'},headers)).contractor.id;
+ await skipProjectTour(page.request,base,owner);
  const equity=(await post('/api/financing/equity',{name:'EK Prüfung',opening_balance:1000},headers)).id,loan=(await post('/api/financing/loans',{name:'Kredit Prüfung',principal:5000},headers)).id;
  await post('/api/financing/events',{kind:'loan_drawdown',loan_id:loan,amount:100,event_date:'2026-11-24'},headers);
  async function upload(kind,number){const r=await page.request.post(base+'/api/receipts',{headers,multipart:{analysis_mode:'none',receipt_kind:kind,file:{name:number+'.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\n%'+number+'\n%%EOF')}}});assert.equal(r.status(),201,await r.text());return (await r.json()).id;}

@@ -3,6 +3,7 @@ const {
   chromium,
   expect,
 } = require("../frontend/node_modules/@playwright/test");
+const { skipProjectTour, useFullScale } = require("./browser_helpers.cjs");
 const assert = require("node:assert/strict");
 const base = process.env.PHB_TEST_URL;
 if (!base) throw Error("Use a disposable PHB_TEST_URL.");
@@ -16,6 +17,7 @@ if (!base) throw Error("Use a disposable PHB_TEST_URL.");
       locale: "de-DE",
       viewport: { width: 1440, height: 1000 },
     });
+    await useFullScale(page);
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     const stamp = Date.now();
@@ -27,6 +29,7 @@ if (!base) throw Error("Use a disposable PHB_TEST_URL.");
     const project = (
       await request("/api/projects", { title: "To-do Dialogtest " + stamp })
     ).project.id;
+    await skipProjectTour(page.request, base, project);
     const root = base + "/p/" + project;
     // API fixtures explicitly address the same project as the UI.
     async function fixture(path, data) {
@@ -207,10 +210,10 @@ if (!base) throw Error("Use a disposable PHB_TEST_URL.");
     );
 
     await page
-      .getByRole("link", { name: "Projektkalender", exact: true })
+      .getByRole("link", { name: "Kalender", exact: true })
       .click();
     await page.goto(base + new URL(page.url()).pathname + '?legacy_schedule=1');
-    const gantt = page.frameLocator('iframe[title="Projektkalender"]');
+    const gantt = page.frameLocator('iframe[title="Kalender"]');
     await gantt.locator('[data-schedule-view="gantt"]').click();
     for (const [type, id, name] of [
       ["task", task.id, "Arbeitspaket-To-do"],
@@ -265,7 +268,7 @@ if (!base) throw Error("Use a disposable PHB_TEST_URL.");
     );
 
     await page
-      .getByRole("link", { name: "To-dos & Notizen", exact: true })
+      .getByRole("link", { name: "To-Dos & Notizen", exact: true })
       .click();
     await expect(
       page.getByRole("button", { name: "Neues To-do", exact: true }),

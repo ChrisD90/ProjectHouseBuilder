@@ -1,13 +1,15 @@
 const {chromium,expect}=require('../frontend/node_modules/@playwright/test');
+const { useFullScale, skipProjectTour } = require("./browser_helpers.cjs");
 const assert=require('node:assert/strict');
 const base=process.env.PHB_TEST_URL;
 if(!base)throw Error('Use dev/ui_browser_smoke.py.');
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
  const page=await browser.newPage({locale:'de-DE'}),errors=[];
+ await useFullScale(page);
  page.on('pageerror',error=>errors.push(error.message));
  try{
-  const owner=(await(await page.request.post(base+'/api/projects',{data:{title:'Rechnung oder Kassenzettel'}})).json()).project.id;
+  const owner=(await(await page.request.post(base+'/api/projects',{data:{title:'Rechnung oder Kassenzettel'}})).json()).project.id;await skipProjectTour(page.request,base,owner);
   const headers={'X-PHB-Project':String(owner)};
   async function get(path){return(await page.request.get(base+path,{headers})).json();}
   async function post(path,data){const response=await page.request.post(base+path,{headers,data});assert(response.ok(),await response.text());return response.json();}

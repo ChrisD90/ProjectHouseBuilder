@@ -1,11 +1,13 @@
 /* One recovery journey: no automatic booking, explicit conflicts and shared frame events. */
 const {chromium,expect}=require('../frontend/node_modules/@playwright/test');
+const { useFullScale, skipProjectTour } = require("./browser_helpers.cjs");
 const assert=require('node:assert/strict');
 (async()=>{const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});const page=await browser.newPage({locale:'de-DE',viewport:{width:1500,height:1100}});page.on('dialog',d=>d.accept());
+await useFullScale(page);
 try{
  const base=process.env.PHB_TEST_URL,errors=[];page.on('pageerror',e=>errors.push(e.message));
  async function get(path,headers){const r=await page.request.get(base+path,{headers});assert(r.ok(),await r.text());return r.json();}
- const owner=(await(await page.request.post(base+'/api/projects',{data:{title:'Wiederherstellung'}})).json()).project.id,headers={'X-PHB-Project':String(owner)};
+ const owner=(await(await page.request.post(base+'/api/projects',{data:{title:'Wiederherstellung'}})).json()).project.id,headers={'X-PHB-Project':String(owner)};await skipProjectTour(page.request,base,owner);
  const tour=await get('/api/project-onboarding',headers);await page.request.put(base+'/api/project-onboarding',{headers,data:{action:'skip',token:tour.token}});
  const company=(await(await page.request.post(base+'/api/contractors',{headers,data:{name:'Entwurfsfirma'}})).json()).contractor.id;
  const offer=(await(await page.request.post(base+'/api/offers/manual',{headers,data:{contractor_id:company,gross:119,category:'Sonstiges'}})).json()).id;
