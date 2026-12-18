@@ -7,6 +7,7 @@
 ## Programmiersprachen
 
 - Neuer Code wird nicht mehr in JavaScript geschrieben, sondern in TypeScript.
+  Das gilt auch für Tests, einschließlich neuer Browsertests.
 
 ## Vor jedem Commit
 

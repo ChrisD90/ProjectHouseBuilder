@@ -5,4 +5,5 @@
 <!-- - Benennung und Fixtures -->
 <!-- - Was vor einem Commit laufen muss -->
 
-- 
+- Neue Tests, auch Browsertests, werden in TypeScript geschrieben, nicht als
+  `.js`/`.cjs` (siehe [general.md](general.md), Abschnitt „Programmiersprachen“).
