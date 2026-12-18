@@ -350,7 +350,10 @@ class ProjectBackupTest(unittest.TestCase):
         self.assertTrue(all(e['calendar_flat_rate'] and e['calendar_event_id'] == ids[1] for e in entries))
         self.assertEqual(self.snapshot(self.other), other)
         # The restored links remain live and remove only their derived time entries.
-        self.client.delete('/api/calendar-events/'+str(ids[1]))
+        # Deleting an event keeps confirmed hours as independent copies by default
+        # (time_action='keep'); request removal of the derived entries explicitly.
+        deleted = self.client.delete('/api/calendar-events/'+str(ids[1]), json={'time_action': 'delete'})
+        self.assertEqual(deleted.status_code, 200, deleted.json)
         self.assertEqual(self.client.get('/api/time-people/'+str(person['id'])).json['entries'], [])
         self.assertEqual(self.snapshot(self.other), other)
 

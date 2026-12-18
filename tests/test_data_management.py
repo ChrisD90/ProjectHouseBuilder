@@ -9,6 +9,8 @@ import sys
 import tempfile
 import unittest
 
+from migration_head import HEAD_REVISION
+
 ROOT = Path(__file__).resolve().parents[1]
 
 SCENARIO = r'''
@@ -169,7 +171,7 @@ with package.app.app_context():
     assert db.session.query(BudgetLine).count()==0, 'spreadsheet seed must not return'
 assert client.get('/api/costs').json['summary']['budget']==0
 with sqlite3.connect(root/'sanierung.db') as con:
-    assert con.execute('SELECT version_num FROM alembic_version').fetchone()==('0041',)
+    assert con.execute('SELECT version_num FROM alembic_version').fetchone()==(sys.argv[3],), 'reset must keep the database on the current schema head'
 print('OK reset and verified backup '+str(archive))
 '''
 
@@ -181,7 +183,7 @@ class DataManagementTest(unittest.TestCase):
             env = os.environ.copy()
             env['DATABASE_URL'] = 'sqlite:///' + str(root/'sanierung.db')
             env.pop('APP_PASSWORD', None)
-            proc = subprocess.run([sys.executable, '-c', SCENARIO, str(root), name],
+            proc = subprocess.run([sys.executable, '-c', SCENARIO, str(root), name, HEAD_REVISION],
                                   env=env, cwd=ROOT, capture_output=True, text=True, timeout=45)
             self.assertEqual(proc.returncode,0, proc.stderr + '\n' + proc.stdout)
             self.assertIn('OK',proc.stdout)
@@ -195,7 +197,7 @@ class DataManagementTest(unittest.TestCase):
             env=os.environ.copy()
             env['DATABASE_URL']='sqlite:///'+str(root/'sanierung.db')
             env.pop('APP_PASSWORD',None)
-            creation=subprocess.run([sys.executable,'-c',SCENARIO,str(root),'reset'],env=env,
+            creation=subprocess.run([sys.executable,'-c',SCENARIO,str(root),'reset',HEAD_REVISION],env=env,
                                    cwd=ROOT,capture_output=True,text=True,timeout=45)
             self.assertEqual(creation.returncode,0,creation.stderr)
             archive=next((Path(folder)/'cloud'/'project-1').glob('PHB_Project_1_*.zip'))
