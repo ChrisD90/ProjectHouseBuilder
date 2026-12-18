@@ -15,7 +15,7 @@ import {
 import { IconCheck } from '@tabler/icons-react';
 import { api, ErrorBox, type Row, useConfirm, useConfirmVisible } from './core';
 import { projectID } from './project-context';
-import { useDirtyGuard } from './shell';
+import { useDirtyGuard } from './dirty-guard';
 const actions = [
   { value: 'add', label: 'Hinzufügen' },
   { value: 'remove', label: 'Entfernen' },

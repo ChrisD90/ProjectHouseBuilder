@@ -49,7 +49,7 @@ import {
   useConfirm,
   useModalLayer,
 } from './core';
-import { useDirtyGuard } from './shell';
+import { useDirtyGuard } from './dirty-guard';
 import { SortSelect, compareText, compareDate } from './list-sorting';
 
 type Source = { type: string; id: number; label?: string };

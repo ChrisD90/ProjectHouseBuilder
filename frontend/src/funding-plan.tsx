@@ -27,7 +27,7 @@ import { IconDeviceFloppy, IconPlus } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { api, Editor, ErrorBox, money, Row, success } from './core';
-import { useDirtyGuard } from './shell';
+import { useDirtyGuard } from './dirty-guard';
 import { SourceWork } from './work';
 const empty: Row = {
   name: '',

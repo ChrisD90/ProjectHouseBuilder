@@ -37,6 +37,11 @@ shadcn/ui, MUI, Chakra, Ant Design or a headless library would mean rewriting ab
   the German decimal comma.
 - `form-fields.tsx` → `AmountInput`: two decimals with German grouping (1.234,56).
   Range limits (`min`, `max`) stay explicit at each field.
+- `use-record-editor.ts` → `useRecordEditor()`: form state for editing one record in a
+  dialog. `open(record)` fills the form and marks it clean, `close()` hides it, and unsaved
+  changes block navigation while it is open. Spread `editorProps` onto `<Editor>`.
+- `dirty-guard.ts` → `useDirtyGuard()`: moved out of `shell.tsx`, so pages no longer
+  import the whole app shell.
 - `use-api-action.ts` → `useApiAction()`: one way to write data.
 
 ```tsx
@@ -55,12 +60,22 @@ the follow-up, refresh or success message, and nothing is retried automatically.
 Use `useApiAction({ notifyErrors: true })` for actions outside a dialog; inside a
 dialog show `failure` with `ErrorBox`.
 
+### Reference page: master data
+
+`master-data.tsx` uses `useRecordEditor` and `useApiAction` throughout. Writes inside a
+dialog show errors inline; list actions (favorite, delete entry, restore defaults) show
+them as notifications. Writes refresh dependent views through `data-sync.tsx` instead of
+hand-picked query keys. The request payloads are unchanged.
+Cancel now also clears `contractor_id` from the address, like the close button.
+
+`tests/browser_master_data.cjs` covers create, cancel with discard, edit, favorite, trade
+add/rename/delete, the duplicate-name server error, restoring defaults and delete, each
+checked against the API. It passes on `main` and on this branch.
+
 ## Next steps
 
-- Phase 1, continued: a `useRecordEditor` hook for the open/reset/dirty/close pattern,
-  then move pages to the new blocks, starting with master data.
-- Phase 2: move every React page to the shared blocks and remove inline styles and
-  Mantine class overrides.
+- Phase 2: move the remaining React pages to the shared blocks, and remove inline styles
+  and Mantine class overrides.
 - Phase 3: port the retained iframe pages (offers, receipts, financing, schedule,
   data & backup) to React, then remove Bootstrap. These hold bookings and payments, so
   API workflow tests come first.

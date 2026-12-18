@@ -54,7 +54,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { SourceWork } from './work';
 import { api, Editor, ErrorBox, money, success, useConfirm } from './core';
 import { PageHeader } from './page-layout';
-import { useDirtyGuard } from './shell';
+import { useDirtyGuard } from './dirty-guard';
 
 import { SelfWorkAI } from './self-work-ai';
 import { SelfWorkSteps } from './self-work-steps';

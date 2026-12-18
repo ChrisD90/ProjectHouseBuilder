@@ -23,7 +23,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api, Editor, error, ErrorBox, Row, success, useConfirm } from './core';
 import { SearchField, useDialogRouteCleanup } from './ui';
-import { useDirtyGuard } from './shell';
+import { useDirtyGuard } from './dirty-guard';
 import { RoomGeometry, RoomGeometryFields, roomGeometryOnly } from './room-geometry-fields';
 import { roomGeometry, roomEdgeLabels, svgPath } from './tile-geometry';
 import './tile-planner.css';

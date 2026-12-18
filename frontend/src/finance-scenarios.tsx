@@ -37,7 +37,7 @@ import { api, Editor, ErrorBox, money, type Row, useConfirm, useConfirmVisible }
 import { PageHeader, Metrics } from './page-layout';
 import { displayDateTime } from './presentation';
 import { projectID } from './project-context';
-import { useDirtyGuard } from './shell';
+import { useDirtyGuard } from './dirty-guard';
 import { scenarioFundingAccounts } from './scenario-financing';
 import { roundScenarioMoney } from './scenario-tax';
 import { ScenarioSheet } from './scenario-sheet';

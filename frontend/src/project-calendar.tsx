@@ -35,7 +35,7 @@ import { projectURL } from './project-context';
 import { Editor, ErrorBox, api, success, useConfirm } from './core';
 import { PageHeader } from './page-layout';
 import { FilterSelect, SearchField, useViewState } from './ui';
-import { useDirtyGuard } from './shell';
+import { useDirtyGuard } from './dirty-guard';
 import { calendarDays, dayKey, onDay, shiftCalendar } from './calendar-model';
 import './project-calendar.css';
 

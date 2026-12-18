@@ -31,7 +31,7 @@ import { api, error, ErrorBox, useConfirm } from './core';
 import { PageHeader } from './page-layout';
 import { CheckpointButton } from './companion';
 import { projectID } from './project-context';
-import { useDirtyGuard } from './shell';
+import { useDirtyGuard } from './dirty-guard';
 import { useWorkActions } from './work';
 import { Content, WidgetSettings, sourceURL } from './dashboard-widgets';
 import {

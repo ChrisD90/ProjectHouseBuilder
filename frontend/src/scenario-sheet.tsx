@@ -20,7 +20,7 @@ import {
   IconWallet,
 } from '@tabler/icons-react';
 import { Editor, money, type Row, useConfirm } from './core';
-import { useDirtyGuard } from './shell';
+import { useDirtyGuard } from './dirty-guard';
 import { ScenarioNumberInput } from './scenario-number-input';
 import { roundScenarioMoney, scenarioGross, scenarioNet } from './scenario-tax';
 

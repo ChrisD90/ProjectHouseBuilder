@@ -19,7 +19,7 @@ import { Editor, ErrorBox, Row, api, success, useConfirm } from './core';
 import { DocumentFields, emptyDocument } from './document-fields';
 import { PageHeader } from './page-layout';
 import { projectURL } from './project-context';
-import { useDirtyGuard } from './shell';
+import { useDirtyGuard } from './dirty-guard';
 import {
   ActionBar,
   DocumentPreview,

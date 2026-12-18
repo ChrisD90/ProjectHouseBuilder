@@ -36,7 +36,7 @@ import { PageHeader } from './page-layout';
 import { FilterSelect, SearchField, useViewState } from './ui';
 import { SortSelect, compareText } from './list-sorting';
 import { projectURL } from './project-context';
-import { useDirtyGuard } from './shell';
+import { useDirtyGuard } from './dirty-guard';
 import './time-tracking.css';
 
 type Person = {

@@ -43,7 +43,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api, Editor, ErrorBox, error, money, Row, success, useConfirm } from './core';
 import { PageHeader } from './page-layout';
 import { projectID, projectURL } from './project-context';
-import { useDirtyGuard } from './shell';
+import { useDirtyGuard } from './dirty-guard';
 import { SearchField } from './ui';
 import { useWorkActions } from './work';
 import './companion.css';

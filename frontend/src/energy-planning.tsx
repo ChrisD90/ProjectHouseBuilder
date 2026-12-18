@@ -27,7 +27,7 @@ import { FundingDocumentIntake } from './funding-documents';
 import { FundingPlanDialog } from './funding-plan';
 import { Metrics, PageHeader } from './page-layout';
 import { projectURL } from './project-context';
-import { useDirtyGuard } from './shell';
+import { useDirtyGuard } from './dirty-guard';
 import {
   ActionBar,
   RowAction,

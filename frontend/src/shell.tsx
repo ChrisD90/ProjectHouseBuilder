@@ -46,10 +46,9 @@ import {
 } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { lazyPage, PageBoundary } from './lazy-page';
+import { GuardContext } from './dirty-guard';
 import {
-  createContext,
   useCallback,
-  useContext,
   useEffect,
   useRef,
   useState,
@@ -136,13 +135,6 @@ const native = new Set([
   '/eigenleistungen',
   '/stunden',
 ]);
-const GuardContext = createContext<(guard: () => boolean) => () => void>(() => () => {});
-export function useDirtyGuard(dirty: boolean) {
-  const register = useContext(GuardContext);
-  const ref = useRef(dirty);
-  ref.current = dirty;
-  useEffect(() => register(() => ref.current), [register]);
-}
 function ProjectWorkProvider({ children }: { children: ReactNode }) {
   return (
     <PhotoProvider>

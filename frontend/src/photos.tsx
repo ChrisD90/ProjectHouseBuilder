@@ -41,7 +41,7 @@ import {
 } from '@tabler/icons-react';
 import { useNavigate } from 'react-router-dom';
 import { api, ErrorBox, type Row, useConfirm, useConfirmVisible } from './core';
-import { useDirtyGuard } from './shell';
+import { useDirtyGuard } from './dirty-guard';
 import { PageHeader } from './page-layout';
 import { projectID, projectURL } from './project-context';
 import { displayDate } from './presentation';

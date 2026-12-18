@@ -17,7 +17,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, Editor, ErrorBox, Row, success } from './core';
 import { DocumentPreview, ActionBar } from './ui';
 import { projectURL } from './project-context';
-import { useDirtyGuard } from './shell';
+import { useDirtyGuard } from './dirty-guard';
 export function DocumentVersions({
   document,
   dirty,

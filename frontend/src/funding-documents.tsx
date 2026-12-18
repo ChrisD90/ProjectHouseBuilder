@@ -7,7 +7,7 @@ import { api, Editor, ErrorBox, Row, success } from './core';
 import { DocumentVersions } from './document-versions';
 import { DocumentFields, emptyDocument } from './document-fields';
 import { projectURL } from './project-context';
-import { useDirtyGuard } from './shell';
+import { useDirtyGuard } from './dirty-guard';
 
 /** Same local queue and metadata editor as documents, with a durable funding review route. */
 export function FundingDocumentIntake({

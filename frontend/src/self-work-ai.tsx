@@ -4,7 +4,7 @@ import { IconSparkles } from '@tabler/icons-react';
 import { useEffect, useRef, useState } from 'react';
 import { Editor, ErrorBox, money } from './core';
 import { ActionBar } from './ui';
-import { useDirtyGuard } from './shell';
+import { useDirtyGuard } from './dirty-guard';
 import type { PlanningContext, Proposal } from './self-work-types';
 
 type Message = { role: 'user' | 'assistant'; content: string };

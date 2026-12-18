@@ -24,7 +24,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useElementSize } from '@mantine/hooks';
 import { useSearchParams } from 'react-router-dom';
 import { api, error, ErrorBox, Row, success, useConfirm } from './core';
-import { useDirtyGuard } from './shell';
+import { useDirtyGuard } from './dirty-guard';
 import { defaultTiles, tileLayout, TileSettings, TilePiece } from './tile-layout';
 import { svgPath, labelPoint, roomEdgeLabels } from './tile-geometry';
 import './tile-planner.css';
