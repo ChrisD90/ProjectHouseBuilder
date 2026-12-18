@@ -168,7 +168,14 @@ class FundingPlansTest(unittest.TestCase):
     def test_multiple_offers_share_one_plan_and_cost_basis(self):
         data=self.create()
         other=self.client.post('/api/offers/manual',json={'vendor':'Zweiter Betrieb','gross':5000,'category':'Sonstiges'}).json['id']
-        response=self.client.put(f"/api/funding/plans/{data['id']}",json={'selections':[{'offer_id':self.offer,'position_ids':self.positions,'eligible_cost':10000},{'offer_id':other,'position_ids':[],'eligible_cost':5000}]})
+        # Manual offers carry one summary position; an offer with positions only
+        # counts toward the cost basis once its affected positions are selected.
+        other_positions=[p.id for p in b.db.session.get(b.Offer,other).positions]
+        self.assertEqual(len(other_positions),1)
+        unselected=self.client.put(f"/api/funding/plans/{data['id']}",json={'selections':[{'offer_id':self.offer,'position_ids':self.positions,'eligible_cost':10000},{'offer_id':other,'position_ids':[],'eligible_cost':5000}]})
+        self.assertEqual(unselected.status_code,200,unselected.json)
+        self.assertEqual(unselected.json['checklist']['eligible_cost'],10000)
+        response=self.client.put(f"/api/funding/plans/{data['id']}",json={'selections':[{'offer_id':self.offer,'position_ids':self.positions,'eligible_cost':10000},{'offer_id':other,'position_ids':other_positions,'eligible_cost':5000}]})
         self.assertEqual(response.status_code,200,response.json)
         self.assertEqual(response.json['checklist']['eligible_cost'],15000)
         self.assertEqual(len(response.json['selections']),2)
