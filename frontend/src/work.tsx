@@ -1,4 +1,6 @@
 import { refreshAfterMutation } from './data-sync';
+import { useAsyncAction } from './use-async-action';
+import { loadForm } from './use-record-editor';
 import { useRecoveryDraft } from './recovery-draft';
 import { PageHeader } from './page-layout';
 import { displayDate } from './presentation';
@@ -88,8 +90,6 @@ export function WorkProvider({ children }: { children: React.ReactNode }) {
     confirming = useModalLayer().blocked;
   const [source, setSource] = useState<Source | null>(null),
     [item, setItem] = useState<Row | null>(null),
-    [busy, setBusy] = useState(false),
-    [failure, setFailure] = useState<unknown>(null),
     [listTab, setListTab] = useState<string | null>('todo'),
     [archived, setArchived] = useState(false);
   const form = useForm<Row>({ initialValues: initial });
@@ -102,16 +102,14 @@ export function WorkProvider({ children }: { children: React.ReactNode }) {
   const rows: Row[] = query.data?.items || [];
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
-  const locking = useRef(false);
+  const { busy, failure, setFailure, run, locked } = useAsyncAction();
   useDirtyGuard(!!item && form.isDirty());
   const sourceInfo =
     source && sources.data?.sources.find((x: Row) => x.type === source.type && x.id === source.id);
   function edit(row: Row) {
-    if (locking.current) return;
+    if (locked()) return;
     const values = { ...initial, ...row };
-    form.setValues(values);
-    form.setInitialValues(values);
-    form.resetDirty(values);
+    loadForm(form, values);
     setFailure(null);
     setItem(values);
   }
@@ -119,7 +117,7 @@ export function WorkProvider({ children }: { children: React.ReactNode }) {
     edit({ ...initial, kind, source_type: from?.type || '', source_id: from?.id || null });
   }
   function open(from: Source) {
-    if (!from.type || !Number.isSafeInteger(from.id) || from.id <= 0 || locking.current) return;
+    if (!from.type || !Number.isSafeInteger(from.id) || from.id <= 0 || locked()) return;
     setSource(from);
     setArchived(false);
     setListTab('todo');
@@ -129,63 +127,62 @@ export function WorkProvider({ children }: { children: React.ReactNode }) {
   async function changed() {
     await refreshAfterMutation(cache, '/api/project-work');
   }
+  // List actions report errors as notifications; the editor's save shows them inline.
   async function mutate(row: Row, operation: 'done' | 'archive' | 'delete') {
-    if (locking.current) return;
-    locking.current = true;
-    setBusy(true);
-    if (operation === 'done') setPendingDone({ id: row.id, done: !row.done });
-    try {
-      if (operation === 'delete' && !(await ask('„' + row.title + '“ endgültig löschen?')))
-        return false;
-      const result = await api(
-        '/api/project-work/' + row.id,
-        operation === 'delete' ? 'DELETE' : 'PATCH',
-        operation === 'delete'
-          ? undefined
-          : operation === 'done'
-            ? { done: !row.done }
-            : { archived: !row.archived },
-      );
-      await changed();
-      if (operation === 'delete') success('Eintrag gelöscht.');
-      if (operation !== 'delete' && result.item) {
-        const field = operation === 'done' ? 'done' : 'archived';
-        const toast = notifications.show({
-          autoClose: 10000,
-          message: (
-            <Group justify="space-between">
-              <Text size="sm">Änderung gespeichert.</Text>
-              <Button
-                size="compact-xs"
-                variant="subtle"
-                onClick={async () => {
-                  try {
-                    await api('/api/project-work/' + row.id + '/undo', 'POST', {
-                      expected: result.item,
-                      [field]: row[field],
-                    });
-                    notifications.hide(toast);
-                    await changed();
-                  } catch (e) {
-                    error(e);
-                  }
-                }}
-              >
-                Rückgängig
-              </Button>
-            </Group>
-          ),
-        });
+    let done = false;
+    await run(async () => {
+      if (operation === 'done') setPendingDone({ id: row.id, done: !row.done });
+      try {
+        if (operation === 'delete' && !(await ask('„' + row.title + '“ endgültig löschen?')))
+          return;
+        const result = await api(
+          '/api/project-work/' + row.id,
+          operation === 'delete' ? 'DELETE' : 'PATCH',
+          operation === 'delete'
+            ? undefined
+            : operation === 'done'
+              ? { done: !row.done }
+              : { archived: !row.archived },
+        );
+        await changed();
+        if (operation === 'delete') success('Eintrag gelöscht.');
+        if (operation !== 'delete' && result.item) {
+          const field = operation === 'done' ? 'done' : 'archived';
+          const toast = notifications.show({
+            autoClose: 10000,
+            message: (
+              <Group justify="space-between">
+                <Text size="sm">Änderung gespeichert.</Text>
+                <Button
+                  size="compact-xs"
+                  variant="subtle"
+                  onClick={async () => {
+                    try {
+                      await api('/api/project-work/' + row.id + '/undo', 'POST', {
+                        expected: result.item,
+                        [field]: row[field],
+                      });
+                      notifications.hide(toast);
+                      await changed();
+                    } catch (e) {
+                      error(e);
+                    }
+                  }}
+                >
+                  Rückgängig
+                </Button>
+              </Group>
+            ),
+          });
+        }
+        done = true;
+      } catch (e) {
+        error(e);
+      } finally {
+        setPendingDone(null);
       }
-      return true;
-    } catch (e) {
-      error(e);
-      return false;
-    } finally {
-      locking.current = false;
-      setBusy(false);
-      setPendingDone(null);
-    }
+    });
+    return done;
   }
   const recovery = useRecoveryDraft(
     'work:' + (item?.id || 'new:' + item?.kind + ':' + item?.source_type + ':' + item?.source_id),
@@ -194,13 +191,9 @@ export function WorkProvider({ children }: { children: React.ReactNode }) {
     form.isDirty(),
     (values) => form.setValues(values),
   );
-  async function save() {
-    if (locking.current) return;
-    locking.current = true;
-    setBusy(true);
-    setFailure(null);
-    try {
-      const v = form.values;
+  function save() {
+    const v = form.values;
+    return run(async () => {
       await api(
         '/api/project-work' + (item?.id ? '/' + item.id : ''),
         item?.id ? 'PATCH' : 'POST',
@@ -218,12 +211,7 @@ export function WorkProvider({ children }: { children: React.ReactNode }) {
       setItem(null);
       await changed();
       success(v.kind === 'note' ? 'Notiz gespeichert.' : 'To-do gespeichert.');
-    } catch (e) {
-      setFailure(e);
-    } finally {
-      locking.current = false;
-      setBusy(false);
-    }
+    });
   }
   useEffect(() => {
     const bridge = {

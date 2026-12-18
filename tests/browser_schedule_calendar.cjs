@@ -1,6 +1,7 @@
 /* Calendar projections use the same persisted tasks, dependency checks and stacked editors. */
 require('./schedule_calendar_model.cjs');
 const {chromium,expect}=require('../frontend/node_modules/@playwright/test');
+const {skipProjectTour}=require('./browser_helpers.cjs');
 const assert=require('node:assert/strict'),M=require('../static/schedule_calendar_model.js');
 const base=process.env.PHB_TEST_URL;
 if(!base)throw Error('Use dev/ui_browser_smoke.py.');
@@ -10,7 +11,7 @@ if(!base)throw Error('Use dev/ui_browser_smoke.py.');
   const page=await browser.newPage({locale:'de-DE',viewport:{width:1520,height:1100}}),errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   const now=new Date().toLocaleDateString('sv-SE'),start=M.monday(now);
-  const owner=(await(await page.request.post(base+'/api/projects',{data:{title:'Kalenderprüfung',start_date:M.add(start,-70)}})).json()).project.id;
+  const owner=(await(await page.request.post(base+'/api/projects',{data:{title:'Kalenderprüfung',start_date:M.add(start,-70)}})).json()).project.id;await skipProjectTour(page.request,base,owner);
   const headers={'X-PHB-Project':String(owner)};
   async function post(path,data){const result=await page.request.post(base+path,{headers,data});assert(result.ok(),await result.text());return result.json();}
   const phase=(await post('/api/phases',{title:'Ausführung mit mehreren Arbeitspaketen',start_date:start,end_date:M.add(start,20)})).phase;
@@ -126,7 +127,7 @@ if(!base)throw Error('Use dev/ui_browser_smoke.py.');
   await frame.locator('[data-calendar-quick=running]').click();
   await expect(listRows).toContainText('Lange laufendes Paket');await frame.locator('#closeCalendarDay').click();
   await page.reload();await expect(frame.locator('[data-schedule-view=gantt]')).toHaveAttribute('aria-pressed','true');
-  const other=(await(await page.request.post(base+'/api/projects',{data:{title:'Getrennter Kalender',start_date:M.add(now,90)}})).json()).project.id;
+  const other=(await(await page.request.post(base+'/api/projects',{data:{title:'Getrennter Kalender',start_date:M.add(now,90)}})).json()).project.id;await skipProjectTour(page.request,base,other);
   await page.goto(base+'/p/'+other+'/?legacy_schedule=1');frame=page.frameLocator('iframe[title="Projektkalender"]');await expect(frame.locator('[data-schedule-view=week]')).toHaveAttribute('aria-pressed','true');
   await expect(frame.locator('.schedule-calendar-event')).toHaveCount(0);
   await frame.locator('#newTask').click();await frame.locator('#taskForm [name=name]').fill('Erstes zukünftiges Paket');await frame.locator('#taskForm button[type=submit]').click();await expect(frame.locator('#overlay')).toBeHidden();

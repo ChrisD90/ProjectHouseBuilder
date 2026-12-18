@@ -72,17 +72,55 @@ Cancel now also clears `contractor_id` from the address, like the close button.
 add/rename/delete, the duplicate-name server error, restoring defaults and delete, each
 checked against the API. It passes on `main` and on this branch.
 
+## Phase 2: pages on the shared blocks
+
+| Batch | Pages | State |
+| --- | --- | --- |
+| A | document versions, funding documents, legacy costs, energy planning, document page | done |
+| B | projects, document inbox, welcome tour, dashboard, general assistant | done |
+| C | time tracking, project calendar, rooms, photos, work (to-dos and notes) | done |
+| D | companion, self-work, tile planner, finance scenarios, services, funding plan, quantity calculator | open |
+| E | inline styles, `.mantine-*` overrides and `!important` → theme and props | open |
+
+Deliberate exceptions in batch C:
+
+- Project calendar: save and delete first ask the server for the impact on the series and
+  only then ask the user, inside one lock. A static `confirm` cannot express that, so these
+  two keep `run`; "repeat as series" uses `send`.
+- Photos: every action already runs through `useAsyncAction` with a page-level
+  `onSuccess` that also notifies the photo views outside React Query. Only the form
+  loading moved to `loadForm`. Upload and bulk edit hand the refresh to their parent.
+- Work (to-dos and notes): list actions report errors as notifications and the editor
+  shows them inline, so the page uses one `useAsyncAction` (one lock for both) instead of
+  `useApiAction`. `useAsyncAction` gained `locked()` for synchronous checks before `busy`
+  re-renders.
+
+### Dialog stacking after on-demand loading
+
+Lazily loaded pages create their dialog portals after the app-wide confirmation dialog.
+Two places assumed that the topmost dialog is also the last one in the document:
+
+- `static/request.js` picks the `If-Match` snapshot of the topmost dialog. With the old
+  order it sent a stale snapshot of the dialog underneath, and the server answered 409
+  (for example: delete a person's last time entry, then the person). It now orders open
+  dialogs by z-index, with document order as tie-breaker.
+- The confirmation dialog (`DialogProvider` in `core.tsx`) renders into its own container,
+  which moves to the end of `<body>` whenever a question opens.
+
 ## Next steps
 
-- Phase 2: move the remaining React pages to the shared blocks, and remove inline styles
-  and Mantine class overrides.
+- Phase 2: batches D and E (see above).
 - Phase 3: port the retained iframe pages (offers, receipts, financing, schedule,
   data & backup) to React, then remove Bootstrap. These hold bookings and payments, so
   API workflow tests come first.
 
 ## Known issues found on `main`
 
-- 27 Python tests fail and 1 errors on `main` already (stale revision numbers and
-  source-text assertions, and a few behavioral ones such as offer amount edits returning
-  409 and a time-tracking backup round trip). This branch adds no new failures.
+- The Python suite (652 tests) passes on `main` and on this branch since the test fixes
+  from `main` were merged.
 - One request returns 404 on every page load, also on `main`.
+- Browser tests still failing on `main` and on this branch, at the same step:
+  `schedule_calendar`, `work_dialogs`, `request_safety` and `recovery_state` drive the
+  retained iframe pages (old schedule view, offers, receipts) whose markup changed;
+  `project_calendar` ends with an old `?task_id=` deep link that the React calendar no
+  longer opens (self-work still links to it).

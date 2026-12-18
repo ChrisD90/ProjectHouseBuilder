@@ -38,5 +38,7 @@ export function useAsyncAction(
       if (mounted.current) setBusy(false);
     }
   }, []);
-  return { busy, failure, setFailure, run };
+  /** True from the first moment of an action, before `busy` re-renders. */
+  const locked = useCallback(() => lock.current, []);
+  return { busy, failure, setFailure, run, locked };
 }

@@ -1,5 +1,6 @@
 /* Use the isolated server from dev/ui_browser_smoke.py. */
 const {chromium, expect} = require('../frontend/node_modules/@playwright/test');
+const {skipProjectTour}=require('./browser_helpers.cjs');
 const assert = require('node:assert/strict');
 const base = process.env.PHB_TEST_URL;
 (async () => {
@@ -8,6 +9,7 @@ const base = process.env.PHB_TEST_URL;
     const page = await browser.newPage({locale: 'de-DE', viewport: {width: 1440, height: 1000}}), errors=[];
     page.on('pageerror', e => errors.push(e.message));
     const owner = (await (await page.request.post(base+'/api/projects', {data:{title:'Terminprojekt'}})).json()).project.id;
+    await skipProjectTour(page.request, base, owner);
     const headers = {'X-PHB-Project':String(owner)};
     const trades = (await (await page.request.get(base+'/api/trades', {headers})).json()).trades;
     await page.goto(base+'/p/'+owner+'/');
@@ -58,9 +60,17 @@ const base = process.env.PHB_TEST_URL;
     await edit.getByRole('button',{name:'Löschen',exact:true}).click();
     await page.getByRole('button',{name:'Löschen',exact:true}).last().click(); await expect(edit).toBeHidden();
     await expect(page.locator('.project-calendar-event')).toHaveCount(0);
-    const other=(await(await page.request.post(base+'/api/projects',{data:{title:'Anderer Kalender'}})).json()).project.id;
+    const other=(await(await page.request.post(base+'/api/projects',{data:{title:'Anderer Kalender'}})).json()).project.id;await skipProjectTour(page.request,base,other);
     const created=await page.request.post(base+'/api/calendar-events',{headers,data:{title:'Nur im ersten Projekt',start_date:today,end_date:today}});assert.equal(created.status(),201);
     await page.goto(base+'/p/'+other+'/'); await expect(page.getByRole('heading',{name:'Projektkalender',exact:true})).toBeVisible(); await expect(page.locator('.project-calendar-event')).toHaveCount(0);
+    // A single event can be repeated as a series; every repetition is its own event.
+    await page.goto(base+'/p/'+owner+'/'); await cell.locator('.project-calendar-event').click();
+    const single=page.getByRole('dialog',{name:'Termin bearbeiten',exact:true}); await expect(single).toBeVisible();
+    await single.getByRole('button',{name:'Termin wiederholen',exact:true}).click();
+    await single.getByRole('textbox',{name:'Weitere Termine',exact:true}).fill('2');
+    await single.getByRole('button',{name:'Serie anlegen',exact:true}).click();
+    await page.getByRole('dialog',{name:'Bitte bestätigen',exact:true}).getByRole('button',{name:'Bestätigen',exact:true}).click();
+    await expect.poll(async()=>(await(await page.request.get(base+'/api/calendar-events',{headers})).json()).events.filter(e=>e.title==='Nur im ersten Projekt').length).toBe(3);
     // Old deep links still reach the retained editor, without restoring it as the calendar landing page.
     const legacy=await page.request.post(base+'/api/tasks',{headers,data:{code:'ALT-1',name:'Vorhandenes Arbeitspaket',trade:trades[0].name,duration:1}});
     assert.equal(legacy.status(),201,await legacy.text()); const task=await legacy.json();

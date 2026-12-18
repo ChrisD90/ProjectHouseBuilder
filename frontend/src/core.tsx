@@ -48,6 +48,14 @@ export function DialogProvider({ children }: { children: React.ReactNode }) {
   }, []);
   const [question, setQuestion] = useState<Question | null>(null),
     [text, setText] = useState('');
+  // Own portal target, moved to the end of <body> whenever a question opens. Lazily
+  // loaded pages create their dialog portals later, and the confirmation must stay
+  // the last (topmost) dialog in document order as well as visually.
+  const [confirmRoot] = useState(() => document.createElement('div'));
+  React.useLayoutEffect(() => {
+    if (question || !confirmRoot.isConnected) document.body.appendChild(confirmRoot);
+  }, [question, confirmRoot]);
+  React.useEffect(() => () => confirmRoot.remove(), [confirmRoot]);
   type PendingQuestion = { question: Question; resolve: (value: string | boolean) => void };
   const queue = useRef<PendingQuestion[]>([]),
     active = useRef<PendingQuestion | null>(null);
@@ -85,6 +93,7 @@ export function DialogProvider({ children }: { children: React.ReactNode }) {
           {children}
           <Modal
             zIndex={500}
+            portalProps={{ target: confirmRoot }}
             opened={!!question}
             onClose={() => finish(false)}
             title={question?.title || 'Bitte bestätigen'}
