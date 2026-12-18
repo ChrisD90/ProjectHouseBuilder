@@ -1,9 +1,8 @@
 /* One recovery journey: no automatic booking, explicit conflicts and shared frame events. */
 const {chromium,expect}=require('../frontend/node_modules/@playwright/test');
-const { useFullScale, skipProjectTour } = require("./browser_helpers.cjs");
+const { skipProjectTour } = require("./browser_helpers.cjs");
 const assert=require('node:assert/strict');
 (async()=>{const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});const page=await browser.newPage({locale:'de-DE',viewport:{width:1500,height:1100}});page.on('dialog',d=>d.accept());
-await useFullScale(page);
 try{
  const base=process.env.PHB_TEST_URL,errors=[];page.on('pageerror',e=>errors.push(e.message));
  async function get(path,headers){const r=await page.request.get(base+path,{headers});assert(r.ok(),await r.text());return r.json();}

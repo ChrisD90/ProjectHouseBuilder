@@ -3,7 +3,7 @@ const {
   chromium,
   expect,
 } = require("../frontend/node_modules/@playwright/test");
-const { skipProjectTour, useFullScale } = require("./browser_helpers.cjs");
+const { skipProjectTour } = require("./browser_helpers.cjs");
 const assert = require("node:assert/strict");
 const base = process.env.PHB_TEST_URL;
 if (!base) throw Error("Use dev/ui_browser_smoke.py.");
@@ -16,7 +16,6 @@ if (!base) throw Error("Use dev/ui_browser_smoke.py.");
     const context = await browser.newContext({ locale: "de-DE" }),
       a = await context.newPage(),
       b = await context.newPage();
-    await useFullScale(context);
     const made = await a.request.post(base + "/api/projects", {
         data: { title: "Konfliktprüfung" },
       }),

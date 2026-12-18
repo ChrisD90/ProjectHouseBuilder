@@ -3,7 +3,7 @@ const {
   chromium,
   expect,
 } = require("../frontend/node_modules/@playwright/test");
-const { skipProjectTour, useFullScale } = require("./browser_helpers.cjs");
+const { skipProjectTour } = require("./browser_helpers.cjs");
 const assert = require("node:assert/strict");
 const base = process.env.PHB_TEST_URL;
 if (!base) throw Error("Use a disposable PHB_TEST_URL.");
@@ -15,7 +15,6 @@ if (!base) throw Error("Use a disposable PHB_TEST_URL.");
   try {
     const page = await browser.newPage({ locale: "de-DE" }),
       errors = [];
-    await useFullScale(page);
     page.on("pageerror", (error) => errors.push(error.message));
     const token = Date.now(),
       created = await page.request.post(base + "/api/projects", {

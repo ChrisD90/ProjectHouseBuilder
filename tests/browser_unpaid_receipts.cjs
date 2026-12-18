@@ -1,12 +1,11 @@
 const {chromium,expect}=require('../frontend/node_modules/@playwright/test');
-const { useFullScale, skipProjectTour } = require("./browser_helpers.cjs");
+const { skipProjectTour } = require("./browser_helpers.cjs");
 const assert=require('node:assert/strict');
 const base=process.env.PHB_TEST_URL;
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
  try{
   const page=await browser.newPage({locale:'de-DE',viewport:{width:1440,height:1000}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
-  await useFullScale(page);
   const owner=(await(await page.request.post(base+'/api/projects',{data:{title:'Offene Rechnungen'}})).json()).project.id,headers={'X-PHB-Project':String(owner)};await skipProjectTour(page.request,base,owner);
   async function api(method,path,data){const r=await page.request[method](base+path,{headers,data});assert(r.ok(),await r.text());return r.json();}
   async function receipt(name,paid=0,book=true){
