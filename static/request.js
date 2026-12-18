@@ -21,11 +21,15 @@
   if(values)baselines.set(node,JSON.parse(JSON.stringify(values)));
   for(const form of node.querySelectorAll?.('form')||[])snapshot(form,original);
  }
- function baseline(){const nodes=[activeForm(),document.activeElement?.closest('form'),...Array.from(document.querySelectorAll('dialog[open],[role="dialog"]')).reverse()].filter(Boolean);for(const node of nodes)if(baselines.has(node))return baselines.get(node);return null;}
+ // Topmost dialog first. DOM order alone is not stacking order: portals of lazily
+ // loaded pages are appended after the app-wide confirmation dialog.
+ function layer(node){let z=0;for(let n=node;n&&n!==document.body;n=n.parentElement){const v=parseInt(getComputedStyle(n).zIndex,10);if(!Number.isNaN(v))z=Math.max(z,v);}return z;}
+ function openDialogs(){return Array.from(document.querySelectorAll('dialog[open],[role="dialog"]')).reverse().map((node,index)=>({node,index,z:layer(node)})).sort((a,b)=>b.z-a.z||a.index-b.index).map(entry=>entry.node);}
+ function baseline(){const nodes=[activeForm(),document.activeElement?.closest('form'),...openDialogs()].filter(Boolean);for(const node of nodes)if(baselines.has(node))return baselines.get(node);return null;}
  function equivalent(key,a,b){if(a==null||a==='')return b==null||b==='';if(typeof a==='number'||typeof b==='number')return Number(a)===Number(b);if(/_id$|^(amount|gross|net|vat|.*_amount|estimate|offer|committed|principal|expected|confirmed|received)$/.test(key))return Number(a)===Number(b);return JSON.stringify(a)===JSON.stringify(b);}
 
  function expected(path){
-  const nodes=[activeForm(),document.activeElement?.closest('form'),...Array.from(document.querySelectorAll('dialog[open],[role="dialog"]')).reverse()].filter(Boolean);
+  const nodes=[activeForm(),document.activeElement?.closest('form'),...openDialogs()].filter(Boolean);
   for(const node of nodes){const saved=snapshots.get(node);if(saved?.has(path))return saved.get(path);}
   return versions.get(path);
  }
