@@ -1,5 +1,5 @@
 /* Requires Playwright + Chromium and a disposable database. Creates test records. */
-const { chromium } = require("../frontend/node_modules/playwright"),
+const { chromium, expect } = require("../frontend/node_modules/@playwright/test"),
   assert = require("node:assert/strict");
 const { useFullScale, clickInFrame } = require("./browser_helpers.cjs");
 const base = process.env.PHB_TEST_URL;
@@ -330,23 +330,20 @@ if (!base) throw Error("Set PHB_TEST_URL to a disposable local app instance.");
       .waitFor();
     console.log("work package saved");
     await visit("Kredite & Eigenkapital");
-    const finance = page.frameLocator('iframe[title="Kredite & Eigenkapital"]');
-    await finance.locator("#newLoan").click();
-    await finance.locator("#loanForm [name=name]").fill("UI-Testkredit");
-    await finance.locator("#loanForm [name=principal]").fill("10000");
-    await finance.locator("#loanSaveButton").click();
-    await finance
-      .locator("#loanSaveStatus")
-      .filter({ hasText: "Änderungen gespeichert." })
-      .waitFor();
-    await finance.locator("#closeLoan").click();
-    await finance.locator("#loanDialog").waitFor({ state: "hidden" });
-    assert(
-      await finance
-        .getByText("UI-Testkredit", { exact: true })
-        .first()
-        .isVisible(),
+    await page.getByRole("button", { name: "Kredit hinzufügen", exact: true }).click();
+    const loanDialog = page.getByRole("dialog", { name: "Neuen Kredit anlegen" });
+    await loanDialog.getByRole("textbox", { name: "Bezeichnung" }).fill("UI-Testkredit");
+    await loanDialog.getByRole("textbox", { name: "Darlehensrahmen (€)" }).fill("10000");
+    await loanDialog.getByRole("button", { name: "Kredit anlegen", exact: true }).click();
+    const savedLoan = page.getByRole("dialog", { name: "Kredit bearbeiten und ergänzen" });
+    await expect(savedLoan.getByRole("status", { name: "Speicherstatus" })).toContainText(
+      "Änderungen gespeichert.",
     );
+    // Saved loans keep the dialog open for documents and show the deep link.
+    await page.waitForFunction(() => new URL(location.href).searchParams.has("loan_id"));
+    await savedLoan.getByRole("button", { name: "Schließen", exact: true }).click();
+    await expect(savedLoan).toBeHidden();
+    await expect(page.getByLabel("Kredit UI-Testkredit", { exact: true })).toBeVisible();
     await page.waitForFunction(()=>!new URL(location.href).searchParams.has('loan_id'));
     console.log("loan saved");
     await visit("Rechnungen & Belege");

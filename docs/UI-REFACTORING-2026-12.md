@@ -164,13 +164,39 @@ Two places assumed that the topmost dialog is also the last one in the document:
     `?project_id=` because plain downloads send no project header.
     `templates/daten.html` and `static/daten.js` stay as the `?_classic=1` fallback until all
     classic templates and Bootstrap are removed together at the end of Phase 3.
-  - Next, by size: financing (`/finanzierung`), the retained calendar editors
-    (`?task_id=` / `?phase_id=`), receipt details (`/belege/<id>`), offers (`/angebote`).
+  - **3B done: Kredite & Eigenkapital** is the native page `frontend/src/financing.tsx`
+    with `financing-loan.tsx` (contract, AI prefill, payout profile, documents),
+    `financing-drawdown.tsx` (bank drawdown draft, review, submit, payout confirmation),
+    `financing-usage.tsx` (credit chooser, usage booking) and the pure projections in
+    `financing-model.ts`. Every booking calls the same endpoints as before; `request.js`
+    still adds the idempotency keys for `/api/financing/` writes.
+    - API coverage was already broad in `tests/test_financing.py` and
+      `tests/test_workflow_upgrades.py`. Added: rejecting a drawdown books nothing and
+      closes it for payout, a second rejection and undo.
+    - `financing-model.test.ts` covers the credit history (ported from
+      `tests/test_credit_activity.cjs`), unassigned receipts, card totals, usage
+      candidates, payout shares and the AI field merge.
+    - `tests/browser_financing_workflows.cjs` drives every booking path through the UI and
+      checks the API after each step: equity create/edit/delete, manual payout and
+      repayment with reversal, invoice payment from a loan, drawdown draft, position edit,
+      submit with ZIP download, bank rejection, partial payout with receipt shares and its
+      undo, payout profile, loan documents, resuming a draft and the AI review link.
+    - Changed behaviour: confirming a payout is one dialog with date, amount and, for a
+      partial payout, one field per receipt, instead of a chain of prompts. The amounts
+      must add up before it can be booked; the confirmation id stays the same for retries.
+    - `static/credit_activity.js`, `static/finanzierung.js` and `templates/finanzierung.html`
+      stay as the `?_classic=1` fallback until the end of Phase 3.
+  - Next, by size: the retained calendar editors (`?task_id=` / `?phase_id=`), receipt
+    details (`/belege/<id>`), offers (`/angebote`).
+  - `dev/browser_regressions.py` still drives the classic DOM of pages that are native now
+    (offers upload, receipts, documents, cost plans, financing). It is a manual script, not
+    part of the test suites, and needs a rewrite before Bootstrap and the classic templates
+    are removed.
 
 ## Known issues found on `main`
 
-- The Python suite (652 tests) passes on `main` and on this branch since the test fixes
-  from `main` were merged.
+- The Python suite passes on `main` (652 tests) and on this branch (656 tests, with the
+  added API tests) since the test fixes from `main` were merged.
 - One request returns 404 on every page load, also on `main`.
 - **Fixed: queued ChatGPT actions were rejected (bug from `main`).** `runAIAction`
   (`frontend/src/ai-action.ts`) sent `plan_only` only inside `payload`, but
@@ -194,6 +220,17 @@ Two places assumed that the topmost dialog is also the last one in the document:
   geändert". After a foreground check, `frontend/src/funding-plan.tsx` now reloads the plan
   and advances the dialog's token with `PHBRequests.acknowledge`, only if the token is still
   the one from before the check. Covered by `tests/browser_funding_plans.cjs`.
+
+- **Fixed: a second change in the loan dialog reported a conflict (bug from `main`).**
+  The loan dialog remembers the loan's revision from when it opened, for itself and every
+  form in it. Saving the payout profile changes that revision, so attaching or deleting a
+  loan document, or saving the contract, in the same dialog then ended in 409 "Dieser
+  Eintrag wurde inzwischen geändert". Reproduced on the classic page. The native dialog
+  advances its remembered revision after each of its own writes with
+  `PHBRequests.acknowledge`, only if it still matches the revision from before
+  (`frontend/src/own-writes.ts`). The drawdown review (update preview, then submit) uses
+  the same helper. Covered by `tests/browser_financing_workflows.cjs`. The classic
+  fallback keeps the bug until it is removed.
 
 ### Browser test maintenance
 
@@ -226,6 +263,10 @@ Updated tests (stale against `main`, not regressions of this branch):
   `/api/ai-actions`, and the AI status is mocked where "Förderung planen" needs it.
 - The old `?task_id=` / `?phase_id=` deep links still open the retained editor; the iframe
   is now titled "Kalender".
+- Since Phase 3A/3B, "Daten & Backups" and "Kredite & Eigenkapital" are native pages: their
+  tests (project_backups, document_inbox, credit_activity, financing_receipts,
+  unassigned_financing, receipt_subpage, dialog_navigation, react_ui) use roles and labels
+  instead of the iframe DOM. `tests/browser_financing_workflows.cjs` is new.
 
 Passing again: sidebar_header, dashboard, project_calendar, project_documents,
 project_backups, project_start, multi_projects, list_sorting, credit_activity,
@@ -238,4 +279,6 @@ work_dialogs, react_ui, recovery_state, funding_plans (run it with
 `dev/funding_plan_browser_smoke.py`, which seeds offers and simulates the AI; funding checks
 run as queued AI actions, and the test turns off "Prüfung im Hintergrund ausführen").
 
-No browser test is known to fail.
+No browser test is known to fail. `offer_dates_tax` timed out once in a full run of all 60
+tests (it waits on the last offer workflow iframe) and passed when run again; it does not
+touch financing.

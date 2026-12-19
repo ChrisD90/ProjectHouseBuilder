@@ -16,6 +16,7 @@ export function changedQueries(path: string): string[] {
   const family = path.replace(/^\/api\//, '').split('/')[0];
   const groups: Record<string, string[]> = {
     receipts: [
+      'financing',
       'finance-scenario',
       'finance-scenarios',
       'receipts-native',
@@ -26,6 +27,7 @@ export function changedQueries(path: string): string[] {
       'companion-company',
     ],
     offers: [
+      'financing',
       'expiring-offers',
       'finance-scenario',
       'finance-scenarios',
@@ -39,6 +41,7 @@ export function changedQueries(path: string): string[] {
     ],
     'offer-costs': ['legacy-cost', 'legacy-costs', 'receipts-native'],
     financing: [
+      'financing',
       'finance-scenario',
       'finance-scenarios',
       'receipts-native',

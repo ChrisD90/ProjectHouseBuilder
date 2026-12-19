@@ -82,7 +82,6 @@ if(!base)throw Error('Use dev/ui_browser_smoke.py.');
   await expect(card).toBeVisible();
   await expect(page).toHaveURL(path('/belege'));
   for(const [route,title,dialog,close,key,id] of [
-   ['/finanzierung','Kredite & Eigenkapital','#loanDialog','#closeLoan','loan_id',loan],
    ['/','Kalender','#overlay','#closeTask','task_id',task],
    ['/','Kalender','#phaseDialog','#closePhaseDialog','phase_id',phase],
   ]){
@@ -100,7 +99,7 @@ if(!base)throw Error('Use dev/ui_browser_smoke.py.');
   await clickInFrame(offerFrame.locator('#closeOfferEdit'));
   await expect(page).toHaveURL(path('/angebote'));
   await page.reload();await expect(page).toHaveURL(path('/angebote'));
-  for(const [route,key,id] of [['/eigenleistungen','plan_id',plan.id],['/energieplanung','funding_id',funding],['/stammdaten','new_company',1],['/dokumente','upload',1]]){
+  for(const [route,key,id] of [['/finanzierung','loan_id',loan],['/eigenleistungen','plan_id',plan.id],['/energieplanung','funding_id',funding],['/stammdaten','new_company',1],['/dokumente','upload',1]]){
    await page.goto(path(route+'?'+key+'='+id));
    const dialog=page.getByRole('dialog');await expect(dialog).toBeVisible();
    await dialog.getByRole('button',{name:'Schließen',exact:true}).click();

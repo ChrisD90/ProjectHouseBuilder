@@ -71,6 +71,7 @@ const ProjectCalendar = lazyPage(() => import('./project-calendar'), 'ProjectCal
 const Overview = lazyPage(() => import('./dashboard'), 'Overview');
 const SystemSettings = lazyPage(() => import('./system-settings'), 'SystemSettings');
 const DataManagement = lazyPage(() => import('./data-management'), 'DataManagement');
+const Financing = lazyPage(() => import('./financing'), 'Financing');
 const FinanceScenarios = lazyPage(() => import('./finance-scenarios'), 'FinanceScenarios');
 const TimeTracking = lazyPage(() => import('./time-tracking'), 'TimeTracking');
 const SelfWorkPage = lazyPage(() => import('./self-work'), 'SelfWorkPage');
@@ -130,6 +131,7 @@ const native = new Set([
   '/eigenleistungen',
   '/stunden',
   '/daten',
+  '/finanzierung',
 ]);
 function ProjectWorkProvider({ children }: { children: ReactNode }) {
   return (
@@ -683,6 +685,8 @@ export function App() {
                   <Documents key="document-library" />
                 ) : location.pathname === '/daten' ? (
                   <DataManagement />
+                ) : location.pathname === '/finanzierung' ? (
+                  <Financing />
                 ) : null}
               </PageBoundary>
             </div>

@@ -404,3 +404,28 @@ input {
     font-size: 10px;
   }
 }
+/* Large choice button, e.g. "Geld abrufen" in the credit chooser. */
+.phb-choice-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: 12px;
+  background: var(--mantine-color-body);
+}
+.phb-choice-card:not(:disabled):hover {
+  border-color: var(--mantine-primary-color-filled);
+}
+.phb-choice-card:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+/* Compact record row inside a list (documents, bookings). */
+.phb-list-row {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+.phb-list-row:last-child {
+  border-bottom: 0;
+}
