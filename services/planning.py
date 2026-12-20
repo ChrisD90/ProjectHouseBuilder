@@ -516,12 +516,6 @@ def register(runtime: ModuleType):
 
     runtime.operations_to_proposal = operations_to_proposal
 
-    @runtime.app.get('/')
-    def home():
-        return runtime.render_template('index.html')
-
-    runtime.home = home
-
     def contractor_suggestions():
         """Suggest firms from accepted quotes and real contracts only."""
         contacts = {c.id: c for c in runtime.db.session.scalars(runtime.select(runtime.Contractor)).all()}

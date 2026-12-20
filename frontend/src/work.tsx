@@ -223,13 +223,6 @@ export function WorkProvider({ children }: { children: React.ReactNode }) {
       if ((window as any).PHBWork === bridge) delete (window as any).PHBWork;
     };
   }, []);
-  useEffect(() => {
-    for (const frame of document.querySelectorAll<HTMLIFrameElement>('iframe.workflow-frame')) {
-      try {
-        frame.contentDocument?.dispatchEvent(new CustomEvent('phb-work-changed'));
-      } catch {}
-    }
-  }, [query.data]);
   const choices = (sources.data?.sources || []).map((x: Row) => ({
     value: x.type + ':' + x.id,
     label: x.label,

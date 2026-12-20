@@ -161,16 +161,6 @@ class BuildPhaseTests(unittest.TestCase):
         row=self.client.get('/api/project').json['tasks'][0]
         self.assertEqual(row['contractor_id'],electrician.id);self.assertEqual(row['company'],'')
 
-    def test_schedule_ui_uses_phase_and_masterdata_controls(self):
-        html=self.client.get('/?_classic=1').get_data(as_text=True)
-        form=html[html.index('id="taskForm"'):html.index('</form>',html.index('id="taskForm"'))]
-        self.assertIn('name="phase_id"',form);self.assertIn('name="planned_end"',form)
-        for removed in ('name="company"','name="lag_days"','name="earliest_start"','name="progress"'):
-            self.assertNotIn(removed,form)
-        self.assertIn('id="phaseDialog"',html);self.assertIn('id="managePhases"',html)
-        script=(ROOT/'static/app.js').read_text()
-        self.assertIn('refreshTaskContractors',script);self.assertIn('phase-bar',script)
-        self.assertIn('deadline_status',script)
 
 
 if __name__=='__main__':unittest.main()

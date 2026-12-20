@@ -153,9 +153,9 @@ Two places assumed that the topmost dialog is also the last one in the document:
 ## Next steps
 
 - Phase 2 is complete.
-- Phase 3: port the retained iframe pages (offers, receipts, financing, schedule,
-  data & backup) to React, then remove Bootstrap. These hold bookings and payments, so
-  API workflow tests come first.
+- Phase 3 is complete: the iframe pages (offers, receipts, financing, data & backup) were
+  ported to React, the schedule was retired, and Bootstrap and the classic assets were
+  removed. These hold bookings and payments, so API workflow tests came first.
   - **3A done: Daten & Backups** is the native page `frontend/src/data-management.tsx`.
     It calls the same endpoints as before (`/api/backup/*`, `/api/data/reset`,
     `/api/ocr/status`); their project isolation, restore and reset are already covered by
@@ -186,17 +186,34 @@ Two places assumed that the topmost dialog is also the last one in the document:
       must add up before it can be booked; the confirmation id stays the same for retries.
     - `static/credit_activity.js`, `static/finanzierung.js` and `templates/finanzierung.html`
       stay as the `?_classic=1` fallback until the end of Phase 3.
-  - **3C deferred: legacy construction schedule.** `?task_id=` / `?phase_id=` open the whole
-    old schedule (`templates/index.html`, `static/app.js`, `schedule_views.js`,
-    `gantt_drag.js`, `initial_schedule.js`, `schedule_chat.js`, `task_completion.js`): Gantt,
-    week and month views, work packages and phases with dependencies, AI initial plan, AI
-    plan chat, company suggestions and clearing the plan. Since migration 0038 the native
-    calendar uses its own events; work packages and phases are legacy data. The app links
-    there only from self-work ("Arbeitspaket öffnen"), photo sources and deep links; Gantt,
-    AI planning and company suggestions only through `/?legacy_schedule=1`. Decision
-    (2026-12-20): keep it as a classic page for now and decide later between porting the
-    detail dialogs only and porting the whole plan. It stays outside the Bootstrap removal
-    until then. The README still describes the schedule as the main view at `/`.
+  - **3C done: legacy construction schedule retired (decision 2026-12-20).** The old schedule
+    (`templates/index.html`, `app.js`, `schedule_views.js`, `gantt_drag.js`,
+    `initial_schedule.js`, `schedule_chat.js`, `task_completion.js`) with its Gantt, week and
+    month views, AI initial plan, AI plan chat, company suggestions and "clear plan" is no
+    longer offered. Since migration 0038 the native calendar uses its own events, and the old
+    plan was only reachable through deep links.
+    - `frontend/src/legacy-plan.tsx` renders native dialogs for `?task_id=` and `?phase_id=` on
+      every page, so links from self-work, photos and to-dos keep working. The work package
+      dialog edits name, status, planned end, actual dates and notes and offers completing and
+      reopening with a confirmation; a completed package only accepts notes, as the server
+      enforces. Phase, trade, execution type, company, duration and dependencies are shown
+      read-only. The phase dialog edits title, dates and description, lists its work packages
+      and completes the phase with a confirmation. Both carry the source to-dos and photos.
+    - `?legacy_schedule=1`, `?firmenvorschlaege=1` and `?schedule_job=` (review links of AI
+      schedule jobs) show a notice that the plan was retired.
+    - The schedule API is unchanged; no data is removed. Exports and backups still contain
+      work packages and phases.
+    - Removed with it: the iframe framing in `shell.tsx`, `services.tsx` and `work.tsx`,
+      `embed.js/css`, Bootstrap, `shell.js/css`, `ui.js/css`, `phb-workflow.js/css`,
+      `import_jobs.js`, `chatgpt.js/css`, `components.js`, `project_context.js`,
+      `project_work.js/css`, `style.css`, `buttons.css`, the template folder and the
+      `_classic` handling in Flask and Vite.
+    - Tests: the template-only modules (`test_sidebar_ui`, `test_ui_design`,
+      `test_workflow_architecture`, `test_dialog_audit`) and the Node tests for deleted scripts
+      were dropped; `tests/test_static_assets.py` keeps the remaining static contracts. The
+      browser tests `multi_projects`, `dialog_navigation`, `project_calendar`, `react_ui`,
+      `receipt_phase_ui` and `work_dialogs` now drive the native dialogs;
+      `schedule_calendar` and `project_start` (Gantt-only features) were deleted.
   - **3D done: receipt details and upload.** `/belege/<id>` is the native page
     `frontend/src/receipt-detail.tsx` with `receipt-fields.tsx` (attribution and invoice
     data), `receipt-payments.tsx` (payments, assignment, undo) and the pure rules in
@@ -326,20 +343,22 @@ Two places assumed that the topmost dialog is also the last one in the document:
       only) was deleted. `funding_plans` now removes its mocked ChatGPT status before it
       switches sharing off; it used to pass only when a service worker registered by a
       classic page happened to bypass the mock.
-    - **Still classic:** the legacy schedule (`/?_classic=1&_embedded=1`, step 3C). It needs
-      Bootstrap, `shell.js/css`, `ui.js/css`, `phb-workflow.js/css`, `app.js` and the
-      schedule scripts, so these stay until 3C is done.
+    - The legacy schedule stayed classic until step 3C, which retired it.
 
 ## Known issues found on `main`
 
 - The Python suite passes on `main` (652 tests) and on this branch (663 tests, with the
   added API tests) since the test fixes from `main` were merged.
 - One request returns 404 on every page load, also on `main`.
-- **Open: the React app never registers the service worker (also on `main`).** Only the
-  classic templates called `navigator.serviceWorker.register('/sw.js')`, and
-  `static/react/index.html` has no manifest link. Since the classic pages are gone, only a
-  visit to the legacy schedule installs the offline cache, and after 3C nothing will.
-  Decide whether the React shell should register `sw.js` and link the manifest.
+- **Resolved: service worker.** Only the classic templates registered `sw.js`; the React app
+  never did and has no manifest link (also on `main`). With the classic pages gone, `sw.js` is a
+  retired worker that deletes its caches and unregisters itself in browsers that still have it.
+  The app is not installable as a PWA; adding that would be a new feature.
+- **Open: visual screenshot suite.** `dev/ui_browser_smoke.py visual` fails in this container
+  for every card, including untouched ones, because the stored screenshots differ (fonts and
+  rendering). Its receipt test still targets the receipt list inside an iframe, which is native
+  since 3D. The baselines need to be regenerated where they are reviewed
+  (`UPDATE_SCREENSHOTS=1`), and the receipt test rewritten for the native list.
 - **Fixed: queued ChatGPT actions were rejected (bug from `main`).** `runAIAction`
   (`frontend/src/ai-action.ts`) sent `plan_only` only inside `payload`, but
   `POST /api/ai-actions` checks it on the request itself (`_ai_request_required()`), so
@@ -417,8 +436,8 @@ Updated tests (stale against `main`, not regressions of this branch):
   drawdown asks for the amount in a second prompt, the dashboard drag waits until the new
   tile has rendered (it was flaky on `main`), queued AI actions are gated on
   `/api/ai-actions`, and the AI status is mocked where "Förderung planen" needs it.
-- The old `?task_id=` / `?phase_id=` deep links still open the retained editor; the iframe
-  is now titled "Kalender".
+- The old `?task_id=` / `?phase_id=` deep links opened the retained editor in an iframe
+  titled "Kalender" (until 3C replaced it with native dialogs).
 - Since Phase 3A/3B, "Daten & Backups" and "Kredite & Eigenkapital" are native pages: their
   tests (project_backups, document_inbox, credit_activity, financing_receipts,
   unassigned_financing, receipt_subpage, dialog_navigation, react_ui) use roles and labels

@@ -245,10 +245,7 @@ export function useServices(navigate: (url: string) => void) {
         else setQueueOpen(true);
       },
       release(control: HTMLButtonElement) {
-        if (!control) return;
-        const embedded = (control.ownerDocument.defaultView as any)?.PHBEmbed;
-        if (embedded) embedded.release(control);
-        else control.disabled = false;
+        if (control) control.disabled = false;
       },
       refresh: refreshJobs,
       open: () => setQueueOpen(true),
@@ -317,11 +314,6 @@ export function useServices(navigate: (url: string) => void) {
   useEffect(() => {
     const jobs: Row[] = jobsQuery.data?.jobs || [];
     if (!jobsQuery.data) return;
-    for (const frame of document.querySelectorAll('iframe.workflow-frame'))
-      try {
-        (frame as HTMLIFrameElement).contentWindow &&
-          (frame as any).contentWindow.PHBEmbed?.setJobs(jobs);
-      } catch {}
     if (!seenJobs.current) {
       seenJobs.current = new Map(jobs.map((j) => [j.id, j.status]));
       return;
@@ -348,12 +340,6 @@ export function useServices(navigate: (url: string) => void) {
           };
         }
         window.dispatchEvent(new CustomEvent('phb-import-updated', { detail: job }));
-        for (const frame of document.querySelectorAll('iframe.workflow-frame'))
-          try {
-            (frame as any).contentDocument?.dispatchEvent(
-              new CustomEvent('phb-import-updated', { detail: job }),
-            );
-          } catch {}
       }
       seenJobs.current.set(job.id, job.status);
     }

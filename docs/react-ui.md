@@ -16,9 +16,7 @@ Bereits als native React-/Mantine-Komponenten umgesetzt:
 - Energetische Planung: manuelle Förderdatenerfassung mit Beträgen, Status, Fristen, Quellen und Zuordnung zu Angebot/Budgetposition. Förderunterlagen nutzen den vorhandenen Dokumenten-Upload. Ein ausdrücklicher KI-Fördercheck mit Voraussetzungen und Quellen ist für BAFA-Gebäudehülle und KfW 458 verfügbar; siehe [Förderprüfung](funding-estimates.md).
 - Dokumente: Projektunterlagen, Metadatenpflege, Suche und Filter sowie die verknüpfte Originalbibliothek. Lokaler Upload im Vorder- oder Hintergrund mit anschließender Metadatenprüfung und gemeinsamem Jobstatus.
 
-Bauzeitenplan, Angebote, Rechnungen, Finanzierung sowie Datensicherung verwenden in dieser ersten Stufe ihre bestehenden Fachmasken. Sie laufen in getrennten Same-Origin-Dokumenten innerhalb des neuen Rahmens. Damit bleiben insbesondere Positionsprüfung, Angebotsannahme, Rechnungsbuchung, Zahlungen, Storno, Kreditverwendung, Mittelabruf samt PDF/ZIP und Wiederherstellung erhalten. **Diese Masken sind noch nicht auf native Mantine-Komponenten portiert.**
-
-Die Übergangsgrenze ist explizit: kein Abfangen oder Ersetzen von `document`/`window`, kein zusammengesetztes Ausführen alter Skripte und kein Auswerten fremder HTML-Skripte. Jede Fachmaske hat ihr eigenes Dokument und ihre eigenen Variablen. Ein kleiner `embed.js`-Adapter vermittelt Navigation, Theme, Status und gemeinsame Uploaddienste. Bereits besuchte Masken bleiben geladen; eine andere Beleg-ID wird verborgen vorbereitet, bevor die Ansicht wechselt. Login und Dateidownloads bleiben serverseitig geschützt.
+Since December 2026 every page is a native React/Mantine page: offers, receipts, financing and data & backups were ported (phase 3), and the former construction schedule was retired. Stored work packages and build phases open in native dialogs (`frontend/src/legacy-plan.tsx`). There are no framed classic documents, no `embed.js` adapter and no Bootstrap any more; see docs/UI-REFACTORING-2026-12.md.
 
 Die vorhandenen Flask-APIs validieren weiterhin alle fachlichen Änderungen. Der ursprüngliche Frontendumbau benötigte keine Datenmigration. Die Erweiterung um To-dos, Förderkontext und Annahmerücknahmen ergänzt mit Revision 0026 vier Tabellen; der bestehende Mac-Migrationsstarter sichert eine vorhandene Datenbank vor dem Upgrade. Der Förder-GET liefert zusätzlich die bereits bestehenden Recherchequellen für die neue Darstellung.
 
@@ -38,7 +36,7 @@ npm --prefix frontend test
 
 `npm --prefix frontend run dev` startet Vite unter einer lokalen Adresse und leitet API-, Auth- und Logout-Anfragen an Flask auf Port 5055 weiter. Für einen realistischen Test der lokalen ChatGPT-Anmeldung die von Flask bereitgestellte Produktionsoberfläche über `127.0.0.1` verwenden.
 
-The classic server-rendered pages and the `PHB_UI=classic` switch were removed in December 2026. Only the legacy schedule is still server-rendered: React frames it as `/?_classic=1&_embedded=1` (see docs/UI-REFACTORING-2026-12.md, step 3C). Without a frontend build Flask answers page requests with 503 and a hint to run `npm --prefix frontend run build`; the committed build under `static/react` covers normal checkouts.
+The classic server-rendered pages, the `PHB_UI=classic` switch and the `?_classic=1` fallback were removed in December 2026. Without a frontend build Flask answers page requests with 503 and a hint to run `npm --prefix frontend run build`; the committed build under `static/react` covers normal checkouts.
 
 ## Prüfungen
 
@@ -47,7 +45,7 @@ PHB_CHATGPT_HOME=/tmp/phb-test-profile .venv/bin/python -m unittest discover -s 
 npm --prefix frontend test
 ```
 
-Template contract tests only cover the legacy schedule (`templates/index.html`). The React pages are covered by the Vitest suite and the Playwright browser tests; the API tests are unchanged.
+There are no server templates left. The React pages are covered by the Vitest suite and the Playwright browser tests; the API tests are unchanged.
 
 Browserprüfung mit Playwright und einem **separaten, wegwerfbaren SQLite-Projekt**:
 

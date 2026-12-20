@@ -36,7 +36,7 @@ import secrets
 from queue import Queue, Empty
 from threading import Thread, Lock
 from werkzeug.datastructures import FileStorage
-from flask import Flask, jsonify, render_template, request, Response, send_file, session, redirect
+from flask import Flask, jsonify, request, Response, send_file, session, redirect
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy import select, text, inspect as sa_inspect
 from multi_projects import ProjectModel, ProjectSession, current_project_id, project_context, all_projects, install_project_scope, register_project_routes, project_files, register_planning_state
@@ -68,15 +68,12 @@ def validate_request_origin():
             return jsonify(error='Ungültiger Anfrage-Ursprung'),403
     return None
 
-# React renders every page. Only the legacy schedule ('/' with `_classic=1`) is still a
-# classic document, framed by React for deep links into stored work packages and phases.
+# React renders every page; Flask only serves its built index for the browser routes.
 REACT_ROUTES={'/szenarien','/fotos','/system','/uebersicht','/projektwerkstatt','/projektunterlagen','/','/kosten','/angebote','/belege','/finanzierung','/energieplanung','/stammdaten','/dokumente','/daten','/aufgaben','/eigenleistungen','/stunden'}
 
 @app.before_request
 def react_frontend():
     if request.method!='GET' or (request.path not in REACT_ROUTES and request.path!='/projekte' and not re.fullmatch(r'/(angebote|belege)/[1-9][0-9]*',request.path) and not re.fullmatch(r'/p/[1-9][0-9]*(/.*)?',request.path)):
-        return None
-    if request.path=='/' and request.args.get('_classic')=='1':
         return None
     index=ROOT/'static'/'react'/'index.html'
     if not index.is_file():
@@ -702,7 +699,7 @@ _BACKUP_RESTORE_UPLOADS=ROOT/'private'/'restore-staging'
 @app.before_request
 def prevent_requests_during_restore():
     if (restore_busy(current_project_id())
-            and (request.path.startswith('/api/') or request.args.get('_classic')=='1') and request.path not in (
+            and request.path.startswith('/api/') and request.path not in (
             '/api/backup/restore/status',) and not request.path.startswith('/static/')):
         return jsonify(error='Wiederherstellung läuft. Bitte keine Änderungen vornehmen.'),503
 

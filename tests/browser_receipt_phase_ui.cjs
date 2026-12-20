@@ -3,7 +3,7 @@ const {
   chromium,
   expect,
 } = require("../frontend/node_modules/@playwright/test");
-const { skipProjectTour, clickInFrame } = require("./browser_helpers.cjs");
+const { skipProjectTour } = require("./browser_helpers.cjs");
 const assert = require("node:assert/strict");
 const base = process.env.PHB_TEST_URL;
 if (!base) throw Error("Use a disposable PHB_TEST_URL.");
@@ -124,40 +124,25 @@ if (!base) throw Error("Use a disposable PHB_TEST_URL.");
     });
     assert.equal(phase.status(), 201, await phase.text());
     const pid = (await phase.json()).phase.id;
-    await page.goto(base + "/p/" + owner + "/?legacy_schedule=1");
-    const gantt = page.frameLocator('iframe[title="Kalender"]');
-    await clickInFrame(gantt.locator('[data-schedule-view="gantt"]'));
-    for (const width of [1280, 390]) {
-      await page.setViewportSize({ width, height: 900 });
-      const button = gantt.locator('.phase-edit[data-phase-id="' + pid + '"]');
-      await expect(button).toBeVisible();
-      const size = await button.evaluate((node) => {
-        const range = document.createRange();
-        range.setStart(node.firstChild, 0);
-        range.setEnd(node.firstChild, 1);
-        return {
-          text: node.textContent,
-          start: range.getBoundingClientRect().left,
-          left: node.getBoundingClientRect().left,
-          height: node.getBoundingClientRect().height,
-          lineHeight: parseFloat(getComputedStyle(node).lineHeight),
-          whiteSpace: getComputedStyle(node).whiteSpace,
-        };
-      });
-      assert.equal(size.text, title);
-      assert(size.start >= size.left - 1, JSON.stringify(size));
-      assert(size.height <= size.lineHeight * 2 + 2, JSON.stringify(size));
-      assert.equal(size.whiteSpace, "normal");
-      await page.screenshot({ path: "/tmp/phb-long-phase-" + width + ".png" });
-    }
-    await clickInFrame(gantt.locator("#managePhases"));
-    await expect(gantt.locator("#phaseForm input[name=title]")).toHaveAttribute(
-      "maxlength",
-      "80",
-    );
+    await page.goto(base + "/p/" + owner + "/?phase_id=" + pid);
+    const phaseDialog = page.getByRole("dialog", {
+      name: "Bauphase · " + title,
+    });
+    await expect(phaseDialog).toBeVisible();
+    await expect(
+      phaseDialog.getByRole("textbox", { name: "Titel", exact: false }),
+    ).toHaveAttribute("maxlength", "80");
+    await page.setViewportSize({ width: 390, height: 900 });
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth + 1,
+        ),
+      )
+      .toBe(true);
     assert.deepEqual(errors, []);
     console.log(
-      "PASS receipt source tools/counter, preview and grouped actions; long phase titles wrap in two lines on desktop/mobile.",
+      "PASS receipt source tools/counter, preview and grouped actions; long phase titles fit the native phase dialog on mobile.",
     );
   } finally {
     await browser.close();

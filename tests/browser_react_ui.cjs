@@ -30,11 +30,10 @@ if (!base) throw Error("Set PHB_TEST_URL to a disposable local app instance.");
         method: r.method(),
       }),
     );
-    await page.goto(base + "/p/1/?legacy_schedule=1");
+    await page.goto(base + "/p/1/");
     await page.waitForFunction(() => !!window.PHBReactBridge);
     await page
-      .frameLocator('iframe[title="Kalender"]')
-      .locator("#count")
+      .getByRole("heading", { name: "Projektkalender", exact: true })
       .waitFor();
     await page.evaluate(() => {
       window.testNavigation = document.querySelector("nav");
@@ -121,7 +120,9 @@ if (!base) throw Error("Set PHB_TEST_URL to a disposable local app instance.");
     await draft
       .getByRole("button", { name: "Entwurf löschen", exact: true })
       .click();
-    await confirm.getByRole("button", { name: "Abbrechen", exact: true }).click();
+    await confirm
+      .getByRole("button", { name: "Abbrechen", exact: true })
+      .click();
     assert(await workflow.isVisible());
     const deleteURL = "**/api/offers/" + draftIds[0];
     await page.route(deleteURL, (route) =>
@@ -135,7 +136,9 @@ if (!base) throw Error("Set PHB_TEST_URL to a disposable local app instance.");
     await draft
       .getByRole("button", { name: "Entwurf löschen", exact: true })
       .click();
-    await confirm.getByRole("button", { name: "Bestätigen", exact: true }).click();
+    await confirm
+      .getByRole("button", { name: "Bestätigen", exact: true })
+      .click();
     await draft
       .getByRole("alert")
       .getByText("Simulierter Löschfehler", { exact: true })
@@ -145,7 +148,9 @@ if (!base) throw Error("Set PHB_TEST_URL to a disposable local app instance.");
     await draft
       .getByRole("button", { name: "Entwurf löschen", exact: true })
       .click();
-    await confirm.getByRole("button", { name: "Bestätigen", exact: true }).click();
+    await confirm
+      .getByRole("button", { name: "Bestätigen", exact: true })
+      .click();
     // The other draft stays open for review; the deleted one is gone.
     await draft.waitFor({ state: "detached" });
     await workflow
@@ -162,7 +167,9 @@ if (!base) throw Error("Set PHB_TEST_URL to a disposable local app instance.");
       "true",
     );
     await visit("Angebote");
-    await page.getByRole("heading", { name: "Angebote", exact: true }).waitFor();
+    await page
+      .getByRole("heading", { name: "Angebote", exact: true })
+      .waitFor();
     console.log(
       "offer draft deletion, failure/cancel handling and category navigation passed",
     );
@@ -312,18 +319,38 @@ if (!base) throw Error("Set PHB_TEST_URL to a disposable local app instance.");
     console.log("background document review passed");
 
     await visit("Kalender");
-    await page.goto(base + "/p/1/?legacy_schedule=1");
-    const plan = page.frameLocator('iframe[title="Kalender"]');
-    await plan.locator('[data-schedule-view="gantt"]').click();
-    await plan.locator("#newTask").click();
-    await plan.locator("#taskForm [name=name]").fill("Browser-Arbeitspaket");
-    await plan.locator("#taskForm button[type=submit]").click();
-    await plan.locator("#overlay").waitFor({ state: "hidden" });
-    await plan
-      .locator("#gantt .task-name")
-      .filter({ hasText: "Browser-Arbeitspaket" })
+    // Stored work packages open in a native dialog; the Gantt plan is retired.
+    const created = await page.request.post(base + "/api/tasks", {
+      headers: { "X-PHB-Project": "1" },
+      data: { code: "B1", name: "Browser-Arbeitspaket", duration: 1 },
+    });
+    assert.equal(created.status(), 201, await created.text());
+    const taskId = (await created.json()).id;
+    await page.goto(base + "/p/1/?task_id=" + taskId);
+    const taskDialog = page.getByRole("dialog", { name: "Arbeitspaket · B1" });
+    await taskDialog
+      .getByRole("textbox", { name: "Notizen / Freigaben" })
+      .fill("Freigabe liegt vor");
+    await taskDialog
+      .getByRole("button", { name: "Speichern", exact: true })
+      .click();
+    await taskDialog
+      .getByRole("button", { name: "Speichern", exact: true })
+      .waitFor({ state: "attached" });
+    await page.waitForFunction(
+      async (id) =>
+        (
+          await (
+            await fetch("/api/project", { headers: { "X-PHB-Project": "1" } })
+          ).json()
+        ).tasks.find((x) => x.id === id)?.notes === "Freigabe liegt vor",
+      taskId,
+    );
+    await taskDialog
+      .getByRole("button", { name: "Schließen", exact: true })
       .first()
-      .waitFor();
+      .click();
+    await taskDialog.waitFor({ state: "hidden" });
     console.log("work package saved");
     await visit("Kredite & Eigenkapital");
     await page
@@ -515,28 +542,20 @@ if (!base) throw Error("Set PHB_TEST_URL to a disposable local app instance.");
     failedView.on("pageerror", (e) => errors.push(e.message));
     await failedView.goto(base + "/kosten");
     await failedView.waitForFunction(() => !!window.PHBReactBridge);
-    // Only the classic schedule is still framed; it covers the load failure.
-    await failedView.route("**/?legacy_schedule=*", (route) =>
-      route.fulfill({
-        status: 503,
-        contentType: "text/html",
-        body: "<html><body>Temporarily unavailable</body></html>",
-      }),
-    );
+    // Links into the retired schedule explain that it was retired instead of failing.
     await failedView.evaluate(() =>
       window.PHBReactBridge.navigate("/?legacy_schedule=1"),
     );
-    await failedView
-      .getByText("Ansicht konnte nicht geladen werden", { exact: true })
-      .waitFor();
-    await failedView.unroute("**/?legacy_schedule=*");
-    await failedView
-      .getByRole("button", { name: "Erneut laden", exact: true })
+    const retired = failedView.getByRole("dialog", {
+      name: "Bauzeitplan stillgelegt",
+    });
+    await retired.waitFor();
+    await retired
+      .getByRole("button", { name: "Schließen", exact: true })
+      .last()
       .click();
-    await failedView
-      .frameLocator('iframe[title="Kalender"]:not([hidden])')
-      .locator("#count")
-      .waitFor({ state: "attached" });
+    await retired.waitFor({ state: "hidden" });
+    assert(!failedView.url().includes("legacy_schedule"));
     await failedView.close();
     const consent = await browser.newPage();
     consent.on("pageerror", (e) => errors.push(e.message));

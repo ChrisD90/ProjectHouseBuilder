@@ -9,9 +9,7 @@ import {
   Button,
   Divider,
   Group,
-  LoadingOverlay,
   NavLink,
-  Progress,
   Stack,
   Text,
   Tooltip,
@@ -50,7 +48,7 @@ import { GuardContext } from './dirty-guard';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useBlocker, useLocation, useNavigate } from 'react-router-dom';
 import { BrandLogo } from './brand';
-import { api, error, hasWrites, useConfirm } from './core';
+import { api, hasWrites, useConfirm } from './core';
 import { fundingDocumentOnly, projectID, workspaceURL } from './project-context';
 import { useServices } from './services';
 import { WorkPage, WorkProvider } from './work';
@@ -61,6 +59,7 @@ import { useDisplaySettings } from './presentation';
 import { DocumentInbox } from './document-inbox';
 import { UnpaidReceipts } from './unpaid-receipts';
 import { ExpiringOffers } from './expiring-offers';
+import { LegacyPlanDialogs } from './legacy-plan';
 // Pages are loaded on first visit, so the start view does not download every feature.
 const ReceiptPage = lazyPage(() => import('./receipt-page'), 'ReceiptPage');
 const ReceiptDetail = lazyPage(() => import('./receipt-detail'), 'ReceiptDetail');
@@ -181,37 +180,16 @@ export function App() {
       '(max-width:' + (displaySettings.density === 'comfortable' ? 47.99 : 38.392) + 'em)',
     ),
     mini = collapsed && !small;
-  const [frames, setFrames] = useState<
-      Record<string, { src: string; route: string; ready: boolean; previousSrc?: string }>
-    >({}),
-    [display, setDisplay] = useState<string | null>(null),
-    [refreshing, setRefreshing] = useState<string | null>(null),
-    [failed, setFailed] = useState<string | null>(null);
-  const refs = useRef<Record<string, HTMLIFrameElement | null>>({}),
-    guards = useRef<Set<() => boolean>>(new Set());
+  const guards = useRef<Set<() => boolean>>(new Set());
   const { colorScheme } = useMantineColorScheme();
   const logoTheme = useComputedColorScheme('light');
   const navigationPath = /^\/(angebote|belege)\/[1-9]\d*$/.test(location.pathname)
     ? '/' + location.pathname.split('/')[1]
     : location.pathname;
-  const route = items.find((i) => i[0] === navigationPath),
-    url = location.pathname + location.search + location.hash;
-  // Preserve existing deep links into stored legacy work packages/phases.
-  const legacyPlan =
-    location.pathname === '/' &&
-    ['legacy_schedule', 'task_id', 'phase_id', 'schedule_job', 'firmenvorschlaege'].some((key) =>
-      new URLSearchParams(location.search).has(key),
-    );
+  const route = items.find((i) => i[0] === navigationPath);
   const receiptDetail = Number(location.pathname.match(/^\/belege\/([1-9]\d*)$/)?.[1]) || 0;
   const offerDetail = Number(location.pathname.match(/^\/angebote\/([1-9]\d*)$/)?.[1]) || 0;
-  const nativePage =
-    (native.has(location.pathname) || !!receiptDetail || !!offerDetail) && !legacyPlan;
-  const syncing = useRef<string | null>(null);
-  const syncedRoute = useRef<string | null>(null);
-  const currentURL = useRef(url);
-  currentURL.current = url;
-  const currentPath = useRef(location.pathname);
-  currentPath.current = location.pathname;
+  const nativePage = native.has(location.pathname) || !!receiptDetail || !!offerDetail;
   const go = useCallback((url: string) => navigate(url), [navigate]);
   const services = useServices(go);
   const register = useCallback((guard: () => boolean) => {
@@ -220,27 +198,17 @@ export function App() {
       guards.current.delete(guard);
     };
   }, []);
-  const frameWindow = () => refs.current[currentPath.current]?.contentWindow as any;
-  const busy = () => hasWrites() || services.bridge.busy() || !!frameWindow()?.PHBEmbed?.busy();
-  const dirty = () => [...guards.current].some((g) => g()) || !!frameWindow()?.PHBEmbed?.dirty();
-  const blocker = useBlocker(({ currentLocation, nextLocation }) =>
-      syncing.current ===
-      nextLocation.pathname.replace(/^\/p\/[1-9]\d*(?=\/)/, '') +
-        nextLocation.search +
-        nextLocation.hash
-        ? false
-        : busy() || (!fundingDocumentOnly(currentLocation, nextLocation) && dirty()),
+  const busy = () => hasWrites() || services.bridge.busy();
+  const dirty = () => [...guards.current].some((g) => g());
+  const blocker = useBlocker(
+      ({ currentLocation, nextLocation }) =>
+        busy() || (!fundingDocumentOnly(currentLocation, nextLocation) && dirty()),
     ),
     asking = useRef(false);
   useEffect(() => {
     if (blocker.state !== 'blocked' || asking.current) return;
     asking.current = true;
     (async () => {
-      if (frameWindow()?.PHBEmbed?.prompting()) {
-        blocker.reset();
-        asking.current = false;
-        return;
-      }
       // The block was decided a moment ago: a write that has finished since then and left
       // nothing unsaved (an upload dialog closing on its own result) must not be asked about.
       if (!busy() && !dirty()) {
@@ -257,7 +225,6 @@ export function App() {
         });
         blocker.reset();
       } else if (await ask('Ungespeicherte Änderungen verwerfen und die Ansicht wechseln?')) {
-        frameWindow()?.PHBEmbed?.discard();
         blocker.proceed();
       } else blocker.reset();
       asking.current = false;
@@ -278,133 +245,15 @@ export function App() {
       localStorage.setItem('phb-sidebar-collapsed', collapsed ? '1' : '0');
     } catch {}
   }, [collapsed]);
-  function refreshFrame(path: string) {
-    try {
-      const embedded = (refs.current[path]?.contentWindow as any)?.PHBEmbed;
-      const promise = embedded?.refresh();
-      if (promise) {
-        setRefreshing(path);
-        Promise.resolve(promise)
-          .then(() => (currentPath.current === path ? embedded.activate?.() : undefined))
-          .catch(error)
-          .finally(() => setRefreshing((current) => (current === path ? null : current)));
-      }
-    } catch (e) {
-      error(e);
-    }
-  }
   useEffect(() => {
     setMobile(false);
-    setFailed(null);
-    const routeWasSynced = syncedRoute.current === url;
-    syncedRoute.current = null;
     document.title = (route?.[1] || 'Projekt') + ' · ProjectHouseBuilder';
-    if (nativePage) {
-      setDisplay(null);
-      return;
-    }
-    if (!route) return;
-    // A dialog only changed its address. Its iframe and current form are already up to date.
-    if (routeWasSynced) {
-      if (frames[location.pathname]?.ready) setDisplay(location.pathname);
-      return;
-    }
-    if (frames[location.pathname]?.previousSrc === url) {
-      setFrames((previous) => ({
-        ...previous,
-        [location.pathname]: { src: url, route: url, ready: true },
-      }));
-      setDisplay(location.pathname);
-      return;
-    }
-    if (
-      frames[location.pathname]?.ready &&
-      (frames[location.pathname]?.route === url || frames[location.pathname]?.src === url)
-    ) {
-      const path = location.pathname;
-      const navigation =
-        frames[path]?.route !== url
-          ? (refs.current[path]?.contentWindow as any)?.PHBEmbed?.navigate(url)
-          : undefined;
-      setFrames((previous) => ({
-        ...previous,
-        [location.pathname]: { ...previous[location.pathname], route: url },
-      }));
-      setDisplay(location.pathname);
-      Promise.resolve(navigation)
-        .then(() => {
-          if (currentPath.current === path) refreshFrame(path);
-        })
-        .catch(error);
-      return;
-    }
-    setFrames((previous) => {
-      const old = previous[location.pathname];
-      if (old?.route === url) return previous;
-      return {
-        ...previous,
-        [location.pathname]: {
-          src: url,
-          route: url,
-          ready: false,
-          previousSrc: old?.ready ? old.src : old?.previousSrc,
-        },
-      };
-    });
-    if (frames[location.pathname]?.route === url && frames[location.pathname]?.ready) {
-      setDisplay(location.pathname);
-      refreshFrame(location.pathname);
-    }
-  }, [url]);
+  }, [location.pathname]);
   useEffect(() => {
     try {
       localStorage.setItem('phb-color-mode-v1', colorScheme);
     } catch {}
-    Object.values(refs.current).forEach((f) =>
-      (f?.contentWindow as any)?.PHBUI?.setTheme(colorScheme === 'auto' ? 'system' : colorScheme),
-    );
   }, [colorScheme]);
-  useEffect(() => {
-    Object.values(refs.current).forEach((f) => {
-      try {
-        f?.contentDocument?.dispatchEvent(
-          new CustomEvent('phb-ai-status', { detail: services.ai }),
-        );
-      } catch {}
-    });
-  }, [services.ai]);
-  useEffect(() => {
-    services.bridge.ready = (source: Window, path: string) => {
-      if (refs.current[path]?.contentWindow !== source) return;
-      setFrames((previous) => ({
-        ...previous,
-        [path]: { ...previous[path], ready: true, previousSrc: undefined },
-      }));
-      setFailed((current) => (current === path ? null : current));
-      if (currentPath.current === path) setDisplay(path);
-    };
-    services.bridge.theme = () => colorScheme;
-    services.bridge.sync = (value: string) => {
-      const path = new URL(value, window.location.origin).pathname;
-      setFrames((previous) =>
-        previous[path] ? { ...previous, [path]: { ...previous[path], route: value } } : previous,
-      );
-      if (currentPath.current === path) {
-        if (currentURL.current === value) return;
-        syncedRoute.current = value;
-        syncing.current = value;
-        Promise.resolve(navigate(value, { replace: true })).finally(() => {
-          syncing.current = null;
-        });
-      }
-    };
-  }, [services.bridge, colorScheme]);
-  const pending =
-    !nativePage &&
-    !!route &&
-    (!frames[location.pathname]?.ready ||
-      display !== location.pathname ||
-      refreshing === location.pathname);
   return (
     <GuardContext.Provider value={register}>
       <ProjectWorkProvider>
@@ -656,11 +505,7 @@ export function App() {
                 </Button>
               </Alert>
             )}
-            <div
-              style={{
-                display: nativePage ? 'block' : 'none',
-              }}
-            >
+            <div>
               <PageBoundary resetKey={location.pathname}>
                 {location.pathname === '/szenarien' ? (
                   <FinanceScenarios />
@@ -670,7 +515,7 @@ export function App() {
                   <Overview />
                 ) : location.pathname === '/projektwerkstatt' ? (
                   <Workshop />
-                ) : location.pathname === '/' && !legacyPlan ? (
+                ) : location.pathname === '/' ? (
                   <ProjectCalendar />
                 ) : location.pathname === '/aufgaben' ? (
                   <WorkPage />
@@ -709,7 +554,7 @@ export function App() {
                 ) : null}
               </PageBoundary>
             </div>
-            {!nativePage && !route && (
+            {!nativePage && (
               <div className="page">
                 <Text>Diese Ansicht wurde nicht gefunden.</Text>
                 <Button mt="md" onClick={() => navigate('/')}>
@@ -717,83 +562,6 @@ export function App() {
                 </Button>
               </div>
             )}
-            {failed === location.pathname && (
-              <Alert color="red" m="lg" title="Ansicht konnte nicht geladen werden">
-                <Text size="sm">
-                  Die Verbindung oder ein benötigter Bestandteil der Ansicht war nicht verfügbar. Du
-                  kannst erneut laden oder über die Sidebar einen anderen Bereich öffnen.
-                </Text>
-                <Button
-                  mt="sm"
-                  variant="light"
-                  color="red"
-                  onClick={() => {
-                    setFailed(null);
-                    const target = new URL(url, window.location.origin);
-                    target.searchParams.set('_react_retry', String(Date.now()));
-                    setFrames((previous) => ({
-                      ...previous,
-                      [location.pathname]: {
-                        ...previous[location.pathname],
-                        src: target.pathname + target.search + target.hash,
-                        ready: false,
-                      },
-                    }));
-                  }}
-                >
-                  Erneut laden
-                </Button>
-              </Alert>
-            )}
-            <div
-              className="frame-zone"
-              inert={pending}
-              style={{
-                display: nativePage ? 'none' : undefined,
-              }}
-            >
-              {pending && failed !== location.pathname && (
-                <Progress className="frame-progress" value={100} animated size={3} />
-              )}
-              {Object.entries(frames).map(([path, frame]) => (
-                <div key={path} className="frame-slot" hidden={display !== path}>
-                  {[
-                    ...(frame.previousSrc && !frame.ready && frame.previousSrc !== frame.src
-                      ? [frame.previousSrc]
-                      : []),
-                    frame.src,
-                  ].map((src) => (
-                    <iframe
-                      key={src}
-                      ref={
-                        src === frame.src
-                          ? (node) => {
-                              refs.current[path] = node;
-                            }
-                          : undefined
-                      }
-                      hidden={src === frame.src && !frame.ready}
-                      className="workflow-frame"
-                      title={items.find((i) => i[0] === path)?.[1] || path}
-                      src={classicURL(src)}
-                      onLoad={(event) => {
-                        const node = event.currentTarget;
-                        if (refs.current[path] !== node) return;
-                        try {
-                          if (node.contentWindow?.location.href === 'about:blank') return;
-                          if (!(node.contentWindow as any)?.PHBEmbed) setFailed(path);
-                        } catch {
-                          setFailed(path);
-                        }
-                      }}
-                    />
-                  ))}
-                </div>
-              ))}
-              {pending && !display && failed !== location.pathname && (
-                <LoadingOverlay visible overlayProps={{ blur: 0, backgroundOpacity: 0.8 }} />
-              )}
-            </div>
           </AppShell.Main>
           {projectInfo.data?.project && !projectInfo.data.project.archived && (
             <ProjectTour title={projectInfo.data.project.title} />
@@ -804,16 +572,10 @@ export function App() {
             modelLabel={services.modelLabel}
             theme={logoTheme}
           />
+          <LegacyPlanDialogs />
           {services.overlays}
         </AppShell>
       </ProjectWorkProvider>
     </GuardContext.Provider>
   );
-}
-function classicURL(value: string) {
-  const url = new URL(value, location.origin);
-  url.searchParams.set('_classic', '1');
-  url.searchParams.set('_embedded', '1');
-  url.searchParams.set('project_id', String(projectID));
-  return url.pathname + url.search + url.hash;
 }

@@ -33,16 +33,8 @@ export default defineConfig(({ command }) => ({
       '^/p/': { target: 'http://127.0.0.1:5055', bypass: () => '/index.html' },
       '/projekte': { target: 'http://127.0.0.1:5055', bypass: () => '/index.html' },
       '^/(?:$|\\?|kosten(?:\\?|$)|angebote(?:\\?|$)|belege(?:\\?|$)|finanzierung(?:\\?|$)|energieplanung(?:\\?|$)|stammdaten(?:\\?|$)|projektunterlagen(?:\\?|$)|dokumente(?:\\?|$)|aufgaben(?:\\?|$)|eigenleistungen(?:\\?|$)|stunden(?:\\?|$)|daten(?:\\?|$))':
-        {
-          target: 'http://127.0.0.1:5055',
-          // Only retained workflow documents go to Flask. React navigation stays in Vite.
-          bypass(request) {
-            return new URL(request.url || '/', 'http://127.0.0.1').searchParams.get('_classic') ===
-              '1'
-              ? undefined
-              : '/index.html';
-          },
-        },
+        // Every page is rendered by React; Vite serves the app for these routes.
+        { target: 'http://127.0.0.1:5055', bypass: () => '/index.html' },
     },
   },
 }));

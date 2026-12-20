@@ -9,7 +9,11 @@ const base = process.env.PHB_TEST_URL;
 if (!base) throw Error("Use a disposable PHB_TEST_URL.");
 (async () => {
   const browser = await chromium.launch({
-    executablePath: process.env.CHROMIUM_PATH || (require("node:fs").existsSync("/usr/bin/chromium") ? "/usr/bin/chromium" : undefined),
+    executablePath:
+      process.env.CHROMIUM_PATH ||
+      (require("node:fs").existsSync("/usr/bin/chromium")
+        ? "/usr/bin/chromium"
+        : undefined),
     args: ["--no-sandbox"],
   });
   try {
@@ -212,36 +216,42 @@ if (!base) throw Error("Use a disposable PHB_TEST_URL.");
       "PASS offer tile, live counter, shared editor, dirty guard, completion, archive/restore and delete",
     );
 
-    await page
-      .getByRole("link", { name: "Kalender", exact: true })
-      .click();
-    await page.goto(base + new URL(page.url()).pathname + '?legacy_schedule=1');
-    const gantt = page.frameLocator('iframe[title="Kalender"]');
-    await gantt.locator('[data-schedule-view="gantt"]').click();
-    for (const [type, id, name] of [
-      ["task", task.id, "Arbeitspaket-To-do"],
-      ["phase", phase.id, "Bauphasen-To-do"],
+    // Stored work packages and phases keep their source to-dos in the native dialogs.
+    const workspace =
+      base + new URL(page.url()).pathname.replace(/\/angebote$/, "");
+    for (const [key, id, title, name] of [
+      ["task_id", task.id, /^Arbeitspaket · /, "Arbeitspaket-To-do"],
+      ["phase_id", phase.id, /^Bauphase · /, "Bauphasen-To-do"],
     ]) {
-      const trigger = gantt.locator(
-        '#gantt [data-work-open="' + type + '"][data-work-id="' + id + '"]',
-      );
-      await trigger.click();
+      await page.goto(workspace + "/?" + key + "=" + id);
+      const dialog = page.getByRole("dialog", { name: title });
+      await dialog.waitFor();
+      await dialog
+        .getByRole("button", {
+          name: /^To-dos & Notizen anzeigen · 0 offene To-dos$/,
+        })
+        .click();
       await list.waitFor();
-      await expect(gantt.locator("#overlay")).toBeHidden();
-      await expect(gantt.locator("#phaseDialog")).toBeHidden();
       await create("todo", name);
-      await expect(trigger.locator("[data-work-count]")).toHaveText("1");
       await list
         .getByRole("button", { name: "Schließen", exact: true })
         .click();
+      await expect(dialog).toBeVisible();
+      await expect(
+        dialog.getByRole("button", {
+          name: /^To-dos & Notizen anzeigen · 1 offene To-dos$/,
+        }),
+      ).toBeVisible();
     }
-    // Preserve both native dialog layers while opening and closing the shared source dialog.
-    await gantt
-      .locator('#gantt button.phase-edit[data-phase-id="' + phase.id + '"]')
+    // The source list and its editor stack above the work package dialog.
+    await page.goto(workspace + "/?task_id=" + task.id);
+    const taskDialog = page.getByRole("dialog", { name: /^Arbeitspaket · / });
+    await taskDialog.waitFor();
+    await taskDialog
+      .getByRole("button", {
+        name: /^To-dos & Notizen anzeigen · 1 offene To-dos$/,
+      })
       .click();
-    await gantt.locator("#phaseTaskDetails").evaluate((el) => (el.open = true));
-    await gantt.locator('[data-phase-task="' + task.id + '"]').click();
-    await gantt.locator("#taskWorkButton button").click();
     await list.waitFor();
     await list
       .getByRole("button", {
@@ -255,19 +265,14 @@ if (!base) throw Error("Use a disposable PHB_TEST_URL.");
     await edit.waitFor({ state: "hidden" });
     await expect(list).toBeVisible();
     await list.getByRole("button", { name: "Schließen", exact: true }).click();
-    await expect(gantt.locator("#overlay")).toBeVisible();
-    await expect(gantt.locator("#phaseDialog")).toBeVisible();
-    await gantt.locator("#closeTask").click();
-    await expect(gantt.locator("#phaseDialog")).toBeVisible();
-    await gantt.locator("#phaseWorkButton button").click();
-    await list.waitFor();
-    await expect(
-      list.getByText("Bauphasen-To-do", { exact: true }),
-    ).toBeVisible();
-    await list.getByRole("button", { name: "Schließen", exact: true }).click();
-    await gantt.locator("#closePhaseDialog").click();
+    await expect(taskDialog).toBeVisible();
+    await taskDialog
+      .getByRole("button", { name: "Schließen", exact: true })
+      .first()
+      .click();
+    await expect(taskDialog).toBeHidden();
     console.log(
-      "PASS Gantt source buttons and counters; phase/task/source/editor dialog stacking retained",
+      "PASS work package and phase source buttons and counters; source/editor dialog stacking retained",
     );
 
     await page

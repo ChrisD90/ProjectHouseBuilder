@@ -1,5 +1,6 @@
 /* Requires a disposable PHB_TEST_URL. Creates multiple projects and their records. */
 const { chromium } = require("../frontend/node_modules/playwright"),
+  { expect } = require("../frontend/node_modules/@playwright/test"),
   assert = require("node:assert/strict");
 const { skipProjectTour, useFullScale } = require("./browser_helpers.cjs");
 const base = process.env.PHB_TEST_URL;
@@ -56,89 +57,80 @@ if (!base) throw Error("Use a disposable PHB_TEST_URL.");
       })
       .click();
     await page.waitForURL("**/p/" + project.id + "/uebersicht");
-    await page
-      .getByRole("link", { name: /Alle Projekte$/ })
-      .waitFor();
-    await page.goto(base + '/p/' + project.id + '/?legacy_schedule=1');
-    const frame = page.frameLocator('iframe[title="Kalender"]');
-    await frame.locator('[data-schedule-view="gantt"]').click();
-    await frame.locator("#count").filter({ hasText: "0" }).waitFor();
-    await frame.locator("#managePhases").click();
-    await frame.locator("#phaseForm [name=title]").fill("Gartenphase");
-    await frame.locator("#phaseForm [name=start_date]").fill("2027-04-01");
-    await frame.locator("#phaseForm button[type=submit]").click();
-    await frame
-      .locator("#phaseList")
-      .getByText("Gartenphase", { exact: true })
-      .waitFor();
-    await frame.locator("#closePhaseDialog").click();
+    await page.getByRole("link", { name: /Alle Projekte$/ }).waitFor();
+    // The retired schedule keeps native dialogs for stored phases and work packages.
     const header = { "X-PHB-Project": String(project.id) };
+    const created = await page.request.post(base + "/api/phases", {
+      headers: header,
+      data: { title: "Gartenphase", start_date: "2027-04-01" },
+    });
+    assert.equal(created.status(), 201, await created.text());
+    const phase = (await created.json()).phase;
+    const taskResult = await page.request.post(base + "/api/tasks", {
+      headers: header,
+      data: {
+        code: "G1",
+        name: "Rasen vorbereiten " + token,
+        phase_id: phase.id,
+        duration: 2,
+      },
+    });
+    assert.equal(taskResult.status(), 201, await taskResult.text());
+    const taskId = (await taskResult.json()).id;
+    await page.goto(base + "/p/" + project.id + "/?phase_id=" + phase.id);
+    const phaseDialog = page.getByRole("dialog", {
+      name: "Bauphase · Gartenphase",
+    });
+    await expect(phaseDialog).toBeVisible();
+    await expect(phaseDialog).toContainText("Rasen vorbereiten " + token);
+    await phaseDialog
+      .getByRole("button", { name: "Bauphase abschließen", exact: true })
+      .click();
+    await page
+      .getByRole("dialog", { name: "Bitte bestätigen" })
+      .getByRole("button", { name: "Bestätigen", exact: true })
+      .click();
+    await expect(
+      phaseDialog.getByRole("button", { name: "Abgeschlossen", exact: true }),
+    ).toBeDisabled();
     let data = await (
       await page.request.get(base + "/api/project", { headers: header })
     ).json();
-    const phase = data.phases.find((x) => x.title === "Gartenphase");
-    assert(phase);
-    await frame.locator("#newTask").click();
-    await frame
-      .locator("#taskForm [name=name]")
-      .fill("Rasen vorbereiten " + token);
-    await frame
-      .locator("#taskForm [name=phase_id]")
-      .selectOption(String(phase.id));
-    await frame.locator("#taskForm button[type=submit]").click();
-    await frame.locator("#overlay").waitFor({ state: "hidden" });
-    const bar = frame.locator('.phase-bar[data-phase-id="' + phase.id + '"]');
-    await bar.waitFor();
-    const before = await bar.evaluate(
-      (x) => getComputedStyle(x).backgroundColor,
-    );
-    await bar.click();
-    await frame.locator("#completePhase").click();
-    await frame
-      .locator("dialog.phb-messagebox[open]")
+    assert(data.phases.find((x) => x.id === phase.id).completed);
+    assert.equal(data.tasks.find((x) => x.id === taskId).status, "Erledigt");
+    await phaseDialog
+      .getByRole("button", { name: "Rasen vorbereiten " + token, exact: false })
+      .click();
+    const taskDialog = page.getByRole("dialog", { name: "Arbeitspaket · G1" });
+    await expect(taskDialog).toBeVisible();
+    await expect(
+      taskDialog.getByRole("textbox", { name: "Tätigkeit / Arbeitspaket" }),
+    ).toBeDisabled();
+    await taskDialog
+      .getByRole("button", { name: "Abschluss zurücknehmen", exact: true })
+      .click();
+    await page
+      .getByRole("dialog", { name: "Bitte bestätigen" })
       .getByRole("button", { name: "Bestätigen", exact: true })
       .click();
-    // Wait for the asynchronous completion/reload before closing its busy dialog.
-    await frame.locator("#completePhase").waitFor({ state: "hidden" });
-    await frame.locator("#closePhaseDialog").click();
-    await frame.locator("#phaseDialog").waitFor({ state: "hidden" });
-    await frame
-      .locator('.phase-bar.is-complete[data-phase-id="' + phase.id + '"]')
-      .waitFor();
-    assert.notEqual(
-      await bar.evaluate((x) => getComputedStyle(x).backgroundColor),
-      before,
-    );
-    await frame
-      .locator("#gantt .task-name")
-      .filter({ hasText: "Rasen vorbereiten " + token })
+    await expect(
+      taskDialog.getByRole("button", { name: "Abschließen", exact: true }),
+    ).toBeVisible();
+    await expect(
+      taskDialog.getByRole("textbox", { name: "Tätigkeit / Arbeitspaket" }),
+    ).toBeEnabled();
+    await taskDialog
+      .getByRole("button", { name: "Schließen", exact: true })
+      .first()
       .click();
-    assert(
-      await frame
-        .locator("#taskForm .task-dialog-actions #reopenTask")
-        .isVisible(),
-    );
-    assert(!(await frame.locator("#taskForm button[type=submit]").isVisible()));
-    assert(!(await frame.locator("#taskForm #delete").isVisible()));
-    await frame.locator("#reopenTask").click();
-    await frame
-      .locator("dialog.phb-messagebox[open]")
-      .getByRole("button", { name: "Bestätigen", exact: true })
-      .click();
-    await frame.locator("#taskForm button[type=submit]").waitFor();
-    assert.equal(
-      await frame.locator("#overlay .modalhead #complete").count(),
-      0,
-    );
-    await frame.locator("#closeTask").click();
-    assert.equal(
-      await frame
-        .locator('.phase-bar.is-complete[data-phase-id="' + phase.id + '"]')
-        .count(),
-      0,
-    );
+    await expect(taskDialog).toBeHidden();
+    await expect(page).not.toHaveURL(/task_id=|phase_id=/);
+    data = await (
+      await page.request.get(base + "/api/project", { headers: header })
+    ).json();
+    assert(!data.phases.find((x) => x.id === phase.id).completed);
     console.log(
-      "PASS: dashboard creation, scoped empty schedule, completed phase color, coherent task actions and reopen",
+      "PASS: dashboard creation, native phase completion, task lock and reopen",
     );
     const result = await page.request.post(base + "/api/projects", {
       data: { title: "Hof " + token, kind: "Hof" },
@@ -148,15 +140,12 @@ if (!base) throw Error("Use a disposable PHB_TEST_URL.");
     await skipProjectTour(page.request, base, other.id);
     const second = await context.newPage();
     second.on("pageerror", (e) => errors.push(e.message));
-    await second.goto(base + "/p/" + other.id + "/?legacy_schedule=1");
-    const otherFrame = second.frameLocator('iframe[title="Kalender"]');
-    await otherFrame.locator("#count").filter({ hasText: "0" }).waitFor();
-    await otherFrame.locator("#newTask").click();
-    await otherFrame
-      .locator("#taskForm [name=name]")
-      .fill("Hof planen " + token);
-    await otherFrame.locator("#taskForm button[type=submit]").click();
-    await otherFrame.locator("#overlay").waitFor({ state: "hidden" });
+    await second.goto(base + "/p/" + other.id + "/uebersicht");
+    const otherTask = await second.request.post(base + "/api/tasks", {
+      headers: { "X-PHB-Project": String(other.id) },
+      data: { code: "H1", name: "Hof planen " + token, duration: 1 },
+    });
+    assert.equal(otherTask.status(), 201, await otherTask.text());
     const a = await (
         await page.request.get(base + "/api/project", { headers: header })
       ).json(),
@@ -263,9 +252,7 @@ if (!base) throw Error("Use a disposable PHB_TEST_URL.");
       ).status(),
       404,
     );
-    await page
-      .getByRole("link", { name: /Alle Projekte$/ })
-      .click();
+    await page.getByRole("link", { name: /Alle Projekte$/ }).click();
     await page
       .getByRole("heading", { name: "Deine Projekte", exact: true })
       .waitFor();

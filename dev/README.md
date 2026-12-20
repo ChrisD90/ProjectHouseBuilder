@@ -21,7 +21,7 @@
 
 ## Arbeiten und Testen
 
-- Dateien unter `app.py`, `templates/` und `static/` werden in den Container eingebunden; Gunicorn `--reload` übernimmt Python-Änderungen automatisch.
+- Dateien unter `app.py` und `static/` werden in den Container eingebunden; Gunicorn `--reload` übernimmt Python-Änderungen automatisch.
 - Änderungen an `requirements.txt` oder am `Dockerfile`: `sh dev/start.sh` erneut ausführen, damit das Image neu gebaut wird.
 - Protokolle: `sh dev/logs.sh`.
 - Stoppen: `sh dev/stop.sh`. **Stoppen löscht keine Daten**.
@@ -64,17 +64,9 @@ und mobiles Querformat prüfen die Erreichbarkeit des Chat-Eingabebereichs.
 Voraussetzungen und Datenisolation entsprechen dem Browser-Test oben. Screenshots
 liegen standardmäßig unter `/tmp/phb-css-review`; `PHB_CSS_SCREENSHOTS` ändert den Zielordner.
 
-## Gemeinsame Button- und Layoutregeln
+## Shared buttons and layout
 
-`static/buttons.css` definiert normale Aktionsbuttons (40 px Mindesthöhe),
-kompakte Tabellen-/Listenaktionen (32 px, mobil 40 px), Primär-/Löschaktionen
-sowie Hover-, Fokus-, Lade- und deaktivierte Zustände. `ui.js` ergänzt die
-Klasse `phb-button` auch in dynamisch erzeugten Inhalten. Navigations-, Karten-,
-Symbol- und Floating-Controls behalten ihre eigene Geometrie. Seiten-CSS regelt
-die Anordnung der Aktionen; Buttonfarben, Schrift und Innenabstände gehören in
-die gemeinsame Datei.
-
-`gantt.css` ordnet
-Planaktionen und Filter an. `schedule_chat.css` besitzt die Floating-Button- und
-Chatfenster-Regeln; frühere Toolbar- und Kreis-Varianten nicht wieder in `ui.css`
-ergänzen. Diese Komponenten-CSS-Dateien werden vor `buttons.css` geladen.
+All pages are React and Mantine. Buttons, spacing and colours come from the Mantine theme in
+`frontend/src/theme.ts` and the shared helpers in `frontend/src/ui.tsx` and
+`frontend/src/page-layout.tsx`. The former Bootstrap files (`buttons.css`, `ui.css`, `ui.js`,
+`gantt.css`, `schedule_chat.css`) were removed with the classic pages in December 2026.

@@ -23,15 +23,14 @@ Der ChatGPT-Button im Header zeigt Logo, Verbindungsstatus und das aktuell verwe
 Jede Zeile im Modell-Dropdown besitzt einen eigenen Info-Button. Er öffnet die Modellinformationen, ohne die Auswahl zu ändern. Für aktuelle OpenAI-Modelle zeigt ein versionierter Katalog individuelle Stärken, Grenzen, Einsatzempfehlungen, Kontext und Standard-API-Preise (Stand 02.11.2026). Beim Verbinden wird der verfügbare Modellkatalog weiterhin frisch geladen. Unbekannte Modelle verwenden Metadaten der verbundenen Schnittstelle; fehlende Angaben werden ausdrücklich gekennzeichnet. Die letzte Anfrage wird nur beim dazugehörigen Modell angezeigt; feste Verbräuche oder verbleibende Modellkontingente werden nicht geschätzt.
 
 
-## Belegprüfung und Firmen im Bauzeitenplan
+## Belegprüfung
 
 - **Rechnung erfassen** und **Kassenzettel erfassen** starten getrennte Uploads in dasselbe Belegjournal. Kassenzettel werden mit „Eigenleistungen / Material“ und Zuordnungsart „Eigenleistung“ vorbelegt. Die Prüfung zeigt zunächst Lieferant, Bonnummer, Datum, Beträge und Kategorisierung; weitere Felder sind aufklappbar. Erst nach bestätigtem Buchen wird der Gesamtbetrag mit Belegdatum als bezahlt erfasst, mit der ausgewählten Finanzierungsquelle. Ein vorhandenes Eigenkapitalkonto wird vorausgewählt; alternativ sind Kredit oder „Nicht zugewiesen“ möglich. Die Auswahl bleibt für den Entwurf im selben Browser erhalten. Verfügbare Mittel werden beim Buchen geprüft; eine Quelle kann auch später optional zugeordnet werden. Entwürfe erzeugen keine Zahlung. Storno und Storno-Rücknahme berücksichtigen die Zahlung gemeinsam mit dem Kassenzettel.
 
 In **Kosten & Budget → Alte Planpositionen bereinigen** lassen sich frühere Kostenplanzeilen (auch Gruppen und inaktive Einträge) sowie manuelle Kostenpositionen ohne Angebot prüfen. Die Details zeigen alle aktuellen Verknüpfungen einschließlich Entwürfen und stornierten Belegen. Zuordnungen werden einzeln nach Bestätigung gelöst; die Originaldatensätze und ihre Zahlungen bleiben erhalten. Erst unverknüpfte Positionen ohne direkte Zahlungen sind löschbar. Änderungen wirken sich auf die Projektprognose aus. Es erfolgt keine automatische Datenbereinigung.
 
 - Bei **Angeboten** die hochgeladenen PDF-Dateien im Prüf-Dialog direkt neben den erkannten Beträgen und Positionen ansehen. Neue Versionen erhalten dieselbe Vorschau. Auch bei **Rechnungen & Belegen** wird das Original (PDF oder Foto) neben dem Eingabeformular angezeigt.
-- Ein Arbeitspaket per Klick öffnen und mit **Abschließen** beenden. Die Anwendung setzt `Erledigt`, `100 %` und das aktuelle **Ist-Ende**, protokolliert den Abschluss aber ändert nicht die geplante Dauer.
-- Bei **angenommenen Angeboten** erscheint ein Link **Firma im Bauzeitenplan zuordnen**. Im Bauzeitenplan listet **Firmenvorschläge** mögliche Gewerke/Firmen auf, abgeleitet aus akzeptierten Angeboten und beauftragten Kostenpositionen. Nur nach Bestätigung werden Zuordnungen gespeichert; Eigenleistungen und bestehende Zuordnungen bleiben unberührt.
+- Ein gespeichertes Arbeitspaket (z. B. über Eigenleistungen) öffnen und mit **Abschließen** beenden. Die Anwendung setzt `Erledigt`, `100 %` und das aktuelle **Ist-Ende**, protokolliert den Abschluss aber ändert nicht die geplante Dauer.
 - Euro-Eingabefelder verwenden deutsche Tausenderpunkte während des Tippens; gespeichert werden weiterhin reine Zahlen. Bestätigungen und Rückfragen erscheinen in einem kleinen Dialog innerhalb der App.
 
 ## Schnellstart in VS Code (macOS)
@@ -74,7 +73,7 @@ Die Git-Regeln schließen unter anderem `sanierung.db`, `*.db`, `*.db-wal`, `*.d
 
 Der neue eigenständige Bereich **Eigenleistungen** bietet Arbeitsschritte, Material- und Werkzeuglisten, optionale Arbeitspaket-Verknüpfungen sowie eine interaktive ChatGPT-Planung mit Vorschau und manueller Prüfung. Bestehende Termine und Buchungen bleiben unabhängig. [Ablauf und Datenhaltung](docs/EIGENLEISTUNGEN.md).
 
-- **Bauzeitenplan (`/`):** Arbeitspakete und Bauphasen können manuell gepflegt werden. Bei leerem Plan kann ChatGPT aus der Projektbeschreibung einen prüfbaren Erstvorschlag mit Abhängigkeiten erstellen; übernommen wird er erst nach ausdrücklicher Freigabe. Aufgaben können danach bearbeitet, gelöscht und nach Eigen-/Fremdleistung gefiltert werden.
+- **Project calendar (`/`):** events, series and trades of the project. The former construction schedule (Gantt, AI planning, company suggestions) was retired in December 2026; see "Retired construction schedule" below.
 - **Kosten & Budget:** automatisch aggregierte Kostenprognose mit Finanzierungsrahmen, Auftrags-, Rechnungs- und Zahlungsstand.
 - **Angebote (`/angebote`):** Zwei Erfassungswege: PDF hochladen, analysierte Werte prüfen und in die Angebotsliste übernehmen; oder ein Angebot direkt mit Anbieter, Kategorie und Bruttosumme manuell erfassen. Dort vergleichen, jederzeit korrigieren, annehmen oder ablehnen. Abgelehnte Angebote liegen in einer eingeklappten Liste; die Übersicht zeigt die Gesamtsumme aller angenommenen Aufträge. Nur angenommene Angebote beeinflussen die Kostenprognose. Rechnungen und Zahlungen bleiben im Belegjournal.
 - **Kosten & Budget (`/kosten`):** Schlanke, nur lesbare Projektauswertung. Sie gruppiert dieselben Quelldaten nach Gewerk/Kategorie, Ausführungsart, Bauphase, Arbeitspaket oder Firma und verweist bei Prüffällen direkt zu Angeboten oder Belegen.
@@ -184,27 +183,21 @@ erstellt der Mac-Start vor der Migration wie gewohnt zwingend ein vollständiges
 geprüftes Backup einschließlich aller Originaldateien.
 
 
-## Bauzeitenplan mit ChatGPT erstellen
+## Retired construction schedule (December 2026)
 
-1. **Bauzeitenplan** in der linken Sidebar öffnen: `http://127.0.0.1:5055/`.
-2. Bei bestehender ChatGPT-Verbindung und leerem Bauzeitenplan **„Planungsgespräch öffnen“**. Die Erstplanung findet in einem eigenen Dialog statt. Beschreibe dort Gebäude, Sanierungsumfang, Eigenleistungen, Termine und bekannte Abhängigkeiten.
-3. ChatGPT stellt gebündelte Rückfragen und fasst den geklärten Umfang zusammen. Ein Plan kann erst erzeugt werden, wenn ChatGPT keine wesentliche offene Frage mehr erkennt und du über **„Meine Angaben sind vollständig“** ebenfalls Bereitschaft signalisiert hast. Eine Rückfrage hält die Erzeugung weiterhin gesperrt.
-4. Danach den strukturierten Vorschlag aus **Bauphasen und Arbeitspaketen** prüfen. Bauphasen enthalten Titel, Startdatum, optionales Ende und Beschreibung. Arbeitspakete enthalten Phase, Gewerk, Ausführungsart, Dauer, optionales geplantes Ende und Vorgänger. Erst die ausdrückliche Übernahme speichert beide Ebenen gemeinsam.
-5. Anschließend lassen sich Bauphasen und Arbeitspakete einzeln bearbeiten. Firmen werden von ChatGPT nicht erfunden und bleiben zur Auswahl aus den Stammdaten offen. Über den Ausführungsfilter kannst du Eigenleistung, Fremdleistung und noch nicht festgelegte Pakete getrennt betrachten.
+The former construction schedule at `/` (week, month and Gantt views, AI initial plan, AI plan chat,
+company suggestions, clearing the plan) is no longer offered. Since migration 0038 the project
+calendar keeps its own events, so the schedule was only reachable through deep links.
 
-Die Anwendung bietet im UI keinen festen Musterzeitplan mehr an. Der Klärungsdialog und die Planvorschau verändern den Plan nicht. ChatGPT erstellt den Vorschlag nur für einen leeren Plan und übernimmt ihn erst nach der ausdrücklichen Freigabe. Gesprächsschritte werden in der Planungshistorie nachvollziehbar protokolliert. Eigene Aufgaben und reale Termine bleiben erhalten. Frühere Bestandsaufgaben werden durch Migration `0006` nicht gelöscht. Ihre Ausführungsart lautet zunächst „Noch offen“, wenn sie nicht eindeutig an der alten Gewerkbezeichnung zu erkennen ist. Vor jedem Schema-Upgrade vorhandener SQLite-Daten ist weiterhin das geprüfte vollständige Backup Pflicht.
-
-Ein mit ChatGPT erstellter Ablauf ist ein **unverbindlicher Planvorschlag** anhand der eingegebenen Projektbeschreibung. Die **Dauerangaben sind grobe Kalendertag-Platzhalter**, keine verbindliche Termin- oder Baugenehmigungszusage. Sicherheit, Statik, Förderung, Trocknungszeiten sowie die Gewerke-Reihenfolge müssen anhand des tatsächlichen Bauzustands und der Architekten-/Fachplanung freigegeben werden. Bei Schadstoffen, tragenden Bauteilen, Elektroanschlüssen und Kältemittelanlagen sind entsprechende Fachbetriebe nötig. Baustellenkoordination und mögliche SiGeKo-Pflichten mit der Bauleitung abklären.
-
-**Fachliche Grundlagen des allgemeinen Ablaufs (die individuellen Arbeiten sind daraus abgeleitet, nicht wortwörtlich übernommen):**
-
-- Verbraucherzentrale, [individueller Sanierungsfahrplan / iSFP](https://www.verbraucherzentrale.de/wissen/energie/energetische-sanierung/individueller-sanierungsfahrplan-isfp-modernisieren-mit-koepfchen-59828)
-- [Musterbericht Sanierungsfahrplan Baden-Württemberg](https://um.baden-wuerttemberg.de/fileadmin/redaktion/m-um/intern/Dateien/Dokumente/5_Energie/Beratung_und_Information/SanierungsfahrplanBW/Musterbericht_SFP_Anmerkungen_f%C3%BCr_Energieberater.pdf) – Maßnahmenpakete und technisch sinnvolle Abfolge
-- BG BAU, [Baustellenverordnung und Koordination](https://bgbauaktuell.bgbau.de/bg-bau-aktuell-12021/artikel-12021/schwerpunkt-baustellenverordnung)
-- [Altbausanierung und gewerkeübergreifende Reihenfolge](https://www.schulten-bau.de/blog/die-richtige-reihenfolge-bei-einer-sanierung-welche-gewerke-wann-kommen) – als nichtamtliche Ergänzung für Ausführungsabhängigkeiten
-
-**Bereits alter Musterplan vorhanden?** Unter **Bauzeitenplan** kannst du **„Nur Bauzeitplan leeren (mit Backup)“** wählen. Voraussetzung: ein erreichbarer Backupordner und die Eingabe `BAUZEITPLAN LEEREN`. Bei Verknüpfungen zwischen Kostenpositionen und Aufgaben wird das Leeren verweigert. Die Funktion wirkt nur auf Aufgaben und Abhängigkeiten, nicht auf Finanzen, Angebote, Rechnungen oder hochgeladene PDFs. Sie ist aus Sicherheitsgründen nur lokal mit SQLite verfügbar. Anschließend kann ein neuer Plan manuell oder anhand der Projektbeschreibung mit ChatGPT erstellt werden.
-
+- Stored work packages and build phases stay in the database, in exports and backups.
+- Links from self-work ("Arbeitspaket öffnen"), photos and to-dos (`?task_id=` / `?phase_id=`) open a
+  native dialog on any page. It edits name, status, planned end, actual dates and notes of a work
+  package, or title, dates and description of a phase, and offers completing and reopening with
+  a confirmation. A completed work package only accepts notes. Dependencies, trades and
+  companies are shown read-only.
+- Links to the old plan (`?legacy_schedule=1`, `?firmenvorschlaege=1`, review links of pending AI
+  schedule jobs) show a short notice instead.
+- The schedule API (`/api/tasks`, `/api/phases`, `/api/ai/schedule/*`) is unchanged.
 
 ### Angebotsversionen (Historie statt Dubletten)
 Auf der Seite `/angebote` kannst du bei einem bestehenden Angebot **Neue PDF-Version analysieren** auswählen.
@@ -319,38 +312,6 @@ Unter **Projekt → Stundenerfassung** (`/stunden`) werden eigene Arbeit, Helfer
 Ein Klick auf eine Kachel öffnet die Stundenübersicht. Einzelne Einträge enthalten Datum, Stunden, Minuten und eine optionale Tätigkeitsbeschreibung; sie lassen sich dort anlegen, ändern und nach Bestätigung löschen. Personen und Firmenkonten können ebenfalls bearbeitet oder gemeinsam mit ihren Einträgen nach Bestätigung gelöscht werden. Suche, Artfilter und Sortierung helfen bei größeren Listen. Die Speicherung erfolgt in ganzen Minuten.
 
 Die neuen Tabellen sind strikt projektbezogen und Bestandteil der Projektbackups sowie des Projekt-Resets. Ältere Backups werden mit leerer Stundenerfassung eingelesen. Die Migration ergänzt ausschließlich neue Tabellen; bestehende Daten bleiben erhalten. Nach dem Update die Anwendung über den üblichen Starter neu starten.
-
-## Wochenplan, Monatskalender und Ablaufplan
-
-Der Bauzeitenplan startet als **Wochenplan**. **Monat** zeigt einen kompakten Kalender mit zusammenhängenden mehrtägigen Balken und einer Tagesliste hinter „+ weitere“. **Ablaufplan** öffnet das bisherige Gantt mit seinen Zeitrastern und einklappbaren Bauphasen. Die gewählte Ansicht wird je Projekt in diesem Browser gespeichert.
-
-Alle Ansichten nutzen dieselben Bauphasen, Arbeitspakete und Detaildialoge. Suche sowie Filter für Bauphase, Ausführungsart, Gewerk, Betrieb und Status gelten auch für die Arbeitspaketliste. Die Indikatoren rechts in der Ansichtsleiste öffnen Listen mit überfälligen, diese Woche geplanten oder laufenden Paketen sowie Paketen ohne festen Endtermin. Die Listen berücksichtigen die aktuellen Filter und enthalten passende Pakete unabhängig vom sichtbaren Kalenderzeitraum. Ein Klick auf einen Eintrag öffnet dessen Detaildialog über der Liste.
-
-Im Kalender lassen sich offene Pakete durch Ziehen oder **Alt + Pfeiltaste** verschieben; mit zusätzlicher Umschalttaste um sieben Tage. Nach der Bestätigung werden Dauer, Bauphase und Vorgänger geprüft und abhängige Termine neu berechnet. Feste geplante Endtermine bleiben dabei bestehen. Abgeschlossene Pakete sind geschützt. Der Kalender benötigt keine Datenmigration und verändert beim Ansichtswechsel keine Projektdaten.
-
-## Gantt-Dialog mit ChatGPT und Entscheidungshistorie (Migration 0011)
-
-Der **Bauzeitenplan** bietet nach einer Verbindung mit ChatGPT bei bereits vorhandenen Arbeitspaketen einen Dialog „Mit dem Bauzeitenplan sprechen“. Hier können neue Vorhaben, Eigenleistungen, Planungsänderungen oder Rückfragen in ganzen Sätzen besprochen werden. Beim Senden werden die aktuellen Arbeitsschritte einschließlich Abhängigkeiten, Projektstart und die jüngsten bestätigten Entscheidungen über die ausdrücklich freigegebene ChatGPT-Plannutzung übertragen. Bei unklaren Wünschen kann ChatGPT nachfragen, ohne einen Plan zu verändern.
-
-Der Assistent liefert gegebenenfalls **strukturierte Änderungen**: Arbeitspakete hinzufügen, einzelne Daten anpassen oder unverknüpfte Aufgaben entfernen. Die Antwort wird auf erlaubte Felder, eindeutige Codes, fehlende Vorgänger und Zyklen geprüft. Danach erscheint eine **Vorschau jedes betroffenen Arbeitsschritts mit Alt-/Neuwerten**. Nichts wird beim Senden geändert. Erst der Klick auf **„Änderungen bestätigen und übernehmen“** speichert alle geprüften Änderungen zusammen und berechnet die Folgetermine neu. Der Vorschlag kann stattdessen verworfen werden. Wenn sich der Plan zwischen Vorschau und Freigabe verändert oder eine zu löschende Aufgabe inzwischen mit Kosten verknüpft ist, wird die Übernahme blockiert. Vorschläge sind an die lokale Browsersitzung gebunden und nach 15 Minuten nicht mehr freigabefähig.
-
-Die **Entscheidungs- und Änderungshistorie** ist standardmäßig eingeklappt. Sie speichert Zeitpunkt, Nachricht, KI-Antwort, bestätigte Entscheidung, Status und die konkret geänderten Felder. Auch manuelle Änderungen an Arbeitspaketen, Projektstart und der ersten Planung werden erfasst. Die Historie befindet sich lokal in der Projektdatenbank und ist im verpflichtenden Komplettbackup enthalten. Eine Diskussion ohne Änderung wird als solche dokumentiert; abgelehnte Änderungen werden nicht angewendet.
-
-Ist **noch kein Bauzeitenplan vorhanden**, erscheint bei verbundener ChatGPT-Plannutzung die KI-Erstplanung. Bei einem **bestehenden** Plan verschwindet die Erstplanung; der ChatGPT-Dialog ist ausschließlich bei bestehender Verbindung sichtbar. Die optionale Historie bleibt unabhängig von der ChatGPT-Verbindung einsehbar. Das vollständige Leeren des Plans ist nur unter „Erweiterte Aktionen“ mit Pflichtbackup und gesonderter Bestätigung möglich.
-
-Die Migration **`0011`** ergänzt nur die Historientabelle. Bereits bestehende Termine, Aufgaben, Firmen- und Kostenverknüpfungen bleiben beim Update erhalten. Für alle Termin- und Abhängigkeitsänderungen ist weiterhin fachliche Prüfung erforderlich.
-
-
-## Einheitliches UI, Dark Mode und Ladefeedback (Oktober 2026)
-
-Die sieben Hauptseiten verwenden jetzt dasselbe **Designsystem** (`static/ui.css`) mit gemeinsamen Farben, Abständen, Eingabefeldern, Karten, Buttons und Fokuszuständen. Die bisherige lokale Bootstrap-5-Basis sowie die vorhandenen Formulare und JavaScript-Workflows bleiben erhalten; eine zusätzliche Online-Abhängigkeit oder ein riskanter Wechsel der UI-Bibliothek ist nicht notwendig. Insbesondere auf kleinen Bildschirmen wurden die Abstände, Filterleisten, Formularfelder und Dialoge harmonisiert.
-
-Über **Darstellung → System / Hell / Dunkel** in der oberen Leiste lässt sich das Erscheinungsbild umschalten. „System“ folgt der Betriebssystemeinstellung, die beiden expliziten Einstellungen bleiben lokal im Browser gespeichert (`localStorage`). Weder Kreditdaten noch Dokumente werden für die Designfunktion übertragen.
-
-Der globale Request-Monitor (`static/ui.js`) erkennt asynchrone `/api/`-Aufrufe im Browser. Normale längere Ladeaktionen erhalten nach kurzer Verzögerung eine schlanke Aktivitätsleiste; Uploads, lokale Rechnungserkennung, ChatGPT-PDF-/Kredit-/Zeitplananalysen, Backups und andere längere Aktionen zeigen einen zusätzlichen Spinner mit Tätigkeitsbeschreibung. Die Ladeanzeige bleibt sichtbar, bis die jeweilige Anfrage tatsächlich beantwortet oder abgebrochen wurde; sie erfindet keinen Prozentfortschritt. Auslöser-Buttons erhalten während laufender Aktionen eine dezente Spinner-Markierung. Anmeldedaten und Dateiinhalte werden nicht in der Ladeanzeige dargestellt.
-
-Die Dateien `static/ui.css` und `static/ui.js` sowie die Symbolgrafik werden über den bestehenden Service Worker lokal zwischengespeichert. Bei alten gecachten Ansichten gegebenenfalls den Browser hart neu laden (`Cmd+Shift+R`). Bestehende Projektdaten, Buchungen, Einstellungen der Sicherungen und Migrationshistorie bleiben unverändert; es ist **keine Datenbankmigration** erforderlich.
-
 
 ## Rechnungen: gesonderter Arbeits-/Lohnkostenanteil (Migration 0012)
 
@@ -503,13 +464,6 @@ während Einbettung durch fremde Websites gesperrt bleibt.
   Pakets verbunden; andere Abhängigkeiten bleiben erhalten und doppelte
   Verbindungen werden vermieden. Verknüpfte Kosten verhindern weiterhin das
   Löschen. Die Änderung wird protokolliert.
-- **Gantt:** Offene Balken horizontal ziehen und loslassen, um ihren Start
-  tageweise zu verschieben. Dauer und Abhängigkeiten bleiben erhalten,
-  Nachfolger werden neu berechnet. Escape bricht die Geste ab. Alternativ
-  einen Balken fokussieren und Alt + Pfeil links/rechts verwenden
-  (mit Umschalt sieben Tage). Ein Termin vor Projektstart oder vor dem Ende
-  seiner Vorgänger inklusive Abstand wird mit einer Meldung abgewiesen.
-  Zwischenzeitlich veränderte Pläne werden nicht überschrieben.
 - **Upload-/Analysesicherung:** Angebote, Angebotsversionen, Belege,
   Projektdokumente und Kostenpläne warten auf das endgültige Ergebnis jeder
   Datei. HTTP 202 bedeutet lediglich „eingereiht“ und hebt die Sperre nicht auf.
@@ -556,9 +510,6 @@ Oberflächensperren ersetzen keine Fachvalidierung.
   Notizen und Abhängigkeiten bleiben erhalten. Bei abgeschlossenen Paketen sind
   Speichern und Löschen ausgeblendet; Notizen, Vorgänger und Nachfolger werden
   automatisch gespeichert. Fehler werden sichtbar angezeigt.
-- Die **ChatGPT-Planung** liegt wieder als Floating Button rechts unten. Sie ist
-  nur bei bestehender ChatGPT-Verbindung und vorhandenem Bauzeitenplan sichtbar.
-  Die Schaltfläche zum Verbinden im Kopfbereich bleibt verfügbar.
 
 Migration `0016` ergänzt die aktiven Stornohistorien; Migration `0019` ergänzt die
 Historie erfolgreich zurückgenommener Stornos. Bestehende Rechnungen, Zahlungen,

@@ -1,5 +1,5 @@
 const {chromium,expect}=require('../frontend/node_modules/@playwright/test');
-const { skipProjectTour, clickInFrame } = require("./browser_helpers.cjs");
+const { skipProjectTour } = require("./browser_helpers.cjs");
 const assert=require('node:assert/strict');
 const base=process.env.PHB_TEST_URL;
 if(!base)throw Error('Use dev/ui_browser_smoke.py.');
@@ -81,15 +81,12 @@ if(!base)throw Error('Use dev/ui_browser_smoke.py.');
   await page.getByRole('link',{name:'Rechnungen & Belege',exact:true}).click();
   await expect(card).toBeVisible();
   await expect(page).toHaveURL(path('/belege'));
-  for(const [route,title,dialog,close,key,id] of [
-   ['/','Kalender','#overlay','#closeTask','task_id',task],
-   ['/','Kalender','#phaseDialog','#closePhaseDialog','phase_id',phase],
-  ]){
-   await page.goto(path(route+'?'+key+'='+id));
-   const frame=page.frameLocator('iframe[title="'+title+'"]:not([hidden])');
-   await expect(frame.locator(dialog)).toBeVisible();await clickInFrame(frame.locator(close));
-   await expect(page).toHaveURL(route==='/'?base+'/p/'+owner:path(route));await expect(frame.locator(dialog)).not.toBeVisible();
-   await page.reload();await expect(frame.locator(dialog)).not.toBeVisible();
+  for(const [key,id,title] of [['task_id',task,'Arbeitspaket · N1'],['phase_id',phase,'Bauphase · Testphase']]){
+   await page.goto(path('/?'+key+'='+id));
+   const dialog=page.getByRole('dialog',{name:title});
+   await expect(dialog).toBeVisible();await dialog.getByRole('button',{name:'Schließen',exact:true}).first().click();
+   await expect(dialog).not.toBeVisible();await expect(page).not.toHaveURL(new RegExp(key));
+   await page.reload();await expect(dialog).not.toBeVisible();
   }
   // Offer deep links redirect to the offer subpage; closing it returns to the list.
   await page.goto(path('/angebote?offer_id='+offer.id));
