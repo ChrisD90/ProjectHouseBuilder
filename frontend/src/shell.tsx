@@ -65,6 +65,7 @@ import { ExpiringOffers } from './expiring-offers';
 const ReceiptPage = lazyPage(() => import('./receipt-page'), 'ReceiptPage');
 const ReceiptDetail = lazyPage(() => import('./receipt-detail'), 'ReceiptDetail');
 const OfferDetail = lazyPage(() => import('./offer-detail'), 'OfferDetail');
+const OffersPage = lazyPage(() => import('./offer-list'), 'OffersPage');
 const Costs = lazyPage(() => import('./cost-overview'), 'Costs');
 const Documents = lazyPage(() => import('./document-page'), 'Documents');
 const Energy = lazyPage(() => import('./energy-planning'), 'Energy');
@@ -120,6 +121,7 @@ const native = new Set([
   '/szenarien',
   '/fotos',
   '/belege',
+  '/angebote',
   '/system',
   '/uebersicht',
   '/projektwerkstatt',
@@ -694,6 +696,8 @@ export function App() {
                   <ReceiptPage bridge={services.bridge} />
                 ) : receiptDetail ? (
                   <ReceiptDetail key={receiptDetail} id={receiptDetail} />
+                ) : location.pathname === '/angebote' ? (
+                  <OffersPage bridge={services.bridge} />
                 ) : offerDetail ? (
                   <OfferDetail key={offerDetail} id={offerDetail} />
                 ) : location.pathname === '/dokumente' ? (

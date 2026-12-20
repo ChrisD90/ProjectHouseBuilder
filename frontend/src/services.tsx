@@ -347,6 +347,7 @@ export function useServices(navigate: (url: string) => void) {
             if (job.review_url) navigate(job.review_url);
           };
         }
+        window.dispatchEvent(new CustomEvent('phb-import-updated', { detail: job }));
         for (const frame of document.querySelectorAll('iframe.workflow-frame'))
           try {
             (frame as any).contentDocument?.dispatchEvent(

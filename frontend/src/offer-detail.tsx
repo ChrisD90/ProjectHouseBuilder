@@ -50,6 +50,7 @@ import {
   type OfferFieldValues,
   type TaxMode,
 } from './offer-model';
+import { CompanyDialog, CompanySelect, type Contractor } from './offer-company';
 import { PositionsDialog } from './offer-position-dialogs';
 import { amountText } from './offer-positions';
 import { SourcePhotos } from './photos';
@@ -62,10 +63,8 @@ import { loadForm } from './use-record-editor';
 
 type Values = Omit<OfferFieldValues, 'budget_line_id'>;
 type OfferList = { offers: Offer[]; categories: string[] };
-type Contractor = { id: number; name: string; trade?: string | null };
 type Notice = { text: string; error?: boolean };
 type Layer = 'positions' | 'documents' | 'version' | 'history' | 'company' | null;
-const NEW_COMPANY = '__new__';
 const bridge = () => (window as any).PHBReactBridge;
 
 /** Loaded offer values for the form: amounts as German input text. */
@@ -160,7 +159,7 @@ export function OfferDetail({ id }: { id: number }) {
   function save() {
     if (!offer) return;
     const v = form.values;
-    if (!v.contractor_id || v.contractor_id === NEW_COMPANY)
+    if (!v.contractor_id)
       return setNotice({ text: 'Bitte eine Firma auswählen oder anlegen.', error: true });
     if (!v.category) return setNotice({ text: 'Bitte eine Kategorie auswählen.', error: true });
     let body: Row;
@@ -411,27 +410,13 @@ export function OfferDetail({ id }: { id: number }) {
             <fieldset disabled={busy || !!recovery.pending} className="phb-plain-fieldset">
               <Stack gap="sm">
                 <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
-                  <Select
+                  <CompanySelect
                     label="Anbieter / Firma"
-                    required
-                    searchable
-                    placeholder={
-                      recognized
-                        ? 'Erkannt: ' + recognized + ' – Firma auswählen oder anlegen'
-                        : 'Keine Firma erkannt – Firma auswählen oder anlegen'
-                    }
-                    data={[
-                      ...contractors.map((c) => ({
-                        value: String(c.id),
-                        label: c.name + (c.trade ? ' · ' + c.trade : ''),
-                      })),
-                      { value: NEW_COMPANY, label: '+ Neue Firma in den Stammdaten anlegen …' },
-                    ]}
-                    value={v.contractor_id || null}
-                    onChange={(value) => {
-                      if (value === NEW_COMPANY) setLayer('company');
-                      else form.setFieldValue('contractor_id', value || '');
-                    }}
+                    recognized={recognized}
+                    contractors={contractors}
+                    value={v.contractor_id}
+                    onChange={(value) => form.setFieldValue('contractor_id', value)}
+                    onCreate={() => setLayer('company')}
                   />
                   <Select
                     label="Kategorie / Gewerk"
@@ -913,105 +898,6 @@ function VersionHistory({
           })}
         </Accordion>
       )}
-    </Modal>
-  );
-}
-
-/** Links the offer to a company of the master data; an existing name is reused, not duplicated. */
-function CompanyDialog({
-  opened,
-  recognized,
-  trade,
-  contractors,
-  onClose,
-  onChosen,
-}: {
-  opened: boolean;
-  recognized: string;
-  trade: string;
-  contractors: Contractor[];
-  onClose: () => void;
-  onChosen: (contractor: Contractor) => Promise<void>;
-}) {
-  const [name, setName] = useState(''),
-    [tradeText, setTradeText] = useState(''),
-    [failure, setFailure] = useState('');
-  const action = useAsyncAction({ onError: (e) => setFailure('Fehler: ' + (e as Error).message) });
-  useEffect(() => {
-    if (!opened) return;
-    setName(recognized);
-    setTradeText(trade);
-    setFailure('');
-  }, [opened]);
-  return (
-    <Modal
-      opened={opened}
-      onClose={() => !action.busy && onClose()}
-      title="Firma für das Angebot anlegen?"
-      centered
-      closeOnClickOutside={false}
-      closeButtonProps={{ 'aria-label': 'Abbrechen', disabled: action.busy }}
-    >
-      <Stack
-        gap="sm"
-        component="form"
-        aria-label="Firma anlegen"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!name.trim()) return setFailure('Bitte einen Firmennamen eingeben.');
-          void action.run(async () => {
-            const existing = contractors.find(
-              (c) =>
-                c.name.trim().localeCompare(name.trim(), 'de', { sensitivity: 'accent' }) === 0,
-            );
-            const contractor =
-              existing ||
-              (
-                await api<{ contractor: Contractor }>('/api/contractors', 'POST', {
-                  name,
-                  trade: tradeText,
-                })
-              ).contractor;
-            await onChosen(contractor);
-          });
-        }}
-      >
-        <Text size="sm">
-          {recognized
-            ? '„' +
-              recognized +
-              '“ ist noch nicht mit den Stammdaten verknüpft. Soll diese Firma jetzt angelegt und dem Angebot zugeordnet werden?'
-            : 'Es wurde keine Firma erkannt. Du kannst abbrechen und eine vorhandene Firma auswählen oder jetzt eine neue Firma anlegen.'}
-        </Text>
-        <TextInput
-          label="Firmenname"
-          required
-          maxLength={200}
-          autoComplete="organization"
-          data-autofocus
-          value={name}
-          onChange={(event) => setName(event.currentTarget.value)}
-        />
-        <TextInput
-          label="Gewerk"
-          maxLength={140}
-          value={tradeText}
-          onChange={(event) => setTradeText(event.currentTarget.value)}
-        />
-        {failure && (
-          <Text size="sm" c="red" role="alert">
-            {failure}
-          </Text>
-        )}
-        <Group justify="flex-end">
-          <Button variant="default" onClick={onClose} disabled={action.busy}>
-            Abbrechen
-          </Button>
-          <Button type="submit" loading={action.busy}>
-            Firma anlegen und auswählen
-          </Button>
-        </Group>
-      </Stack>
     </Modal>
   );
 }

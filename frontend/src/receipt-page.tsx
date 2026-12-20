@@ -88,7 +88,9 @@ export function ReceiptPage({ bridge }: { bridge: Row }) {
       navigate('/belege/' + id + (next.size ? '?' + next.toString() : ''), { replace: true });
     }
   }, [params, navigate]);
-  const opened = params.get('upload') === '1';
+  const linkedOffer = Number(params.get('offer_id')) || null;
+  // An offer link opens the upload directly, as the classic page did.
+  const opened = params.get('upload') === '1' || (!!linkedOffer && !params.get('receipt_id'));
   const wasOpened = useRef(false);
   useEffect(() => {
     if (!opened && wasOpened.current) void query.refetch();
@@ -267,6 +269,7 @@ export function ReceiptPage({ bridge }: { bridge: Row }) {
         opened={opened}
         kind={params.get('receipt_kind') === 'Kassenzettel' ? 'Kassenzettel' : 'Rechnung'}
         selfWorkId={Number(params.get('self_work_id')) || null}
+        offerId={linkedOffer}
         bridge={bridge}
         onClose={() => navigate('/belege', { replace: true })}
       />

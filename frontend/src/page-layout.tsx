@@ -28,7 +28,14 @@ export function Metrics({
   loading?: boolean;
 }) {
   return (
-    <SimpleGrid cols={{ base: 2, md: values.length }} spacing="sm" mb="lg">
+    <SimpleGrid
+      cols={
+        // Five or more figures need the wide breakpoint, or long amounts overflow beside the menu.
+        values.length > 4 ? { base: 2, sm: 3, lg: values.length } : { base: 2, md: values.length }
+      }
+      spacing="sm"
+      mb="lg"
+    >
       {values.map(([label, value]) => (
         <div className="metric" key={label}>
           <Text size="xs" c="dimmed">

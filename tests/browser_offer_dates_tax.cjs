@@ -12,8 +12,13 @@ const assert=require('node:assert/strict');
   const company=(await api('post','/api/contractors',{name:'Fristenbetrieb',trade:'Elektro'},headers)).contractor.id;
   // Expiry reminder, dates, tax modes and saved totals of the offer page: browser_offer_detail_workflows.cjs.
   await page.goto(base+'/p/'+owner+'/angebote');
-  const list=page.frameLocator('iframe.workflow-frame').last();await list.locator('#openOfferWorkflow').evaluate(button=>button.click());await list.locator('#offerMethodManual').evaluate(button=>button.click());
-  const manual=list.locator('#offerManualForm');await manual.locator('[name=gross]').fill('119');await expect(manual.locator('[name=net]')).toHaveValue('100');await expect(manual.locator('[name=net]')).toBeVisible();await expect(manual.locator('[name=issued]')).toHaveAttribute('type','date');
-  assert.deepEqual(errors,[]);console.log('PASS calendar date fields and live gross/net on manual entry.');
+  await page.getByRole('button',{name:'Angebot erfassen'}).click();
+  const dialog=page.getByRole('dialog',{name:'Angebot erfassen und prüfen'});
+  await dialog.getByText('Manuell erfassen',{exact:true}).click();
+  const manual=dialog.getByRole('form',{name:'Angebot manuell erfassen'});
+  await manual.getByLabel('Bruttogesamtsumme (€)').fill('119');await expect(manual.getByLabel('Netto (€)')).toHaveValue('100,00');await expect(manual.getByLabel('MwSt. (€)')).toHaveValue('19,00');
+  await manual.getByRole('button',{name:'Weitere Angaben (optional)'}).click();await expect(manual.getByLabel('Datum',{exact:true})).toHaveAttribute('type','date');
+  await manual.getByLabel('MwSt. (€)').fill('20');await expect(manual.getByRole('textbox',{name:'Umsatzsteuersatz'})).toHaveValue('Manuell / gemischt');
+  assert.deepEqual(errors,[]);console.log('PASS calendar date fields, live gross/net and manual VAT on native manual entry.');
  }catch(error){await page.screenshot({path:'/tmp/phb-offer-dates-tax-debug.png'});throw error;}finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exit(1);});

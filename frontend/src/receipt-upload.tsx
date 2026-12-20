@@ -33,12 +33,15 @@ export function ReceiptUpload({
   opened,
   kind,
   selfWorkId,
+  offerId = null,
   bridge,
   onClose,
 }: {
   opened: boolean;
   kind: 'Rechnung' | 'Kassenzettel';
   selfWorkId: number | null;
+  /** An accepted offer the new invoice belongs to; its review preselects the link. */
+  offerId?: number | null;
   bridge: Row;
   onClose: () => void;
 }) {
@@ -60,7 +63,7 @@ export function ReceiptUpload({
     setStatus('');
     // "Without analysis" is a deliberate one-off choice, never carried into the next upload.
     setProcessing('foreground');
-  }, [opened, kind, selfWorkId]);
+  }, [opened, kind, selfWorkId, offerId]);
   const draft = processing === 'draft',
     ai = !draft && analysis === 'ai';
   function submit() {
@@ -87,7 +90,23 @@ export function ReceiptUpload({
             ? 'Die Belege werden ohne Analyse als Entwürfe abgelegt. Du findest sie in der Belegübersicht und der Warteschlange.'
             : 'Die Verarbeitung läuft in der Warteschlange weiter.',
         });
-      else bridge.imports.review(result.jobs);
+      else
+        bridge.imports.review(
+          offerId
+            ? result.jobs.map((job: Row) =>
+                job.review_url
+                  ? {
+                      ...job,
+                      review_url:
+                        job.review_url +
+                        (job.review_url.includes('?') ? '&' : '?') +
+                        'offer_id=' +
+                        offerId,
+                    }
+                  : job,
+              )
+            : result.jobs,
+        );
     });
   }
   const title = plan
@@ -120,6 +139,11 @@ export function ReceiptUpload({
             Eigenleistung: {plan.title}
             {plan.task_label ? ' · ' + plan.task_label : ''}. Zuordnung und verfügbare
             Kategorisierungsdaten werden im Entwurf vorausgefüllt.
+          </Alert>
+        )}
+        {offerId && !plan && (
+          <Alert color="blue">
+            Angebot ausgewählt: Lade die Rechnung hoch und prüfe danach die Verknüpfung im Entwurf.
           </Alert>
         )}
         {kind === 'Kassenzettel' && !plan && (

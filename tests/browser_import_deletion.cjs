@@ -1,5 +1,5 @@
 const {chromium,expect}=require('../frontend/node_modules/@playwright/test');
-const { skipProjectTour, clickInFrame } = require("./browser_helpers.cjs");
+const { skipProjectTour } = require("./browser_helpers.cjs");
 const assert=require('node:assert/strict');
 const base=process.env.PHB_TEST_URL;
 if(!base)throw Error('Use dev/ui_browser_smoke.py.');
@@ -49,10 +49,10 @@ function quotePDF(){
   }
   const offer=await enqueue('offers','Angebot.pdf');
   await page.goto(path('/angebote?offer_draft='+offer.result_id));
-  const offers=page.frameLocator('iframe[title="Angebote"]:not([hidden])');
-  await clickInFrame(offers.locator('#offerDrafts [data-offer-delete]'));
-  await clickInFrame(offers.locator('dialog.phb-messagebox').getByRole('button',{name:'Bestätigen',exact:true}));
-  await expect(offers.locator('#offerWorkflowDialog')).not.toBeVisible();await queueIsEmpty();
+  const workflow=page.getByRole('dialog',{name:'Angebot erfassen und prüfen'}),confirmation=page.getByRole('dialog',{name:'Bitte bestätigen'});
+  await workflow.getByRole('button',{name:'Entwurf löschen',exact:true}).click();
+  await confirmation.getByRole('button',{name:'Bestätigen',exact:true}).click();
+  await expect(workflow).not.toBeVisible();await expect(page).toHaveURL(path('/angebote'));await queueIsEmpty();
   const document=await enqueue('documents','Unterlage.txt');
   await page.goto(path('/dokumente?document_id='+document.result_id));
   const edit=page.getByRole('dialog',{name:'Dokument pflegen',exact:true});await expect(edit).toBeVisible();
@@ -63,9 +63,9 @@ function quotePDF(){
   assert(manual.ok(),await manual.text());const original=(await manual.json()).id;
   await enqueue('versions','Version.pdf',{offer_id:String(original)});
   await page.goto(path('/angebote?offer_draft='+original));
-  await clickInFrame(offers.locator('#offerDrafts [data-version-discard]'));
-  await clickInFrame(offers.locator('dialog.phb-messagebox').getByRole('button',{name:'Bestätigen',exact:true}));
-  await expect(offers.locator('#offerWorkflowDialog')).not.toBeVisible();await queueIsEmpty();
+  await workflow.getByRole('button',{name:'Entwurf verwerfen',exact:true}).click();
+  await confirmation.getByRole('button',{name:'Bestätigen',exact:true}).click();
+  await expect(workflow).not.toBeVisible();await queueIsEmpty();
   assert.deepEqual(errors,[]);
   console.log('PASS delete/cancel invoice and till drafts, clean URLs, no reopening, empty live queue, offer/document deletion and version discard.');
  }catch(error){await page.screenshot({path:'/tmp/phb-import-delete-failure.png'});throw error;}

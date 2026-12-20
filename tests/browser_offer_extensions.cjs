@@ -1,5 +1,5 @@
 const {chromium,expect}=require('../frontend/node_modules/@playwright/test');
-const { skipProjectTour, clickInFrame } = require("./browser_helpers.cjs");
+const { skipProjectTour } = require("./browser_helpers.cjs");
 const assert=require('node:assert/strict');
 const base=process.env.PHB_TEST_URL;
 function pdf(){
@@ -20,18 +20,18 @@ function pdf(){
   await api('patch','/api/offers/'+id+'/draft',{vendor:'Testfirma GmbH',contractor_id:company,net:1000,gross:1190,vat:190,category:'Elektro',positions:[{number:'1',description:'Kabel liefern',section:'Elektro',net_amount:500},{number:'2',description:'Dosen setzen',section:'Elektro',net_amount:500}]});
   const offer=async()=>(await api('get','/api/offers')).offers.find(row=>row.id===id);
   await page.goto(base+'/p/'+owner+'/angebote?offer_draft='+id);
-  const frame=page.frameLocator('iframe[title="Angebote"]:not([hidden])'),draft=frame.locator('form[data-review="'+id+'"]');
-  await expect(draft).toBeVisible();await draft.locator('[data-position-field="description"]').first().fill('Kabel liefern (geprüft)');
-  await clickInFrame(draft.locator('[data-position-field="own_work"]').first());await expect(draft.locator('[data-position-overview]')).toContainText('595,00');
-  await frame.locator('body').evaluate(()=>window.PHBUI.setTheme('dark'));
-  assert(await draft.locator('.offer-positions-editor').evaluate(node=>getComputedStyle(node).backgroundColor!=='rgb(255, 255, 255)'));
-  await frame.locator('#offerWorkflowDialog').screenshot({path:'/tmp/phb-offer-positions-dark.png'});
-  await clickInFrame(draft.locator('[data-offer-promote]'));
-  await expect(frame.locator('#offerWorkflowDialog')).toBeHidden();await expect(page).toHaveURL(base+'/p/'+owner+'/angebote');
-  assert.equal((await offer()).status,'Angebot');assert.equal((await offer()).positions[0].own_work,true);
+  const workflow=page.getByRole('dialog',{name:'Angebot erfassen und prüfen'}),draft=workflow.locator('[data-review-card="'+id+'"]');
+  await expect(draft).toBeVisible();await expect(workflow.getByRole('tab',{name:'Prüfen (1)'})).toHaveAttribute('aria-selected','true');
+  await draft.locator('input[name$="description"]').first().fill('Kabel liefern (geprüft)');
+  await draft.getByRole('checkbox',{name:'Als mögliche Eigenleistung planen'}).first().check();await expect(draft).toContainText('595,00');
+  await page.evaluate(()=>document.documentElement.setAttribute('data-mantine-color-scheme','dark'));
+  await workflow.screenshot({path:'/tmp/phb-offer-positions-dark.png'});
+  await draft.getByRole('button',{name:'Geprüft – in Liste übernehmen'}).click();
+  await expect(workflow).toBeHidden();await expect(page).toHaveURL(base+'/p/'+owner+'/angebote');
+  assert.equal((await offer()).status,'Angebot');assert.equal((await offer()).positions[0].own_work,true);assert.equal((await offer()).positions[0].description,'Kabel liefern (geprüft)');
   // Own-work scenarios are edited per position in the native positions dialog.
   const detail=base+'/p/'+owner+'/angebote/'+id;
-  await clickInFrame(frame.locator('[data-offer-details="'+id+'"]'));await expect(page).toHaveURL(detail);
+  await page.getByRole('link',{name:'Details zu Testfirma GmbH öffnen'}).click();await expect(page).toHaveURL(detail);
   const positions=page.getByRole('dialog',{name:'Positionen · Testfirma GmbH'});
   async function toggleOwnWork(number){
    await positions.getByRole('button',{name:'Position '+number,exact:true}).click();

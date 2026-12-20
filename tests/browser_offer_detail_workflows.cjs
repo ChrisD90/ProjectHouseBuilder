@@ -157,8 +157,7 @@ const plain=text=>String(text).replace(/\u00a0/g,' ');
 
   // Back to the list; the list card opens the same page again. Unknown ids say so.
   await page.getByRole('button',{name:'Zurück zu Angeboten',exact:true}).click();await expect(page).toHaveURL(base+'/p/'+owner+'/angebote');
-  const list=page.frameLocator('iframe[title="Angebote"]:not([hidden])');
-  await list.locator('[data-offer-edit="'+id+'"]').evaluate(n=>n.click());await expect(page).toHaveURL(detail);
+  await page.locator('[data-offer-card="'+id+'"]').getByRole('button',{name:'Angebot bearbeiten'}).click();await expect(page).toHaveURL(detail);
   await expect(page.getByRole('heading',{level:1})).toHaveText('Angebot A-2026-7 bearbeiten');
   await page.goto(base+'/p/'+owner+'/angebote?offer_id='+id);await expect(page).toHaveURL(detail);
   await page.goto(base+'/p/'+owner+'/angebote/999999');await expect(page.getByText('Dieses Angebot wurde nicht gefunden oder gehört zu einem anderen Projekt.')).toBeVisible();
