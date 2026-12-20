@@ -334,6 +334,10 @@ if (!base) throw Error("Use dev/funding_plan_browser_smoke.py.");
     ).json();
     assert.equal(current.funding.expected, 1500);
     await plan.getByRole("button", { name: "Schließen", exact: true }).click();
+    await expect(plan).toBeHidden();
+    // Drop the mocked status so the fixture's disconnected state reaches the page. The test
+    // used to pass only when the legacy service worker happened to bypass the mock.
+    await page.unroute("**/api/ai/status");
     await page.request.post(base + "/__fixture/connection", {
       data: { sharing: false },
     });

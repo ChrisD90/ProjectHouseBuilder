@@ -321,6 +321,11 @@ Two places assumed that the topmost dialog is also the last one in the document:
       now checks the project boundary on the API (list, versions, patch).
     - `dev/browser_regressions.py` drove the classic DOM and was deleted; the Node browser
       tests cover these workflows.
+    - Browser tests: the classic sections of `document_versions`, `project_documents` and
+      `receipt_entry` were dropped, and `receipt_template_upgrade` (classic receipt markup
+      only) was deleted. `funding_plans` now removes its mocked ChatGPT status before it
+      switches sharing off; it used to pass only when a service worker registered by a
+      classic page happened to bypass the mock.
     - **Still classic:** the legacy schedule (`/?_classic=1&_embedded=1`, step 3C). It needs
       Bootstrap, `shell.js/css`, `ui.js/css`, `phb-workflow.js/css`, `app.js` and the
       schedule scripts, so these stay until 3C is done.
@@ -330,6 +335,11 @@ Two places assumed that the topmost dialog is also the last one in the document:
 - The Python suite passes on `main` (652 tests) and on this branch (663 tests, with the
   added API tests) since the test fixes from `main` were merged.
 - One request returns 404 on every page load, also on `main`.
+- **Open: the React app never registers the service worker (also on `main`).** Only the
+  classic templates called `navigator.serviceWorker.register('/sw.js')`, and
+  `static/react/index.html` has no manifest link. Since the classic pages are gone, only a
+  visit to the legacy schedule installs the offline cache, and after 3C nothing will.
+  Decide whether the React shell should register `sw.js` and link the manifest.
 - **Fixed: queued ChatGPT actions were rejected (bug from `main`).** `runAIAction`
   (`frontend/src/ai-action.ts`) sent `plan_only` only inside `payload`, but
   `POST /api/ai-actions` checks it on the request itself (`_ai_request_required()`), so

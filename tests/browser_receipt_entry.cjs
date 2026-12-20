@@ -95,27 +95,8 @@ if(!base)throw Error('Use dev/ui_browser_smoke.py.');
   // Layout settles a frame after the resize.
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
   await page.screenshot({path:'/tmp/phb-receipt-entry-mobile.png'});
-  // The retained classic UI offers the same foreground handoff.
-  await page.setViewportSize({width:1440,height:1000});
-  await page.goto(base+'/belege?_classic=1&project_id='+owner);
-  await page.locator('#phbImportToast').getByRole('button',{name:'Schließen',exact:true}).click();
-  await page.locator('#openReceiptWorkflow').click();
-  delay=true;
-  await page.route('**/api/import-jobs/batches/*',async route=>{
-   const response=await route.fetch(),body=await response.json();
-   if(delay)for(const job of body.jobs){job.status='Läuft';job.stage='Klassische Analyse';}
-   await route.fulfill({response,json:body});
-  });
-  await page.locator('#upload input[type=file]').setInputFiles({name:'Klassischer-Upload.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\nKlassischer Wechsel')});
-  await page.locator('#receiptUploadButton').click();
-  await expect(page.locator('#phbImportBackground')).toBeEnabled();
-  await page.locator('#phbImportBackground').click();
-  await expect(page.locator('#phbImportWait')).not.toBeVisible();
-  await expect(page.locator('#receiptWorkflowDialog')).not.toBeVisible();
-  delay=false;await page.unroute('**/api/import-jobs/batches/*');
-  await expect.poll(async()=>(await receipts()).length).toBe(3);
   assert.deepEqual(errors,[]);
-  console.log('PASS compact upload, contextual help in light/dark/mobile, ordered fields, no-analysis drafts and React/classic background handoff without duplicate imports.');
+  console.log('PASS compact upload, contextual help in light/dark/mobile, ordered fields, no-analysis drafts and background handoff without duplicate imports.');
  }catch(error){await page.screenshot({path:'/tmp/phb-receipt-entry-failure.png'});throw error;}
  finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exit(1);});
