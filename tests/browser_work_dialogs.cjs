@@ -68,24 +68,27 @@ if (!base) throw Error("Use a disposable PHB_TEST_URL.");
       status: "Offen",
     });
     await page.goto(root + "/angebote");
-    const offers = page.frameLocator('iframe[title="Angebote"]');
-    const offerButton = offers.locator(
-      '#offerList [data-work-open="offer"][data-work-id="' + offer.id + '"]',
-    );
+    const card = page.locator('[data-offer-card="' + offer.id + '"]');
+    const offerButton = card.getByRole("button", {
+      name: /^To-dos & Notizen anzeigen/,
+    });
+    const openTodos = (n) =>
+      expect(offerButton).toHaveAttribute(
+        "aria-label",
+        "To-dos & Notizen anzeigen · " + n + " offene To-dos",
+      );
     await offerButton.waitFor();
-    assert(
-      await offerButton.evaluate((el) =>
-        el.previousElementSibling.hasAttribute("data-offer-invoices"),
-      ),
-    );
-    await expect(offerButton.locator("[data-work-count]")).toBeHidden();
+    await expect(
+      card.getByRole("button", { name: /^Zugeordnete Rechnungen anzeigen/ }),
+    ).toBeVisible();
+    await openTodos(0);
     await offerButton.click();
     const list = page.getByRole("dialog", {
       name: "To-dos & Notizen",
       exact: true,
     });
     await list.waitFor();
-    await expect(offers.locator("#offerDetailsDialog")).toBeHidden();
+    await expect(page).toHaveURL(/\/angebote$/);
     async function create(kind, title) {
       await list
         .getByRole("button", {
@@ -114,7 +117,7 @@ if (!base) throw Error("Use a disposable PHB_TEST_URL.");
     }
     const title = "Rückfrage " + stamp;
     await create("todo", title);
-    await expect(offerButton.locator("[data-work-count]")).toHaveText("1");
+    await openTodos(1);
     await list
       .getByRole("checkbox", {
         name: "To-do abschließen: " + title,
@@ -127,7 +130,7 @@ if (!base) throw Error("Use a disposable PHB_TEST_URL.");
         exact: true,
       }),
     ).toBeChecked();
-    await expect(offerButton.locator("[data-work-count]")).toBeHidden();
+    await openTodos(0);
     await list
       .getByRole("button", {
         name: "Eintrag bearbeiten: " + title,
@@ -157,7 +160,7 @@ if (!base) throw Error("Use a disposable PHB_TEST_URL.");
       .getByRole("button", { name: "Archivieren: " + updated, exact: true })
       .click();
     await expect(list.getByText(updated, { exact: true })).toHaveCount(0);
-    await expect(offerButton.locator("[data-work-count]")).toBeHidden();
+    await openTodos(0);
     await list
       .getByRole("checkbox", { name: "Archiv anzeigen", exact: true })
       .check();

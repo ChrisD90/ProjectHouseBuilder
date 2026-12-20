@@ -67,14 +67,10 @@ if(!base)throw Error('Use dev/ui_browser_smoke.py.');
    await page.evaluate(mode=>{localStorage.setItem('mantine-color-scheme-value',mode);localStorage.setItem('phb-color-mode-v1',mode);},mode);
    for(const path of ['kosten','aufgaben','eigenleistungen','angebote']){
     await page.goto(base+'/p/'+owner+'/'+path);
-    const select=path==='angebote'?frame.locator('#offerSort'):page.getByRole('textbox',{name:'Sortierung',exact:true});
+    const select=page.getByRole('textbox',{name:'Sortierung',exact:true});
     await expect(select).toBeVisible();
-    if(path!=='angebote'){
-     const bounds=await select.boundingBox();assert(bounds.x>=0&&bounds.x+bounds.width<=391,'Sortierung muss auf schmalen Bildschirmen passen.');
-    }else{
-     assert(await select.evaluate(n=>{const r=n.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1;}));
-     await expect(select).toHaveValue('amount-desc');
-    }
+    const bounds=await select.boundingBox();assert(bounds.x>=0&&bounds.x+bounds.width<=391,'Sortierung muss auf schmalen Bildschirmen passen.');
+    if(path==='angebote')await expect(select).toHaveValue('Höchster Betrag');
    }
   }
   assert.deepEqual(errors,[]);

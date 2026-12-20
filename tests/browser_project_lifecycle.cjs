@@ -182,13 +182,11 @@ if (!base) throw Error("Use a disposable PHB_TEST_URL.");
     const detail = page.getByRole("form", { name: "Angebot bearbeiten" });
     await expect(detail).toBeVisible();
     await page.goto(base + "/p/" + owner + "/angebote");
-    const list = page.frameLocator('iframe[title="Angebote"]:not([hidden])');
+    const tile = page.locator('[data-offer-card="' + oid + '"]');
     await expect(
-      list.locator(
-        '#offerList [data-work-open="offer"][data-work-id="' + oid + '"]',
-      ),
+      tile.getByRole("button", { name: /^To-dos & Notizen anzeigen/ }),
     ).toHaveCount(1);
-    await expect(list.locator(".offer-tile-paid")).toContainText("0 % bezahlt");
+    await expect(tile).toContainText("0 % bezahlt");
     await page.goto(base + "/p/" + owner + "/angebote/" + oid);
     // Theme and semantic stage variations retain readable shared foregrounds and surfaces.
     for (const theme of ["dark", "light"]) {

@@ -1,6 +1,6 @@
 /* Mutates only the disposable project specified in PHB_TEST_URL. No real AI calls. */
 const { chromium, expect } = require("../frontend/node_modules/@playwright/test");
-const { useFullScale, clickInFrame } = require("./browser_helpers.cjs");
+const { useFullScale } = require("./browser_helpers.cjs");
 const assert = require("node:assert/strict");
 const base = process.env.PHB_TEST_URL;
 if (!base) throw Error("PHB_TEST_URL must point to a disposable project.");
@@ -72,20 +72,18 @@ if (!base) throw Error("PHB_TEST_URL must point to a disposable project.");
     );
     assert.equal(accepted.status(), 201, await accepted.text());
     await page.goto(base + "/angebote?offer_id=" + oid);
-    // Offers open on their own subpage; tiles and their actions stay in the list frame.
+    // Offers open on their own subpage; tiles and their actions stay in the native list.
     await expect(page).toHaveURL(new RegExp("/angebote/" + oid + "$"));
     const detail = page.getByRole("form", { name: "Angebot bearbeiten" });
-    const frame = page.frameLocator('iframe[title="Angebote"]:not([hidden])');
+    const todos = page
+      .locator('[data-offer-card="' + oid + '"]')
+      .getByRole("button", { name: /^To-dos & Notizen anzeigen/ });
     await detail.waitFor();
     await page
       .getByRole("button", { name: "Zurück zu Angeboten", exact: true })
       .click();
     await expect(page).toHaveURL(/\/angebote$/);
-    await frame
-      .locator(
-        '#offerList [data-work-open="offer"][data-work-id="' + oid + '"]',
-      )
-      .click();
+    await todos.click();
     const linked = page.getByRole("dialog", {
       name: "To-dos & Notizen",
       exact: true,
@@ -165,18 +163,17 @@ if (!base) throw Error("PHB_TEST_URL must point to a disposable project.");
       .getByRole("button", { name: "Zurück zu Angeboten", exact: true })
       .click();
     await expect(page).toHaveURL(/\/angebote$/);
-    await frame
-      .locator(
-        '#offerList [data-work-open="offer"][data-work-id="' + oid + '"]',
-      )
-      .click();
+    await todos.click();
     await linked
       .getByText("Auch Liefertermin klären", { exact: true })
       .waitFor();
     await linked
       .getByRole("button", { name: "Schließen", exact: true })
       .click();
-    await clickInFrame(frame.locator('[data-offer-edit="' + oid + '"]'));
+    await page
+      .locator('[data-offer-card="' + oid + '"]')
+      .getByRole("button", { name: "Angebot bearbeiten", exact: true })
+      .click();
     await expect(page).toHaveURL(new RegExp("/angebote/" + oid + "$"));
     await detail
       .getByRole("button", { name: "Annahme zurücknehmen", exact: true })

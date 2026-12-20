@@ -15,6 +15,7 @@ import {
   Textarea,
 } from '@mantine/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Editor, api, type Row } from './core';
 import { CompanySelect } from './offer-company';
 import {
@@ -426,7 +427,7 @@ export function OfferWorkflow({
               Prüfe eingelesene Angebote und neue Versionsentwürfe, bevor sie sichtbar aktuell
               werden.
             </Text>
-            <Anchor href={projectURL('/stammdaten#kategorien')} size="sm">
+            <Anchor component={Link} to="/stammdaten#kategorien" size="sm">
               Kategorien verwalten
             </Anchor>
           </Group>

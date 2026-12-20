@@ -100,9 +100,14 @@ if (!base) throw Error("Set PHB_TEST_URL to a disposable local app instance.");
       draftIds.push((await response.json()).id);
     }
     await visit("Angebote");
-    const offers = page.frameLocator('iframe[title="Angebote"]:not([hidden])');
-    await offers.locator("#openOfferDrafts").click();
-    const draft = offers.locator('[data-offer-card="' + draftIds[0] + '"]');
+    await page
+      .getByRole("button", { name: "Offene Angebotsentwürfe prüfen: 2" })
+      .click();
+    const workflow = page.getByRole("dialog", {
+      name: "Angebot erfassen und prüfen",
+    });
+    const confirm = page.getByRole("dialog", { name: "Bitte bestätigen" });
+    const draft = workflow.locator('[data-review-card="' + draftIds[0] + '"]');
     await draft.waitFor();
     assert.equal(
       await draft
@@ -110,21 +115,14 @@ if (!base) throw Error("Set PHB_TEST_URL to a disposable local app instance.");
         .count(),
       0,
     );
-    assert.equal(
-      await draft
-        .getByRole("link", { name: "Herunterladen", exact: true })
-        .count(),
-      0,
-    );
-    assert(await offers.locator("#offerPdfPane").isVisible());
+    await workflow
+      .locator('iframe[title="Vorschau des zu prüfenden Angebots"]')
+      .waitFor();
     await draft
       .getByRole("button", { name: "Entwurf löschen", exact: true })
       .click();
-    await offers
-      .locator("dialog.phb-messagebox[open]")
-      .getByRole("button", { name: "Abbrechen", exact: true })
-      .click();
-    assert(await offers.locator("#offerWorkflowDialog").isVisible());
+    await confirm.getByRole("button", { name: "Abbrechen", exact: true }).click();
+    assert(await workflow.isVisible());
     const deleteURL = "**/api/offers/" + draftIds[0];
     await page.route(deleteURL, (route) =>
       route.request().method() === "DELETE"
@@ -137,32 +135,24 @@ if (!base) throw Error("Set PHB_TEST_URL to a disposable local app instance.");
     await draft
       .getByRole("button", { name: "Entwurf löschen", exact: true })
       .click();
-    await offers
-      .locator("dialog.phb-messagebox[open]")
-      .getByRole("button", { name: "Bestätigen", exact: true })
-      .click();
-    await offers
-      .locator("dialog.phb-messagebox[open]")
+    await confirm.getByRole("button", { name: "Bestätigen", exact: true }).click();
+    await draft
+      .getByRole("alert")
       .getByText("Simulierter Löschfehler", { exact: true })
       .waitFor();
-    await offers
-      .locator("dialog.phb-messagebox[open]")
-      .getByRole("button", { name: "OK", exact: true })
-      .click();
-    assert(await offers.locator("#offerWorkflowDialog").isVisible());
+    assert(await workflow.isVisible());
     await page.unroute(deleteURL);
     await draft
       .getByRole("button", { name: "Entwurf löschen", exact: true })
       .click();
-    await offers
-      .locator("dialog.phb-messagebox[open]")
-      .getByRole("button", { name: "Bestätigen", exact: true })
-      .click();
-    await offers.locator("#offerWorkflowDialog").waitFor({ state: "hidden" });
-    await offers.locator("#openOfferDrafts").click();
-    await offers.locator('[data-offer-card="' + draftIds[1] + '"]').waitFor();
-    await offers
-      .getByRole("link", { name: "Kategorien verwalten ↗", exact: true })
+    await confirm.getByRole("button", { name: "Bestätigen", exact: true }).click();
+    // The other draft stays open for review; the deleted one is gone.
+    await draft.waitFor({ state: "detached" });
+    await workflow
+      .locator('[data-review-card="' + draftIds[1] + '"]')
+      .waitFor();
+    await workflow
+      .getByRole("link", { name: "Kategorien verwalten", exact: true })
       .click();
     await page.waitForURL("**/stammdaten#kategorien");
     assert.equal(
@@ -172,7 +162,7 @@ if (!base) throw Error("Set PHB_TEST_URL to a disposable local app instance.");
       "true",
     );
     await visit("Angebote");
-    await offers.locator("#closeOfferWorkflow").click();
+    await page.getByRole("heading", { name: "Angebote", exact: true }).waitFor();
     console.log(
       "offer draft deletion, failure/cancel handling and category navigation passed",
     );
@@ -524,27 +514,28 @@ if (!base) throw Error("Set PHB_TEST_URL to a disposable local app instance.");
     const failedView = await browser.newPage();
     failedView.on("pageerror", (e) => errors.push(e.message));
     await failedView.goto(base + "/kosten");
-    // The receipt overview is native now; a classic framed page covers the load failure.
-    await failedView.route("**/angebote?*", (route) =>
+    await failedView.waitForFunction(() => !!window.PHBReactBridge);
+    // Only the classic schedule is still framed; it covers the load failure.
+    await failedView.route("**/?legacy_schedule=*", (route) =>
       route.fulfill({
         status: 503,
         contentType: "text/html",
         body: "<html><body>Temporarily unavailable</body></html>",
       }),
     );
-    await failedView
-      .getByRole("link", { name: "Angebote", exact: true })
-      .click();
+    await failedView.evaluate(() =>
+      window.PHBReactBridge.navigate("/?legacy_schedule=1"),
+    );
     await failedView
       .getByText("Ansicht konnte nicht geladen werden", { exact: true })
       .waitFor();
-    await failedView.unroute("**/angebote?*");
+    await failedView.unroute("**/?legacy_schedule=*");
     await failedView
       .getByRole("button", { name: "Erneut laden", exact: true })
       .click();
     await failedView
-      .frameLocator('iframe[title="Angebote"]:not([hidden])')
-      .locator("#offerList")
+      .frameLocator('iframe[title="Kalender"]:not([hidden])')
+      .locator("#count")
       .waitFor({ state: "attached" });
     await failedView.close();
     const consent = await browser.newPage();

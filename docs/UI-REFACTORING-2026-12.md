@@ -226,7 +226,7 @@ Two places assumed that the topmost dialog is also the last one in the document:
       change elsewhere. `api()` errors carry the HTTP `status` and the server's `code`.
     - Classic `templates/belege.html` and the receipt parts of `static/app.js` stay as the
       `?_classic=1` fallback until the end of Phase 3.
-  - **3E in progress: offers.** Done in three steps, each with its own commit.
+  - **3E done: offers.** Done in three steps, each with its own commit.
     - Step 1: `frontend/src/offer-model.ts` is a pure port of the classic offer rules
       (`offers.js`, `offer-selection.js`, `offer-dates.js`): sorting, stages, money and
       date parsing, gross/net/VAT recalculation, position checks, totals, own-work
@@ -267,9 +267,41 @@ Two places assumed that the topmost dialog is also the last one in the document:
         scrolling the outer viewer document no longer moves the page. The preview is
         sticky like the receipt preview, and the test checks that it ends inside the
         viewport.
-    - Step 3, next: the list `/angebote` with upload and manual entry, draft and
-      version-draft review, company dialog, acceptance, invoices, payment completion, the
-      sum scenario, rejected offers and the AI comparison.
+    - **Step 3 done: `/angebote` is the native page `frontend/src/offer-list.tsx`.**
+      - The list shows the six figures, the category filter, the sorting (saved per
+        project), tiles with acceptance, rejection, payment completion, invoices, to-dos
+        and deletion, the sum scenario, the rejected offers and the AI comparison
+        (`POST /api/ai/offers/compare`, only with a connected ChatGPT session).
+      - `offer-list-dialogs.tsx` holds acceptance (offer as is, or an order confirmation
+        PDF with the final gross value) and the invoices of an accepted offer.
+      - `offer-capture.tsx` is one dialog with the tabs "Erfassen" (PDF into the import
+        queue, or manual entry with `offer:manual:new` recovery) and "Prüfen".
+        `offer-review.tsx` holds the review cards of offer drafts and new version drafts;
+        they reuse the position editor. A card reloads from the server only while it is
+        unchanged. Closing the dialog after "verwerfen" also clears the local recovery
+        copies, so a discarded edit does not come back.
+      - The company dialog moved to `offer-company.tsx`, shared with the detail page.
+      - Deep links: `?offer_id=<id>` opens `/angebote/<id>`; `?offer_draft=<id>` opens the
+        review at that draft or version draft (the address the import queue uses). A
+        finished import reloads the list unless the dialog is open; `services.tsx` now
+        sends `phb-import-updated` to the window as well as to framed pages.
+      - Deviation: the review dialog closes once the last draft is promoted, deleted or
+        discarded. With further drafts it stays open on them; the classic dialog always
+        closed.
+      - **Fixed: "Neue Rechnung zuordnen" lost its offer (regression of step 3D).** The
+        native receipt list ignored `/belege?offer_id=<id>`. It now opens the upload with a
+        note, and the review page preselects the link to the offer, as the classic page
+        did.
+      - `Metrics` uses the wide breakpoint for five or more figures; six amounts overflowed
+        at 1040 px beside the menu.
+      - Browser tests: `offer_panels`, `offer_selection`, `offer_payment_completion`,
+        `offer_editor`, `offer_extensions`, `offer_dates_tax`, `list_sorting`,
+        `import_deletion`, `work_dialogs`, `react_ui`, `project_lifecycle`,
+        `project_work_funding` and `offer_detail_workflows` drive the native list. The
+        load-failure check in `react_ui` now uses the classic schedule, the last framed
+        page.
+      - Classic `templates/angebote.html` and `static/offers.js` stay as the `?_classic=1`
+        fallback until the end of Phase 3.
   - `dev/browser_regressions.py` still drives the classic DOM of pages that are native now
     (offers upload, receipts, documents, cost plans, financing). It is a manual script, not
     part of the test suites, and needs a rewrite before Bootstrap and the classic templates
