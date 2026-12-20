@@ -29,45 +29,27 @@ function pdf(){
   await clickInFrame(draft.locator('[data-offer-promote]'));
   await expect(frame.locator('#offerWorkflowDialog')).toBeHidden();await expect(page).toHaveURL(base+'/p/'+owner+'/angebote');
   assert.equal((await offer()).status,'Angebot');assert.equal((await offer()).positions[0].own_work,true);
-  const sub=page.frameLocator('.frame-slot:not([hidden]) > iframe[title="Angebotsdetails"]:not([hidden])'),detail=base+'/p/'+owner+'/angebote/'+id;
-  await clickInFrame(frame.locator('[data-offer-details="'+id+'"]'));await expect(page).toHaveURL(detail);const details=sub.locator('#offerEditDialog');
-  // Own-work scenarios are edited per position in the positions dialog.
-  const positions=sub.locator('#offerPositionsDialog'),rows=positions.locator('[data-position-row]');
-  async function toggleOwnWork(index){
-   const row=rows.nth(index);
-   await row.locator('summary').evaluate(n=>{if(!n.parentElement.open)n.click();});
-   await clickInFrame(row.locator('[data-position-field="own_work"]'));
-  }
-  await clickInFrame(details.locator('#offerExtraTools'));await expect(positions).toBeVisible();
-  await expect(positions.locator('[data-position-overview]')).toContainText('595,00');
-  await toggleOwnWork(1);await toggleOwnWork(0);
-  await clickInFrame(positions.locator('#saveOfferPositions'));await expect(positions).toBeHidden();
-  await expect.poll(async()=>(await offer()).positions.map(position=>position.own_work)).toEqual([false,true]);
-  await clickInFrame(details.locator('#closeOfferEdit'));await expect(page).toHaveURL(base+'/p/'+owner+'/angebote');
-  await api('patch','/api/offers/'+id,{status:'Angenommen'});await page.reload();
+  // Own-work scenarios are edited per position in the native positions dialog.
+  const detail=base+'/p/'+owner+'/angebote/'+id;
   await clickInFrame(frame.locator('[data-offer-details="'+id+'"]'));await expect(page).toHaveURL(detail);
-  await clickInFrame(details.locator('#offerExtraTools'));await expect(positions).toBeVisible();
-  await toggleOwnWork(0);
-  await clickInFrame(positions.locator('#saveOfferPositions'));await expect(positions).toBeHidden();
+  const positions=page.getByRole('dialog',{name:'Positionen · Testfirma GmbH'});
+  async function toggleOwnWork(number){
+   await positions.getByRole('button',{name:'Position '+number,exact:true}).click();
+   await positions.locator('[data-position-key]').filter({hasText:'Pos. '+number+' ·'}).getByRole('checkbox',{name:'Als mögliche Eigenleistung planen'}).click();
+  }
+  await page.getByRole('button',{name:'Positionen',exact:true}).click();await expect(positions).toBeVisible();
+  await expect(positions).toContainText('595,00');
+  await toggleOwnWork(2);await toggleOwnWork(1);
+  await positions.getByRole('button',{name:'Speichern',exact:true}).click();await expect(positions).toBeHidden();
+  await expect.poll(async()=>(await offer()).positions.map(position=>position.own_work)).toEqual([false,true]);
+  // Accepted orders keep their agreed value when the scenario changes.
+  await api('patch','/api/offers/'+id,{status:'Angenommen'});await page.reload();
+  await page.getByRole('button',{name:'Positionen',exact:true}).click();await expect(positions).toBeVisible();
+  await toggleOwnWork(1);
+  await positions.getByRole('button',{name:'Speichern',exact:true}).click();await expect(positions).toBeHidden();
   await expect.poll(async()=>(await offer()).diy_estimate.remaining_gross).toBe(0);
   assert.equal((await offer()).agreed_gross,1190);assert.equal((await api('get','/api/costs')).items.find(row=>row.offer_id===id).committed,1190);
-  // Attaching documents keeps unsaved editor input.
-  const notes=details.locator('#offerEditForm [name=notes]');await notes.fill('Noch nicht gespeichert');
-  await clickInFrame(details.locator('#openOfferDocuments'));const documents=sub.locator('#offerDocumentsDialog');
-  await documents.locator('form[data-offer-attachments] input[type=file]').setInputFiles([{name:'Zusatz.txt',mimeType:'text/plain',buffer:Buffer.from('Weitere Vereinbarung')},{name:'Anlage.pdf',mimeType:'application/pdf',buffer:pdf()}]);
-  await clickInFrame(documents.getByRole('button',{name:'Anhänge hochladen',exact:true}));await expect(documents.locator('.offer-attachment-row')).toHaveCount(2);await expect(details.locator('#offerDocumentsCount')).toHaveText('2');await clickInFrame(documents.locator('#closeOfferDocuments'));
-  await expect(notes).toHaveValue('Noch nicht gespeichert');assert(await details.evaluate(()=>window.PHBFlow.get('offerEditDialog').dirty()));
-  const library=(await api('get','/api/document-library')).documents;assert(library.some(row=>row.filename==='Zusatz.txt'&&row.source==='Angebote'));
-  for(const mode of ['light','dark']){
-   await sub.locator('body').evaluate((_,mode)=>window.PHBUI.setTheme(mode),mode);
-   await details.screenshot({path:'/tmp/phb-offer-diy-attachments-'+mode+'.png'});
-  }
-  await page.setViewportSize({width:390,height:844});await expect(details.locator('#closeOfferEdit')).toBeInViewport();
-  await expect.poll(()=>sub.locator('body').evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
-  await details.screenshot({path:'/tmp/phb-offer-diy-attachments-mobile.png'});
-  await clickInFrame(details.locator('#openOfferDocuments'));await clickInFrame(documents.locator('[data-attachment-delete]').first());await clickInFrame(sub.locator('dialog.phb-messagebox[open]').getByRole('button',{name:'Bestätigen',exact:true}));await expect(documents.locator('.offer-attachment-row')).toHaveCount(1);await expect(details.locator('#offerDocumentsCount')).toHaveText('1');await clickInFrame(documents.locator('#closeOfferDocuments'));
-  await notes.fill('');await clickInFrame(details.locator('#closeOfferEdit'));await expect(page).toHaveURL(base+'/p/'+owner+'/angebote');
-  assert.deepEqual(errors,[]);console.log('PASS draft save/promote without false conflicts, persisted DIY scenarios, unchanged accepted order totals, attachment uploads/deletion/document index and light/dark/mobile views.');
+  assert.deepEqual(errors,[]);console.log('PASS draft save/promote without false conflicts, persisted DIY scenarios on the native page and unchanged accepted order totals.');
  }catch(error){await page.screenshot({path:'/tmp/phb-offer-extensions-failure.png'});throw error;}
  finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exit(1);});

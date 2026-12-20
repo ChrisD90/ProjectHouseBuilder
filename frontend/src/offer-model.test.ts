@@ -56,6 +56,11 @@ describe('offer amounts', () => {
     expect(recalculate(manual, 'gross')).toEqual(manual);
     expect(recalculate(manual, 'gross', true).net).toBe(1200);
     expect(recalculate({ ...manual, net: 1000 }, 'net', true).gross).toBe(1034);
+    expect(recalculate({ ...manual, net: 1000, vat: 50 }, 'vat', true)).toMatchObject({
+      net: 1000,
+      gross: 1050,
+      amount_tax_rate: 'manual',
+    });
   });
 
   it('infers the tax rate from stored totals', () => {

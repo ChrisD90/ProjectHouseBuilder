@@ -226,7 +226,50 @@ Two places assumed that the topmost dialog is also the last one in the document:
       change elsewhere. `api()` errors carry the HTTP `status` and the server's `code`.
     - Classic `templates/belege.html` and the receipt parts of `static/app.js` stay as the
       `?_classic=1` fallback until the end of Phase 3.
-  - Next: offers (`/angebote`, `/angebote/<id>`).
+  - **3E in progress: offers.** Done in three steps, each with its own commit.
+    - Step 1: `frontend/src/offer-model.ts` is a pure port of the classic offer rules
+      (`offers.js`, `offer-selection.js`, `offer-dates.js`): sorting, stages, money and
+      date parsing, gross/net/VAT recalculation, position checks, totals, own-work
+      preview, reconciliation and the sum scenario. `offer-model.test.ts` takes its
+      expected values from `tests/test_offer_selection.cjs` and `test_offer_amounts.cjs`.
+      `tests/test_offer_page_workflows.py` covers the API in page order: manual and PDF
+      drafts, stale tokens, positions, acceptance with and without a confirmation PDF,
+      payment completion, acceptance reversal, own work and attachments.
+    - **Step 2 done: `/angebote/<id>` is the native page `frontend/src/offer-detail.tsx`.**
+      It reads `GET /api/offers` (there is no single-offer endpoint) and `GET /api/costs`
+      for the companies, and writes through the same endpoints as the classic editor:
+      `PATCH /api/offers/<id>/draft` with the `amounts_token`, `PUT .../positions`,
+      `.../positions/import-preview` and `import-apply`, attachments, versions and
+      `reverse-acceptance`. The positions dialog and import live in
+      `offer-position-dialogs.tsx`; `offer-positions.tsx` holds the position editor that
+      the list's draft review will reuse in step 3.
+      - Unchanged behaviour: positions, a new PDF version and acceptance reversal need a
+        saved form first; uploading or deleting attachments keeps unsaved input and does
+        not cause a false conflict on the next save (the form's version token is
+        acknowledged after the page's own write). A new company is created in the master
+        data, or an existing one with the same name is reused.
+      - Amounts follow the classic rules: a changed rate recalculates from the last gross
+        or net entry, never from VAT; with manual VAT a new gross moves net and a new net
+        or VAT moves gross. `recalculate` in `offer-model.ts` gained the VAT case.
+      - The detail page no longer shows the work-item button; to-dos stay on the list tile,
+        as the classic page asserted.
+      - `api()` errors now also carry the server's JSON body as `details`, so the import
+        can mark the rows the server names.
+      - Browser tests: `browser_offer_detail_workflows.cjs` drives the page through roles
+        and labels and checks the API after each step. It replaces
+        `browser_offer_subpage`, `browser_offer_position_overview` and
+        `browser_offer_import_feedback`. `offer_editor`, `offer_extensions` and
+        `offer_dates_tax` keep only their list parts. `dialog_navigation`, `pdf_scroll`,
+        `project_lifecycle`, `project_work_funding`, `receipt_subpage` and
+        `recovery_state` now use the native page.
+      - `pdf_scroll` no longer checks the rendered end marker of the offer PDF: a wide
+        native preview shows Chromium's PDF sidebar, which scrolls inside the viewer, so
+        scrolling the outer viewer document no longer moves the page. The preview is
+        sticky like the receipt preview, and the test checks that it ends inside the
+        viewport.
+    - Step 3, next: the list `/angebote` with upload and manual entry, draft and
+      version-draft review, company dialog, acceptance, invoices, payment completion, the
+      sum scenario, rejected offers and the AI comparison.
   - `dev/browser_regressions.py` still drives the classic DOM of pages that are native now
     (offers upload, receipts, documents, cost plans, financing). It is a manual script, not
     part of the test suites, and needs a rewrite before Bootstrap and the classic templates
@@ -234,7 +277,7 @@ Two places assumed that the topmost dialog is also the last one in the document:
 
 ## Known issues found on `main`
 
-- The Python suite passes on `main` (652 tests) and on this branch (660 tests, with the
+- The Python suite passes on `main` (652 tests) and on this branch (663 tests, with the
   added API tests) since the test fixes from `main` were merged.
 - One request returns 404 on every page load, also on `main`.
 - **Fixed: queued ChatGPT actions were rejected (bug from `main`).** `runAIAction`

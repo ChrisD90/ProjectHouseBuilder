@@ -92,7 +92,8 @@ if(!base)throw Error('Use dev/ui_browser_smoke.py.');
   await expect.poll(()=>bubble.evaluate(node=>{
    const rect=node.getBoundingClientRect();return rect.x>=0&&rect.right<=innerWidth+1;
   })).toBe(true);
-  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  // Layout settles a frame after the resize.
+  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
   await page.screenshot({path:'/tmp/phb-receipt-entry-mobile.png'});
   // The retained classic UI offers the same foreground handoff.
   await page.setViewportSize({width:1440,height:1000});

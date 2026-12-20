@@ -179,13 +179,8 @@ if (!base) throw Error("Use a disposable PHB_TEST_URL.");
     await page.goto(base + "/p/" + owner + "/angebote?offer_id=" + oid);
     // The legacy query link opens the offer subpage; the tile lives in the list.
     await expect(page).toHaveURL(base + "/p/" + owner + "/angebote/" + oid);
-    const frame = page.frameLocator(
-      '.frame-slot:not([hidden]) > iframe[title="Angebotsdetails"]:not([hidden])',
-    );
-    await expect(frame.locator("#offerEditDialog")).toBeVisible();
-    await expect(
-      frame.locator("#offerEditExtras [data-work-open]"),
-    ).toHaveCount(0);
+    const detail = page.getByRole("form", { name: "Angebot bearbeiten" });
+    await expect(detail).toBeVisible();
     await page.goto(base + "/p/" + owner + "/angebote");
     const list = page.frameLocator('iframe[title="Angebote"]:not([hidden])');
     await expect(
@@ -201,12 +196,11 @@ if (!base) throw Error("Use a disposable PHB_TEST_URL.");
         localStorage.setItem("mantine-color-scheme-value", theme);
       }, theme);
       await page.reload();
-      await expect(frame.locator("#offerEditDialog")).toBeVisible();
-      await expect(frame.locator('#offerEditDialog .offer-billing')).toHaveCount(0);
-      const colors=await frame.locator('#offerEditDialog').evaluate(element=>({
-        theme:document.documentElement.dataset.phbTheme,
-        foreground:getComputedStyle(element).color,
-        background:getComputedStyle(element).backgroundColor
+      await expect(detail).toBeVisible();
+      const colors = await page.locator(".offer-detail-page").evaluate((element) => ({
+        theme: document.documentElement.dataset.mantineColorScheme,
+        foreground: getComputedStyle(element).color,
+        background: getComputedStyle(document.body).backgroundColor,
       }));
       assert.equal(colors.theme,theme);assert.notEqual(colors.foreground,colors.background);
       await page.screenshot({

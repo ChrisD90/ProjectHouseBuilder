@@ -38,7 +38,7 @@ Kachel und Stift öffnen `/p/<Projekt-ID>/angebote/<Angebots-ID>` im bestehenden
 
 Positionen, Tabellenimport, Anhänge und Versionsverwaltung bleiben als untergeordnete Dialoge erreichbar. Alte Links mit `/angebote?offer_id=<ID>` leiten zur Unterseite weiter. Die Sidebar markiert weiterhin Angebote als aktiv. Projektfremde Angebote sind nicht zugänglich. Keine Datenmigration oder Änderung bestehender Beträge erforderlich.
 
-Validierung dieser Umstellung: Produktionsbuild, eine gezielte Prüfung der projektbezogenen Route und `tests/browser_offer_subpage.cjs` für Öffnen, nicht modale Darstellung, Speichern, gestapelte Positionsbearbeitung, Zurücknavigation und alte Verlinkungen. Der Browsercheck läuft über `dev/ui_browser_smoke.py` mit temporärer Datenbank und eigenen Testdateien.
+Seit Phase 3E ist die Unterseite eine native React-Seite (`frontend/src/offer-detail.tsx`, siehe `docs/UI-REFACTORING-2026-12.md`). `tests/browser_offer_detail_workflows.cjs` prüft Öffnen, Speichern, Positionsbearbeitung, Zurücknavigation und alte Verlinkungen. Der Browsercheck läuft über `dev/ui_browser_smoke.py` mit temporärer Datenbank und eigenen Testdateien.
 
 
 ## Sichtbare Importfehler und Speicherschutz
@@ -49,7 +49,7 @@ Bei Konflikten, Dubletten und fehlerhaften Zeilen beginnt die Aktion mit „Bitt
 
 Auch im Positionseditor werden ungültige Beträge und fehlende Beschreibungen direkt an der Position markiert. Eine feste Übersicht mit Sprunglinks zeigt sie oberhalb des Scrollbereichs; „Speichern“ bleibt gesperrt. Servermeldungen stehen ebenfalls oben.
 
-Validiert mit den beiden Import-Integritätsprüfungen und `tests/browser_offer_import_feedback.cjs`: offene Konflikte/Dubletten sperren die Übernahme, ausdrückliches Überspringen und Korrekturen entsperren sie, Dropdowns überdecken keinen Positionstext, ungültige Positionsdaten sperren Speichern und gültige Korrekturen lassen sich speichern.
+Validiert mit den beiden Import-Integritätsprüfungen und `tests/browser_offer_detail_workflows.cjs`: offene Konflikte/Dubletten sperren die Übernahme, ausdrückliches Überspringen und Korrekturen entsperren sie, Dropdowns überdecken keinen Positionstext, ungültige Positionsdaten sperren Speichern und gültige Korrekturen lassen sich speichern.
 
 
 ## Datum, Steuerberechnung und Angebotsfristen
@@ -100,6 +100,6 @@ Filter machen das Formular nicht ungespeichert. Fehler in ausgeblendeten Zeilen
 sperren weiterhin das Speichern; der Sprung zur Fehlerzeile setzt die Filter zurück.
 Auch neue Positionen werden stets sichtbar angelegt.
 
-`tests/browser_offer_position_overview.cjs` prüft die Summenbedeutung, eine optionale
+`tests/browser_offer_detail_workflows.cjs` prüft die Summenbedeutung, eine optionale
 Eigenleistung, Speicherung ausgeblendeter Zeilen und den Fehlersprung. Die Übersicht
 verwendet die zentralen Farben für Hell- und Dunkelmodus. Keine Datenmigration.

@@ -237,8 +237,9 @@ export type Amounts = {
 
 /**
  * Recalculates the other two amounts after `source` changed. With a fixed rate the
- * entered amount wins. In manual mode the offer page lets net or gross follow from the
- * VAT entered (`manualFollows`); the draft review leaves manual amounts alone.
+ * entered amount wins. In manual mode the offer page keeps the VAT entered: a new gross
+ * moves net, a new net or VAT moves gross (`manualFollows`); the draft review leaves manual
+ * amounts alone.
  */
 export function recalculate(
   values: Amounts,
@@ -247,9 +248,9 @@ export function recalculate(
 ): Amounts {
   const read = (name: 'gross' | 'net' | 'vat') => readMoney(values[name]);
   if (values.amount_tax_rate === 'manual') {
-    if (source === 'vat' || !manualFollows) return values;
+    if (!manualFollows) return values;
     const vat = read('vat'),
-      base = read(source);
+      base = read(source === 'vat' ? 'net' : source);
     if (!finite(vat) || !finite(base)) return values;
     if (source === 'gross') {
       const net = cents(base) - cents(vat);

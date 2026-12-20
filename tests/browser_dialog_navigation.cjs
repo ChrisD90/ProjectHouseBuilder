@@ -94,9 +94,8 @@ if(!base)throw Error('Use dev/ui_browser_smoke.py.');
   // Offer deep links redirect to the offer subpage; closing it returns to the list.
   await page.goto(path('/angebote?offer_id='+offer.id));
   await expect(page).toHaveURL(path('/angebote/'+offer.id));
-  const offerFrame=page.frameLocator('.frame-slot:not([hidden]) > iframe[title="Angebotsdetails"]:not([hidden])');
-  await expect(offerFrame.locator('#offerEditDialog')).toBeVisible();
-  await clickInFrame(offerFrame.locator('#closeOfferEdit'));
+  await expect(page.getByRole('form',{name:'Angebot bearbeiten'})).toBeVisible();
+  await page.getByRole('button',{name:'Zurück zu Angeboten',exact:true}).click();
   await expect(page).toHaveURL(path('/angebote'));
   await page.reload();await expect(page).toHaveURL(path('/angebote'));
   for(const [route,key,id] of [['/finanzierung','loan_id',loan],['/eigenleistungen','plan_id',plan.id],['/energieplanung','funding_id',funding],['/stammdaten','new_company',1],['/dokumente','upload',1]]){

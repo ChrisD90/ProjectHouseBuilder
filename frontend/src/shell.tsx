@@ -64,6 +64,7 @@ import { ExpiringOffers } from './expiring-offers';
 // Pages are loaded on first visit, so the start view does not download every feature.
 const ReceiptPage = lazyPage(() => import('./receipt-page'), 'ReceiptPage');
 const ReceiptDetail = lazyPage(() => import('./receipt-detail'), 'ReceiptDetail');
+const OfferDetail = lazyPage(() => import('./offer-detail'), 'OfferDetail');
 const Costs = lazyPage(() => import('./cost-overview'), 'Costs');
 const Documents = lazyPage(() => import('./document-page'), 'Documents');
 const Energy = lazyPage(() => import('./energy-planning'), 'Energy');
@@ -200,7 +201,9 @@ export function App() {
       new URLSearchParams(location.search).has(key),
     );
   const receiptDetail = Number(location.pathname.match(/^\/belege\/([1-9]\d*)$/)?.[1]) || 0;
-  const nativePage = (native.has(location.pathname) || !!receiptDetail) && !legacyPlan;
+  const offerDetail = Number(location.pathname.match(/^\/angebote\/([1-9]\d*)$/)?.[1]) || 0;
+  const nativePage =
+    (native.has(location.pathname) || !!receiptDetail || !!offerDetail) && !legacyPlan;
   const syncing = useRef<string | null>(null);
   const syncedRoute = useRef<string | null>(null);
   const currentURL = useRef(url);
@@ -691,6 +694,8 @@ export function App() {
                   <ReceiptPage bridge={services.bridge} />
                 ) : receiptDetail ? (
                   <ReceiptDetail key={receiptDetail} id={receiptDetail} />
+                ) : offerDetail ? (
+                  <OfferDetail key={offerDetail} id={offerDetail} />
                 ) : location.pathname === '/dokumente' ? (
                   <Documents key="document-library" />
                 ) : location.pathname === '/daten' ? (
@@ -765,11 +770,7 @@ export function App() {
                       }
                       hidden={src === frame.src && !frame.ready}
                       className="workflow-frame"
-                      title={
-                        /^\/angebote\/[1-9]\d*$/.test(path)
-                          ? 'Angebotsdetails'
-                          : items.find((i) => i[0] === path)?.[1] || path
-                      }
+                      title={items.find((i) => i[0] === path)?.[1] || path}
                       src={classicURL(src)}
                       onLoad={(event) => {
                         const node = event.currentTarget;

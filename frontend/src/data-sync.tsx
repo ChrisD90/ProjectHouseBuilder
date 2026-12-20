@@ -30,6 +30,8 @@ export function changedQueries(path: string): string[] {
       'companion-company',
     ],
     offers: [
+      'offers-native',
+      'offer-versions',
       'receipt-editor',
       'financing',
       'expiring-offers',
@@ -68,9 +70,11 @@ export function changedQueries(path: string): string[] {
       'calendar-events',
       'time-tracking',
       'companion-company',
+      'offer-context',
+      'offers-native',
     ],
     trades: ['master', 'receipt-editor', 'calendar-trades', 'calendar-events'],
-    categories: ['master', 'receipt-editor'],
+    categories: ['master', 'receipt-editor', 'offers-native'],
     'self-work': ['self-work', 'companion-shopping', 'receipts-native', 'receipt-editor'],
     'project-work': ['work'],
     companion: ['companion', 'companion-shopping', 'companion-company', 'companion-documents'],
@@ -90,13 +94,13 @@ export function changedQueries(path: string): string[] {
       'funding-plan',
       'funding-plan-options',
     ],
-    'import-jobs': ['jobs', 'inbox-documents', 'inbox-offers', 'receipts-native'],
+    'import-jobs': ['jobs', 'inbox-documents', 'inbox-offers', 'receipts-native', 'offers-native'],
     funding: ['energy', 'funding-plan', 'funding-plan-options', 'funding-document-options'],
     'finance-scenarios': ['finance-scenario', 'finance-scenarios'],
     projects: ['projects', 'current-project'],
     backup: ['tour-backup', 'companion-backup'],
     costs: ['legacy-cost', 'legacy-costs'],
-    budget: ['legacy-cost', 'legacy-costs', 'receipt-editor'],
+    budget: ['legacy-cost', 'legacy-costs', 'receipt-editor', 'offer-context'],
   };
   return groups[family] ? [...new Set([...groups[family], ...shared, ...sources])] : ['projects'];
 }

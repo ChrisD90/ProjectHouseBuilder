@@ -45,6 +45,7 @@ export async function api<T = Row>(
       throw Object.assign(Error(data.error || 'Anfrage fehlgeschlagen.'), {
         status: r.status,
         code: data.code,
+        details: data,
       });
     return data;
   } finally {

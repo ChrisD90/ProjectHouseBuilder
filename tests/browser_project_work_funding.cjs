@@ -74,22 +74,12 @@ if (!base) throw Error("PHB_TEST_URL must point to a disposable project.");
     await page.goto(base + "/angebote?offer_id=" + oid);
     // Offers open on their own subpage; tiles and their actions stay in the list frame.
     await expect(page).toHaveURL(new RegExp("/angebote/" + oid + "$"));
-    const detail = page.frameLocator(
-      '.frame-slot:not([hidden]) > iframe[title="Angebotsdetails"]:not([hidden])',
-    );
+    const detail = page.getByRole("form", { name: "Angebot bearbeiten" });
     const frame = page.frameLocator('iframe[title="Angebote"]:not([hidden])');
-    await detail.locator("#offerEditDialog").waitFor();
-    assert.equal(
-      await detail.locator("#offerList [data-offer-unaccept]").count(),
-      0,
-    );
-    assert.equal(
-      await detail
-        .locator('#offerEditExtras [data-work-open="offer"]')
-        .count(),
-      0,
-    );
-    await clickInFrame(detail.locator("#closeOfferEdit"));
+    await detail.waitFor();
+    await page
+      .getByRole("button", { name: "Zurück zu Angeboten", exact: true })
+      .click();
     await expect(page).toHaveURL(/\/angebote$/);
     await frame
       .locator(
@@ -170,14 +160,10 @@ if (!base) throw Error("PHB_TEST_URL must point to a disposable project.");
       })
       .click();
     await expect(page).toHaveURL(new RegExp("/angebote/" + oid + "$"));
-    await detail.locator("#offerEditDialog").waitFor();
-    assert.equal(
-      await detail
-        .locator('#offerEditExtras [data-work-open="offer"]')
-        .count(),
-      0,
-    );
-    await clickInFrame(detail.locator("#closeOfferEdit"));
+    await detail.waitFor();
+    await page
+      .getByRole("button", { name: "Zurück zu Angeboten", exact: true })
+      .click();
     await expect(page).toHaveURL(/\/angebote$/);
     await frame
       .locator(
@@ -192,19 +178,20 @@ if (!base) throw Error("PHB_TEST_URL must point to a disposable project.");
       .click();
     await clickInFrame(frame.locator('[data-offer-edit="' + oid + '"]'));
     await expect(page).toHaveURL(new RegExp("/angebote/" + oid + "$"));
-    await clickInFrame(detail.locator("#reverseOfferAcceptance"));
-    await clickInFrame(
-      detail
-        .locator("dialog.phb-messagebox[open]")
-        .getByRole("button", { name: "Bestätigen", exact: true }),
-    );
+    await detail
+      .getByRole("button", { name: "Annahme zurücknehmen", exact: true })
+      .click();
+    await page
+      .getByRole("dialog", { name: "Bitte bestätigen" })
+      .getByRole("button", { name: "Bestätigen", exact: true })
+      .click();
     // The subpage reopens the reverted offer in place.
     const current = async () =>
       (await (await page.request.get(base + "/api/offers")).json()).offers.find(
         (o) => o.id === oid,
       );
     await expect.poll(async () => (await current()).status).toBe("Angebot");
-    await detail.locator("#offerEditDialog").waitFor();
+    await expect(page.getByLabel("Status: Zum Vergleich")).toBeVisible();
     const offer = await current();
     assert.equal(offer.status, "Angebot");
     assert.equal(offer.acceptance_reversals.length, 1);

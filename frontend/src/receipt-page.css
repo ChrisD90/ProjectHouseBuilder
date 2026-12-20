@@ -49,7 +49,8 @@
   margin: 0;
   min-width: 0;
 }
-.receipt-detail-preview {
+.receipt-detail-preview,
+.offer-detail-preview {
   position: sticky;
   top: 12px;
 }
