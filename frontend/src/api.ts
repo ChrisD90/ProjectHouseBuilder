@@ -41,7 +41,11 @@ export async function api<T = Row>(
               '). Bitte den aktuellen Stand prüfen.',
       );
     }
-    if (!r.ok) throw Error(data.error || 'Anfrage fehlgeschlagen.');
+    if (!r.ok)
+      throw Object.assign(Error(data.error || 'Anfrage fehlgeschlagen.'), {
+        status: r.status,
+        code: data.code,
+      });
     return data;
   } finally {
     if (mutation) writes--;

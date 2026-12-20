@@ -93,7 +93,8 @@
   flex: 1;
   min-width: 220px;
 }
-.tile-info {
+/* Pinned to the planner's headings only: TileInfo is also used inline elsewhere. */
+.tile-section-heading .tile-info {
   position: absolute;
   top: 0;
   right: 0;

@@ -37,16 +37,15 @@ function quotePDF(){
    const job=await enqueue('receipts',kind+'.pdf',{receipt_kind:kind});
    await page.goto(path('/belege?receipt_id='+job.result_id));
    await expect(page).toHaveURL(path("/belege/"+job.result_id));
-   const frame=page.frameLocator('.frame-slot:not([hidden]) > iframe[title="Belegdetails"]:not([hidden])');
-   await expect(frame.locator('#receiptWorkflowDialog')).toBeVisible();
-   await clickInFrame(frame.locator('#delete'));
-   const confirm=frame.locator('dialog.phb-messagebox');
-   await clickInFrame(confirm.getByRole('button',{name:'Abbrechen',exact:true}));
-   assert.equal((await jobs()).length,1);await expect(frame.locator('#receiptWorkflowDialog')).toBeVisible();
-   await clickInFrame(frame.locator('#delete'));await clickInFrame(confirm.getByRole('button',{name:'Bestätigen',exact:true}));
-   await expect(frame.locator('#receiptWorkflowDialog')).not.toBeVisible();
+   const form=page.getByRole('form',{name:'Beleg bearbeiten'}),remove=form.getByRole('button',{name:'Entwurf löschen',exact:true});
+   await expect(form).toBeVisible();
+   const confirm=page.getByRole('dialog',{name:'Bitte bestätigen'});
+   await remove.click();await confirm.getByRole('button',{name:'Abbrechen',exact:true}).click();
+   assert.equal((await jobs()).length,1);await expect(form).toBeVisible();
+   await remove.click();await confirm.getByRole('button',{name:'Bestätigen',exact:true}).click();
+   await expect(form).not.toBeVisible();
    await expect(page).toHaveURL(path('/belege'));await queueIsEmpty();
-   await page.reload();await expect(frame.locator('#receiptWorkflowDialog')).not.toBeVisible();
+   await page.reload();await expect(form).not.toBeVisible();
   }
   const offer=await enqueue('offers','Angebot.pdf');
   await page.goto(path('/angebote?offer_draft='+offer.result_id));

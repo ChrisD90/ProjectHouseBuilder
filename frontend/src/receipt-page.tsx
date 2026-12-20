@@ -1,32 +1,21 @@
-import {
-  Alert,
-  Badge,
-  Button,
-  Group,
-  Loader,
-  Modal,
-  Paper,
-  Text,
-  UnstyledButton,
-} from '@mantine/core';
+import { Badge, Button, Group, Loader, Paper, Text, UnstyledButton } from '@mantine/core';
 import { IconCashRegister, IconReceipt } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { api, ErrorBox, money, useConfirm, type Row } from './core';
+import { useEffect, useRef } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { api, ErrorBox, money, type Row } from './core';
 import { PageHeader } from './page-layout';
 import { FilterSelect, FilterSummary, SearchField, useViewState } from './ui';
 import { SortSelect, compareDate, compareText } from './list-sorting';
 import { displayDate } from './presentation';
-import { projectID, projectURL } from './project-context';
+import { projectURL } from './project-context';
 import { SourceWork } from './work';
+import { ReceiptUpload } from './receipt-upload';
 import './receipt-page.css';
 
 export function ReceiptPage({ bridge }: { bridge: Row }) {
   const navigate = useNavigate(),
-    location = useLocation(),
-    [params] = useSearchParams(),
-    ask = useConfirm();
+    [params] = useSearchParams();
   const query = useQuery({
     queryKey: ['receipts-native'],
     queryFn: () => api('/api/receipts'),
@@ -100,37 +89,11 @@ export function ReceiptPage({ bridge }: { bridge: Row }) {
     }
   }, [params, navigate]);
   const opened = params.get('upload') === '1';
-  const frame = useRef<HTMLIFrameElement>(null),
-    [source, setSource] = useState(''),
-    [frameError, setFrameError] = useState(false),
-    session = useRef(false);
+  const wasOpened = useRef(false);
   useEffect(() => {
-    if (opened && !session.current) {
-      const url = new URL('/belege' + location.search, window.location.origin);
-      url.searchParams.set('_classic', '1');
-      url.searchParams.set('_embedded', '1');
-      url.searchParams.set('project_id', String(projectID));
-      setSource(url.pathname + url.search);
-      setFrameError(false);
-    }
-    if (!opened && session.current) void query.refetch();
-    session.current = opened;
-  }, [opened, location.search]);
-  useEffect(() => {
-    bridge.workflowWindow = () => frame.current?.contentWindow;
-    return () => {
-      delete bridge.workflowWindow;
-    };
-  }, [bridge]);
-  async function close() {
-    const embedded = (frame.current?.contentWindow as any)?.PHBEmbed;
-    if (embedded?.busy()) {
-      return;
-    }
-    if (embedded?.dirty() && !(await ask('Ungespeicherte Änderungen verwerfen?'))) return;
-    embedded?.discard();
-    navigate('/belege', { replace: true });
-  }
+    if (!opened && wasOpened.current) void query.refetch();
+    wasOpened.current = opened;
+  }, [opened]);
   return (
     <div className="page receipt-native-page">
       <PageHeader
@@ -300,50 +263,13 @@ export function ReceiptPage({ bridge }: { bridge: Row }) {
           Rechnungen mit Lohnkosten exportieren
         </Button>
       </Group>
-      <Modal
+      <ReceiptUpload
         opened={opened}
-        onClose={() => void close()}
-        withCloseButton={false}
-        closeOnClickOutside={false}
-        closeOnEscape={false}
-        size={1550}
-        padding={0}
-        centered
-        classNames={{ body: 'receipt-workflow-body' }}
-      >
-        {frameError ? (
-          <Alert color="red" title="Belegdialog konnte nicht geladen werden">
-            <Button
-              onClick={() => {
-                setFrameError(false);
-                if (frame.current) frame.current.src = source;
-              }}
-            >
-              Erneut laden
-            </Button>
-            <Button variant="subtle" onClick={() => void close()}>
-              Schließen
-            </Button>
-          </Alert>
-        ) : (
-          source && (
-            <iframe
-              ref={frame}
-              className="workflow-frame"
-              title="Beleg erfassen oder bearbeiten"
-              src={source}
-              onError={() => setFrameError(true)}
-              onLoad={() => {
-                try {
-                  if (!(frame.current?.contentWindow as any)?.PHBEmbed) setFrameError(true);
-                } catch {
-                  setFrameError(true);
-                }
-              }}
-            />
-          )
-        )}
-      </Modal>
+        kind={params.get('receipt_kind') === 'Kassenzettel' ? 'Kassenzettel' : 'Rechnung'}
+        selfWorkId={Number(params.get('self_work_id')) || null}
+        bridge={bridge}
+        onClose={() => navigate('/belege', { replace: true })}
+      />
     </div>
   );
 }

@@ -186,8 +186,47 @@ Two places assumed that the topmost dialog is also the last one in the document:
       must add up before it can be booked; the confirmation id stays the same for retries.
     - `static/credit_activity.js`, `static/finanzierung.js` and `templates/finanzierung.html`
       stay as the `?_classic=1` fallback until the end of Phase 3.
-  - Next, by size: the retained calendar editors (`?task_id=` / `?phase_id=`), receipt
-    details (`/belege/<id>`), offers (`/angebote`).
+  - **3C deferred: legacy construction schedule.** `?task_id=` / `?phase_id=` open the whole
+    old schedule (`templates/index.html`, `static/app.js`, `schedule_views.js`,
+    `gantt_drag.js`, `initial_schedule.js`, `schedule_chat.js`, `task_completion.js`): Gantt,
+    week and month views, work packages and phases with dependencies, AI initial plan, AI
+    plan chat, company suggestions and clearing the plan. Since migration 0038 the native
+    calendar uses its own events; work packages and phases are legacy data. The app links
+    there only from self-work ("Arbeitspaket öffnen"), photo sources and deep links; Gantt,
+    AI planning and company suggestions only through `/?legacy_schedule=1`. Decision
+    (2026-12-20): keep it as a classic page for now and decide later between porting the
+    detail dialogs only and porting the whole plan. It stays outside the Bootstrap removal
+    until then. The README still describes the schedule as the main view at `/`.
+  - **3D done: receipt details and upload.** `/belege/<id>` is the native page
+    `frontend/src/receipt-detail.tsx` with `receipt-fields.tsx` (attribution and invoice
+    data), `receipt-payments.tsx` (payments, assignment, undo) and the pure rules in
+    `receipt-model.ts`. The upload dialog on `/belege` is `receipt-upload.tsx` and runs
+    through the shared import queue (`bridge.imports`), so foreground review, background
+    handoff and "without analysis" drafts behave as before. The page reads
+    `GET /api/receipts/<id>/editor` and writes through the same endpoints as the classic
+    dialog.
+    - `receipt-model.ts` carries the consistency rules of the classic
+      `updateInvoiceControls` (accepted offer sets supplier, category and budget; a company
+      sets the trade; gross and tax rate recalculate net and VAT; switching to a till
+      receipt resets the billing type). `receipt-model.test.ts` covers them.
+    - `tests/test_receipt_detail_workflows.py` adds API coverage in page order: draft save,
+      booking refused without a company, partial and overpaid payments, assigning and
+      detaching a source, unbook and delete refused while paid, gross below paid refused,
+      till booking capacity checks, and file removal when a draft is deleted.
+    - `tests/browser_receipt_detail_workflows.cjs` drives every booking and payment path
+      through the UI and checks the API after each step. Seventeen receipt browser tests
+      were rewritten from the iframe DOM to roles and labels.
+    - Deliberate server behaviour kept: a receipt without an attribution can still be
+      booked through the API (legacy data). The page enforces an attribution before
+      booking instead.
+    - Layout: the original document preview takes 7 of 12 columns and stays in view while
+      the form scrolls; hints sit below their fields so paired fields line up.
+    - `data-sync.tsx` now refreshes the editor, payment and till source queries when
+      receipts, financing, offers, companies, trades, categories, self-work or the budget
+      change elsewhere. `api()` errors carry the HTTP `status` and the server's `code`.
+    - Classic `templates/belege.html` and the receipt parts of `static/app.js` stay as the
+      `?_classic=1` fallback until the end of Phase 3.
+  - Next: offers (`/angebote`, `/angebote/<id>`).
   - `dev/browser_regressions.py` still drives the classic DOM of pages that are native now
     (offers upload, receipts, documents, cost plans, financing). It is a manual script, not
     part of the test suites, and needs a rewrite before Bootstrap and the classic templates
@@ -195,7 +234,7 @@ Two places assumed that the topmost dialog is also the last one in the document:
 
 ## Known issues found on `main`
 
-- The Python suite passes on `main` (652 tests) and on this branch (656 tests, with the
+- The Python suite passes on `main` (652 tests) and on this branch (660 tests, with the
   added API tests) since the test fixes from `main` were merged.
 - One request returns 404 on every page load, also on `main`.
 - **Fixed: queued ChatGPT actions were rejected (bug from `main`).** `runAIAction`
@@ -231,6 +270,20 @@ Two places assumed that the topmost dialog is also the last one in the document:
   (`frontend/src/own-writes.ts`). The drawdown review (update preview, then submit) uses
   the same helper. Covered by `tests/browser_financing_workflows.cjs`. The classic
   fallback keeps the bug until it is removed.
+
+- **Fixed: closing a dialog right after its own upload asked about unsaved changes.** The
+  shell blocks navigation while a write or import runs. When the upload dialog closed on
+  its own result, the block was decided while the import was still finishing; by the time
+  the prompt opened nothing was running or unsaved, yet it asked "Ungespeicherte
+  Änderungen verwerfen…". `frontend/src/shell.tsx` now lets such a navigation through.
+- **Fixed on this branch: info buttons outside the tile planner sat at the page top.** The
+  planner's `.tile-info` rule (absolute, top right) is part of the shared stylesheet and
+  applied to every `TileInfo`. It is now limited to `.tile-section-heading`.
+- **Open question: a discarded edit comes back as a recovery draft.** Leaving a page with
+  "Ungespeicherte Änderungen verwerfen" keeps the local recovery draft, so the next visit
+  offers it again and locks the form until it is taken or discarded. All native pages with
+  `useRecoveryDraft` behave like this; it protects against accidental confirms, but the
+  wording says the input is discarded.
 
 ### Browser test maintenance
 
@@ -282,3 +335,6 @@ run as queued AI actions, and the test turns off "Prüfung im Hintergrund ausfü
 No browser test is known to fail. `offer_dates_tax` timed out once in a full run of all 60
 tests (it waits on the last offer workflow iframe) and passed when run again; it does not
 touch financing.
+- Chromium's built-in PDF viewer takes the keyboard focus once an embedded preview has
+  loaded, which closes an open Mantine dropdown or popover. Tests on pages with a PDF
+  preview wait until the preview iframe holds the focus before they open selects.

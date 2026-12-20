@@ -1,4 +1,4 @@
-/* Existing invoices must load with both current and previously rendered markup. */
+/* The retained classic receipt page loads with both current and previously rendered markup. */
 const {chromium,expect}=require('../frontend/node_modules/@playwright/test');
 const { skipProjectTour } = require("./browser_helpers.cjs");
 const assert=require('node:assert/strict');
@@ -21,12 +21,9 @@ if(!base)throw Error('Use dev/ui_browser_smoke.py.');
       const response=await route.fetch();
       await route.fulfill({response,body:(await response.text()).replace(/<label id="receiptSelfWorkWrap"[^]*?<\/label>/,'').replace(/<button[^>]*id="openTillReceiptWorkflow"[^]*?<\/button>/,'')});
     });
-    await page.goto(base+'/p/'+owner+'/belege');
-    const card=page.locator('.receipt-native-card').filter({hasText:'Bestandsbeleg.pdf'});
-    await expect(card).toBeVisible();
-    await card.locator('.receipt-native-open').click();
-    await expect(page).toHaveURL(new RegExp('/belege/'+rid+'$'));
-    const frame=page.frameLocator('.frame-slot:not([hidden]) > iframe[title="Belegdetails"]:not([hidden])');
+    // The native detail page replaced the subpage; the classic page stays as fallback until removal.
+    await page.goto(base+'/belege/'+rid+'?_classic=1&project_id='+owner);
+    const frame=page;
     await expect(frame.locator('#receiptWorkflowDialog')).toBeVisible();
     await expect(frame.locator('#receiptSelfWork')).toHaveCount(1);
     await expect(frame.locator('#openTillReceiptWorkflow')).toHaveCount(1);

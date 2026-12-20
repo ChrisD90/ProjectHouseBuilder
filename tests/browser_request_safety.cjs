@@ -3,7 +3,7 @@ const {
   chromium,
   expect,
 } = require("../frontend/node_modules/@playwright/test");
-const { skipProjectTour, clickInFrame } = require("./browser_helpers.cjs");
+const { skipProjectTour } = require("./browser_helpers.cjs");
 const assert = require("node:assert/strict");
 const base = process.env.PHB_TEST_URL;
 if (!base) throw Error("Use dev/ui_browser_smoke.py.");
@@ -52,25 +52,23 @@ if (!base) throw Error("Use dev/ui_browser_smoke.py.");
     // The legacy query link redirects to the receipt subpage.
     await expect(a).toHaveURL(new RegExp("/belege/" + ident + "$"));
     await expect(b).toHaveURL(new RegExp("/belege/" + ident + "$"));
-    const detail =
-      '.frame-slot:not([hidden]) > iframe[title="Belegdetails"]:not([hidden])';
-    const af = a.frameLocator(detail),
-      bf = b.frameLocator(detail);
-    await expect(af.locator("#review")).toBeVisible();
-    await expect(bf.locator("#review")).toBeVisible();
-    for (const frame of [af, bf])
-      await frame
-        .locator("#receiptNotesDetails summary")
-        .evaluate((n) => n.click());
-    await bf
-      .locator("#review textarea[name=notes]")
-      .fill("Gespeichert in Tab B");
+    const af = a.getByRole("form", { name: "Beleg bearbeiten" }),
+      bf = b.getByRole("form", { name: "Beleg bearbeiten" });
+    const notes = (form) =>
+      form.getByRole("textbox", { name: "Notizen", exact: true });
+    const save = (form) =>
+      form.getByRole("button", { name: "Speichern", exact: true }).click();
+    for (const form of [af, bf]) {
+      await expect(form).toBeVisible();
+      await form.getByRole("button", { name: "Notizen", exact: true }).click();
+    }
+    await notes(bf).fill("Gespeichert in Tab B");
     const saving = b.waitForResponse(
       (r) =>
         r.url().includes("/api/receipts/" + ident) &&
         r.request().method() === "PATCH",
     );
-    await clickInFrame(bf.locator("#saveReceiptDraft"));
+    await save(bf);
     const saved = await saving;
     assert.equal(
       saved.status(),
@@ -87,21 +85,19 @@ if (!base) throw Error("Use dev/ui_browser_smoke.py.");
           ).notes,
       )
       .toBe("Gespeichert in Tab B");
-    await af
-      .locator("#review textarea[name=notes]")
-      .fill("Meine ungespeicherten Angaben in Tab A");
-    await clickInFrame(af.locator("#saveReceiptDraft"));
+    await notes(af).fill("Meine ungespeicherten Angaben in Tab A");
+    await save(af);
     const conflict = a.locator("#phbRequestNotice");
     await expect(conflict).toBeVisible();
     await expect(conflict).toContainText("Gespeichert in Tab B");
     await conflict
       .getByRole("button", { name: "Zurück zu meinen Eingaben" })
       .click();
-    await expect(af.locator("#review textarea[name=notes]")).toHaveValue(
+    await expect(notes(af)).toHaveValue(
       "Meine ungespeicherten Angaben in Tab A",
     );
     // Explicitly selecting a conflicting field is required to overwrite it.
-    await clickInFrame(af.locator("#saveReceiptDraft"));
+    await save(af);
     await expect(conflict).toBeVisible();
     await expect(conflict.locator("input[type=checkbox]")).not.toBeChecked();
     await conflict.locator("input[type=checkbox]").check();

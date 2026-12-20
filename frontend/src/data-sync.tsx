@@ -16,6 +16,9 @@ export function changedQueries(path: string): string[] {
   const family = path.replace(/^\/api\//, '').split('/')[0];
   const groups: Record<string, string[]> = {
     receipts: [
+      'receipt-editor',
+      'receipt-finance',
+      'receipt-till-sources',
       'financing',
       'finance-scenario',
       'finance-scenarios',
@@ -27,6 +30,7 @@ export function changedQueries(path: string): string[] {
       'companion-company',
     ],
     offers: [
+      'receipt-editor',
       'financing',
       'expiring-offers',
       'finance-scenario',
@@ -41,6 +45,9 @@ export function changedQueries(path: string): string[] {
     ],
     'offer-costs': ['legacy-cost', 'legacy-costs', 'receipts-native'],
     financing: [
+      'receipt-editor',
+      'receipt-finance',
+      'receipt-till-sources',
       'financing',
       'finance-scenario',
       'finance-scenarios',
@@ -55,10 +62,16 @@ export function changedQueries(path: string): string[] {
       'time-person',
       'companion',
     ],
-    contractors: ['master', 'calendar-events', 'time-tracking', 'companion-company'],
-    trades: ['master', 'calendar-trades', 'calendar-events'],
-    categories: ['master'],
-    'self-work': ['self-work', 'companion-shopping', 'receipts-native'],
+    contractors: [
+      'master',
+      'receipt-editor',
+      'calendar-events',
+      'time-tracking',
+      'companion-company',
+    ],
+    trades: ['master', 'receipt-editor', 'calendar-trades', 'calendar-events'],
+    categories: ['master', 'receipt-editor'],
+    'self-work': ['self-work', 'companion-shopping', 'receipts-native', 'receipt-editor'],
     'project-work': ['work'],
     companion: ['companion', 'companion-shopping', 'companion-company', 'companion-documents'],
     'time-people': ['time-tracking', 'time-person'],
@@ -83,7 +96,7 @@ export function changedQueries(path: string): string[] {
     projects: ['projects', 'current-project'],
     backup: ['tour-backup', 'companion-backup'],
     costs: ['legacy-cost', 'legacy-costs'],
-    budget: ['legacy-cost', 'legacy-costs'],
+    budget: ['legacy-cost', 'legacy-costs', 'receipt-editor'],
   };
   return groups[family] ? [...new Set([...groups[family], ...shared, ...sources])] : ['projects'];
 }

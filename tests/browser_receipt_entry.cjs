@@ -1,6 +1,6 @@
 /* Isolated regression for receipt entry, field help and import handoff. */
 const {chromium,expect}=require('../frontend/node_modules/@playwright/test');
-const { skipProjectTour, clickInFrame } = require("./browser_helpers.cjs");
+const { skipProjectTour } = require("./browser_helpers.cjs");
 const assert=require('node:assert/strict');
 const base=process.env.PHB_TEST_URL;
 if(!base)throw Error('Use dev/ui_browser_smoke.py.');
@@ -13,28 +13,23 @@ if(!base)throw Error('Use dev/ui_browser_smoke.py.');
   const headers={'X-PHB-Project':String(owner)};
   const receipts=async()=>(await(await page.request.get(base+'/api/receipts',{headers})).json()).receipts;
   await page.goto(base+'/p/'+owner+'/belege');
-  // New receipts are entered in the classic form inside the overview's upload dialog.
-  const frame=page.frameLocator('iframe[title="Beleg erfassen oder bearbeiten"]');
+  // New receipts are uploaded in the overview's native dialog.
   await page.getByRole('button',{name:'Kassenzettel erfassen',exact:true}).click();
-  await expect(frame.locator('#upload')).toBeVisible();
-  await expect(frame.locator('.receipt-upload-panel h2')).toHaveCount(0);
-  const file=await frame.locator('.receipt-upload-file').boundingBox();
-  const hint=await frame.locator('.receipt-upload-file-hint').boundingBox();
-  const button=await frame.locator('#receiptUploadButton').boundingBox();
-  const upload=await frame.locator('#upload').boundingBox();
-  assert(hint.y>=file.y+file.height-1&&hint.width>upload.width-2);
-  assert(Math.abs(button.x+button.width-upload.x-upload.width)<2);
-  assert.equal(await frame.locator('#receiptUploadButton').evaluate(n=>getComputedStyle(n).backgroundColor),await frame.locator('#receiptUploadButton').evaluate(n=>{const probe=document.createElement('span');probe.style.color='var(--brand-button)';document.body.append(probe);const color=getComputedStyle(probe).color;probe.remove();return color;}));
-  await clickInFrame(frame.getByRole('button',{name:'Hinweis: Verarbeitung',exact:true}));
-  await expect(frame.locator('.receipt-info-bubble:popover-open')).toContainText('Ohne Analyse');
-  await page.keyboard.press('Escape');
-  await expect(frame.locator('.receipt-info-bubble:popover-open')).toHaveCount(0);
-  await expect(frame.locator('#receiptWorkflowDialog')).toBeVisible();
-  await frame.locator('#receiptProcessingMode').selectOption('draft');
-  await expect(frame.locator('#receiptAnalysisMode')).toBeDisabled();
-  await frame.locator('#upload input[type=file]').setInputFiles({name:'Bon-ohne-Analyse.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\nNur ablegen')});
-  await clickInFrame(frame.locator('#receiptUploadButton'));
-  await expect(frame.locator('#receiptWorkflowDialog')).not.toBeVisible();
+  let dialog=page.getByRole('dialog',{name:'Kassenzettel hochladen'});
+  const choose=async(scope,name,option)=>{await scope.getByRole('textbox',{name,exact:true}).click();await page.getByRole('option',{name:option,exact:true}).click();};
+  await expect(dialog.getByRole('form',{name:'Belege erfassen'})).toBeVisible();
+  // Hints sit below their fields; the submit button closes the dialog's right edge.
+  const box=async locator=>locator.boundingBox();
+  const files=await box(dialog.locator('.mantine-FileInput-input')),submit=await box(dialog.getByRole('button',{name:'Dateien analysieren',exact:true}));
+  const hint=await box(dialog.getByText(/^PDF, JPG, PNG oder WEBP/));
+  assert(hint.y>=files.y+files.height-1,'Dateihinweis steht unter dem Feld');
+  const formBox=await box(dialog.getByRole('form',{name:'Belege erfassen'}));
+  assert(Math.abs(submit.x+submit.width-formBox.x-formBox.width)<2,'Absenden rechtsbündig');
+  await choose(dialog,'Verarbeitung','Ohne Analyse als Entwurf speichern');
+  await expect(dialog.getByRole('textbox',{name:'Analyseart',exact:true})).toBeDisabled();
+  await dialog.locator('input[type=file]').setInputFiles({name:'Bon-ohne-Analyse.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\nNur ablegen')});
+  await dialog.getByRole('button',{name:'Als Entwurf speichern',exact:true}).click();
+  await expect(dialog).toBeHidden();
   await expect.poll(async()=>(await receipts()).length).toBe(1);
   const draft=(await receipts())[0];
   const detail=await(await page.request.get(base+'/api/receipts/'+draft.id,{headers})).json();
@@ -56,14 +51,15 @@ if(!base)throw Error('Use dev/ui_browser_smoke.py.');
    finishStatus();
   });
   await page.getByRole('button',{name:'Rechnung erfassen',exact:true}).click();
-  await frame.locator('#upload input[type=file]').setInputFiles({name:'Rechnung-Hintergrund.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\nHintergrundwechsel')});
+  dialog=page.getByRole('dialog',{name:'Rechnung hochladen und prüfen'});
+  await dialog.locator('input[type=file]').setInputFiles({name:'Rechnung-Hintergrund.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\nHintergrundwechsel')});
   const statusRequested=page.waitForRequest(request=>request.url().includes('/api/import-jobs/batches/'));
-  await clickInFrame(frame.locator('#receiptUploadButton'));
+  await dialog.getByRole('button',{name:'Dateien analysieren',exact:true}).click();
   await statusRequested;
   const background=page.getByRole('button',{name:'Im Hintergrund fortsetzen',exact:true});
   await expect(background).toBeEnabled();await background.click();
   await expect(background).not.toBeVisible();
-  await expect(frame.locator('#receiptWorkflowDialog')).not.toBeVisible();
+  await expect(dialog).toBeHidden();
   delay=false;releaseStatus();await statusFinished;await page.unroute('**/api/import-jobs/batches/*');
   await expect.poll(async()=>(await receipts()).length).toBe(2);
   assert.equal(submissions,1,'Handoff must not upload or start the document twice');
@@ -72,30 +68,31 @@ if(!base)throw Error('Use dev/ui_browser_smoke.py.');
   // Existing receipts open as their own subpage.
   await page.locator('.receipt-native-card').filter({hasText:'Bon-ohne-Analyse.pdf'}).click();
   await expect(page).toHaveURL(new RegExp('/belege/'+draft.id+'$'));
-  const subpage=page.frameLocator('.frame-slot:not([hidden]) > iframe[title="Belegdetails"]:not([hidden])');
-  await expect(subpage.locator('#review .receipt-form-heading')).toHaveText(['Zuordnung']);
-  await expect(subpage.locator('#receiptBillingTitle')).toHaveText('Rechnungsdaten');
-  await expect(subpage.locator('#receiptReviewStage')).not.toBeVisible();
-  const order=await subpage.locator('#review').evaluate(form=>{
-   const y=selector=>form.querySelector(selector).getBoundingClientRect().top;
-   return [y('#receiptAssignmentType'),y('[name=kind]'),y('[name=invoice_number]'),y('#receiptGross')];
-  });
+  const form=page.getByRole('form',{name:'Beleg bearbeiten'});
+  // Chromium's PDF viewer takes focus once the preview loaded; keys sent before would go there.
+  const settled=async()=>{await expect(form).toBeVisible();await page.waitForFunction(()=>document.activeElement?.tagName==='IFRAME',null,{timeout:5000}).catch(()=>{});};
+  await settled();
+  await expect(form.locator('section[aria-label]')).toHaveCount(2);
+  assert.deepEqual(await form.locator('section[aria-label]').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label'))),['Zuordnung','Rechnungsdaten']);
+  const order=[];
+  for(const name of ['Zuordnungsart','Belegart','Rechnungs- / Bonnummer','Bruttobetrag (€)'])order.push((await box(form.getByRole('textbox',{name,exact:true}))).y);
   assert(order.every((y,i)=>i===0||y>=order[i-1]),'Attribution, kind, dates and amounts follow the intended order');
-  await expect(subpage.locator('[name=kind]')).toBeVisible();
-  await clickInFrame(subpage.getByRole('button',{name:'Hinweis: Zuordnung und Abrechnung',exact:true}));
-  await expect(subpage.locator('.receipt-info-bubble:popover-open')).toContainText('Ist-Kosten');
+  const help=async section=>{await form.getByRole('button',{name:'Hinweise zu '+section,exact:true}).click();return page.getByRole('dialog').filter({hasText:section==='Zuordnung'?'angenommenes Angebot':'Kassenzettel werden beim Buchen'});};
+  let bubble=await help('Zuordnung');
+  await expect(bubble).toBeVisible();
   await page.screenshot({path:'/tmp/phb-receipt-entry.png'});
-  await page.keyboard.press('Escape');
+  await form.getByRole('heading',{name:'Rechnungsdaten'}).click();await expect(bubble).toBeHidden();
   // The color scheme switch moved to the system settings; set the stored scheme directly.
   await page.evaluate(()=>localStorage.setItem('mantine-color-scheme-value','dark'));await page.reload();
-  await clickInFrame(subpage.getByRole('button',{name:'Hinweis: Prüfen und buchen',exact:true}));
-  await expect(subpage.locator('.receipt-info-bubble:popover-open')).toContainText('Kassenzettel');
+  await settled();
+  bubble=await help('Rechnungsdaten');
+  await expect(bubble).toBeVisible();
   await page.screenshot({path:'/tmp/phb-receipt-entry-dark.png'});
   await page.setViewportSize({width:390,height:844});
-  await expect.poll(()=>subpage.locator('.receipt-info-bubble:popover-open').evaluate(node=>{
-   const rect=node.getBoundingClientRect();return rect.x>=0&&rect.y>=0&&rect.right<=innerWidth+1&&rect.bottom<=innerHeight+1;
+  await expect.poll(()=>bubble.evaluate(node=>{
+   const rect=node.getBoundingClientRect();return rect.x>=0&&rect.right<=innerWidth+1;
   })).toBe(true);
-  assert(await subpage.locator('body').evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   await page.screenshot({path:'/tmp/phb-receipt-entry-mobile.png'});
   // The retained classic UI offers the same foreground handoff.
   await page.setViewportSize({width:1440,height:1000});

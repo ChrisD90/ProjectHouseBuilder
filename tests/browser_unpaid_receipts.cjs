@@ -29,13 +29,13 @@ const base=process.env.PHB_TEST_URL;
   await expect(modal.getByText('R-offen',{exact:true})).toBeVisible();await expect(modal.getByText('R-teilweise',{exact:true})).toBeVisible();await expect(modal).not.toContainText('R-storniert');await expect(modal).not.toContainText('R-Entwurf');await expect(modal).not.toContainText('R-bezahlt');await expect(modal).toContainText('99,00');
   await modal.getByRole('button',{name:'Rechnung R-offen bezahlen',exact:true}).click();
   // Paying opens the receipt subpage directly on its payment panel.
-  const frame=page.frameLocator('.frame-slot:not([hidden]) > iframe[title="Belegdetails"]:not([hidden])'),confirm=frame.locator('dialog.phb-messagebox');
+  const confirm=page.getByRole('dialog',{name:'Bitte bestätigen'}),pay=page.getByRole('form',{name:'Zahlung buchen'}),back=page.getByRole('button',{name:'Zurück zu Belegen',exact:true});
   await expect(page).toHaveURL(new RegExp('/belege/'+unpaid+'\\?financing=1$'));
-  await expect(frame.locator('#receiptPaymentsPanel')).toBeVisible();
-  await clickInFrame(frame.locator('#submitReceiptPayment'));await clickInFrame(confirm.getByRole('button',{name:'Bestätigen',exact:true}));
+  await expect(pay).toBeVisible();
+  await pay.getByRole('button',{name:'Zahlung buchen',exact:true}).click();await confirm.getByRole('button',{name:'Bestätigen',exact:true}).click();
   await expect(page.getByRole('button',{name:'Offene Rechnungen: 1',exact:true})).toBeVisible();
-  await expect(frame.locator('#receiptPaymentMessage')).toHaveText('Zahlung gespeichert.');
-  await clickInFrame(frame.locator('#closeReceiptWorkflow'));await expect(page).toHaveURL(base+'/p/'+owner+'/belege');
+  await expect(page.getByRole('status').filter({hasText:'Zahlung gespeichert.'})).toBeVisible();
+  await back.click();await expect(page).toHaveURL(base+'/p/'+owner+'/belege');
   // Native overview cards: date in the footer, equal heights, red hint for unassigned payments.
   const card=name=>page.locator('.receipt-native-card').filter({has:page.getByText(name,{exact:true})});
   await expect(card('R-offen').locator('.receipt-native-date')).toHaveText('04.11.2026');
@@ -44,8 +44,8 @@ const base=process.env.PHB_TEST_URL;
   for(const name of ['R-offen','R-teilweise','R-gemischt'])await expect(card(name)).toContainText('Nicht zugewiesen');
   const persisted=(await api('get','/api/receipts')).receipts;assert.equal(persisted.find(row=>row.id===assigned).payment_assignment,'Zugewiesen');assert.equal(persisted.find(row=>row.id===splitReceipt).payment_assignment,'Teilweise zugewiesen');
   await page.locator('.receipt-native-grid').screenshot({path:'/tmp/phb-receipt-unassigned.png'});
-  await page.getByRole('button',{name:'Offene Rechnungen: 1',exact:true}).click();await modal.getByRole('button',{name:'Rechnung R-teilweise bezahlen',exact:true}).click();await expect(frame.locator('#receiptPaymentsPanel')).toBeVisible();
-  await clickInFrame(frame.locator('#submitReceiptPayment'));await clickInFrame(confirm.getByRole('button',{name:'Bestätigen',exact:true}));await expect(page.getByRole('button',{name:/Offene Rechnungen:/})).toHaveCount(0);await expect(frame.locator('#receiptPaymentMessage')).toHaveText('Zahlung gespeichert.');await clickInFrame(frame.locator('#closeReceiptWorkflow'));
+  await page.getByRole('button',{name:'Offene Rechnungen: 1',exact:true}).click();await modal.getByRole('button',{name:'Rechnung R-teilweise bezahlen',exact:true}).click();await expect(pay).toBeVisible();
+  await pay.getByRole('button',{name:'Zahlung buchen',exact:true}).click();await confirm.getByRole('button',{name:'Bestätigen',exact:true}).click();await expect(page.getByRole('button',{name:/Offene Rechnungen:/})).toHaveCount(0);await expect(page.getByRole('status').filter({hasText:'Zahlung gespeichert.'})).toBeVisible();await back.click();
   const other=(await(await page.request.post(base+'/api/projects',{data:{title:'Anderes Projekt'}})).json()).project.id;await skipProjectTour(page.request,base,other);await page.goto(base+'/p/'+other+'/belege');await expect(page.getByRole('button',{name:/Offene Rechnungen:/})).toHaveCount(0);
   // Dates follow the app's display setting, not the browser locale.
   const english=await browser.newContext({locale:'en-US'}),englishPage=await english.newPage();await englishPage.goto(base+'/p/'+owner+'/belege');

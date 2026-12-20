@@ -58,14 +58,20 @@ if (!base) throw Error("Use a disposable PHB_TEST_URL.");
     const row = page
       .locator(".receipt-native-card")
       .filter({ hasText: "UI-Prüfrechnung" });
-    const work = row.getByRole("button", { name: /^To-Dos & Notizen anzeigen/i });
+    const work = row.getByRole("button", {
+      name: /^To-Dos & Notizen anzeigen/i,
+    });
     const statusBox = await row.locator(".mantine-Badge-root").boundingBox();
     const toolBox = await work.boundingBox();
     const cardBox = await row.boundingBox();
     assert(statusBox && toolBox && cardBox);
     assert(toolBox.x >= statusBox.x + statusBox.width);
     const dateBox = await row.locator(".receipt-native-date").boundingBox();
-    assert(Math.abs(statusBox.y + statusBox.height / 2 - toolBox.y - toolBox.height / 2) < 2);
+    assert(
+      Math.abs(
+        statusBox.y + statusBox.height / 2 - toolBox.y - toolBox.height / 2,
+      ) < 2,
+    );
     assert(dateBox.y >= statusBox.y + statusBox.height);
     assert(toolBox.x + toolBox.width <= cardBox.x + cardBox.width);
     await expect(work).toHaveAccessibleName(/0 offene To-dos/);
@@ -95,19 +101,21 @@ if (!base) throw Error("Use a disposable PHB_TEST_URL.");
     // The receipt opens as its own subpage.
     await row.locator(".receipt-native-open").click();
     await expect(page).toHaveURL(new RegExp("/belege/" + rid + "$"));
-    const frame = page.frameLocator(
-      '.frame-slot:not([hidden]) > iframe[title="Belegdetails"]:not([hidden])',
-    );
-    await expect(frame.locator("#receiptWorkflowDialog")).toBeVisible();
-    await expect(frame.locator("#original, #receiptWorkLink")).toHaveCount(0);
-    await expect(frame.locator("#receiptPdfFrame")).toBeVisible();
-    await expect(frame.locator("#cancelReceipt")).toBeHidden();
-    await clickInFrame(frame.locator(".receipt-secondary-actions>summary"));
-    await expect(frame.locator("#cancelReceipt")).toBeVisible();
+    const detail = page.getByRole("form", { name: "Beleg bearbeiten" });
+    await expect(detail).toBeVisible();
+    await expect(page.getByLabel("Vorschau des Originalbelegs")).toBeVisible();
+    // Rarely used actions stay in the secondary menu.
+    await detail.getByRole("button", { name: "Mehr", exact: true }).click();
+    await expect(page.getByRole("menu")).toBeVisible();
+    await page.keyboard.press("Escape");
     await expect(
-      frame.locator(".receipt-primary-actions #saveReceiptDraft"),
+      detail.getByRole("button", {
+        name: /^(Entwurf zwischenspeichern|Speichern)$/,
+      }),
     ).toBeVisible();
-    await clickInFrame(frame.locator("#closeReceiptWorkflow"));
+    await page
+      .getByRole("button", { name: "Zurück zu Belegen", exact: true })
+      .click();
     const title =
       "Sehr lange Bauphase für energetische Modernisierung und sämtliche Außenanlagen";
     const phase = await page.request.post(base + "/api/phases", {

@@ -1,5 +1,8 @@
 /* Requires Playwright + Chromium and a disposable database. Creates test records. */
-const { chromium, expect } = require("../frontend/node_modules/@playwright/test"),
+const {
+    chromium,
+    expect,
+  } = require("../frontend/node_modules/@playwright/test"),
   assert = require("node:assert/strict");
 const { useFullScale, clickInFrame } = require("./browser_helpers.cjs");
 const base = process.env.PHB_TEST_URL;
@@ -207,7 +210,10 @@ if (!base) throw Error("Set PHB_TEST_URL to a disposable local app instance.");
       .getByRole("dialog", { name: "Bitte bestätigen", exact: true })
       .getByRole("button", { name: "Abbrechen", exact: true })
       .click();
-    assert.equal(new URL(page.url()).pathname.replace(/^\/p\/1/,''), "/stammdaten");
+    assert.equal(
+      new URL(page.url()).pathname.replace(/^\/p\/1/, ""),
+      "/stammdaten",
+    );
     await page.waitForTimeout(350);
     await page.screenshot({
       path: "/tmp/react-guard-state.png",
@@ -330,56 +336,94 @@ if (!base) throw Error("Set PHB_TEST_URL to a disposable local app instance.");
       .waitFor();
     console.log("work package saved");
     await visit("Kredite & Eigenkapital");
-    await page.getByRole("button", { name: "Kredit hinzufügen", exact: true }).click();
-    const loanDialog = page.getByRole("dialog", { name: "Neuen Kredit anlegen" });
-    await loanDialog.getByRole("textbox", { name: "Bezeichnung" }).fill("UI-Testkredit");
-    await loanDialog.getByRole("textbox", { name: "Darlehensrahmen (€)" }).fill("10000");
-    await loanDialog.getByRole("button", { name: "Kredit anlegen", exact: true }).click();
-    const savedLoan = page.getByRole("dialog", { name: "Kredit bearbeiten und ergänzen" });
-    await expect(savedLoan.getByRole("status", { name: "Speicherstatus" })).toContainText(
-      "Änderungen gespeichert.",
-    );
+    await page
+      .getByRole("button", { name: "Kredit hinzufügen", exact: true })
+      .click();
+    const loanDialog = page.getByRole("dialog", {
+      name: "Neuen Kredit anlegen",
+    });
+    await loanDialog
+      .getByRole("textbox", { name: "Bezeichnung" })
+      .fill("UI-Testkredit");
+    await loanDialog
+      .getByRole("textbox", { name: "Darlehensrahmen (€)" })
+      .fill("10000");
+    await loanDialog
+      .getByRole("button", { name: "Kredit anlegen", exact: true })
+      .click();
+    const savedLoan = page.getByRole("dialog", {
+      name: "Kredit bearbeiten und ergänzen",
+    });
+    await expect(
+      savedLoan.getByRole("status", { name: "Speicherstatus" }),
+    ).toContainText("Änderungen gespeichert.");
     // Saved loans keep the dialog open for documents and show the deep link.
-    await page.waitForFunction(() => new URL(location.href).searchParams.has("loan_id"));
-    await savedLoan.getByRole("button", { name: "Schließen", exact: true }).click();
+    await page.waitForFunction(() =>
+      new URL(location.href).searchParams.has("loan_id"),
+    );
+    await savedLoan
+      .getByRole("button", { name: "Schließen", exact: true })
+      .click();
     await expect(savedLoan).toBeHidden();
-    await expect(page.getByLabel("Kredit UI-Testkredit", { exact: true })).toBeVisible();
-    await page.waitForFunction(()=>!new URL(location.href).searchParams.has('loan_id'));
+    await expect(
+      page.getByLabel("Kredit UI-Testkredit", { exact: true }),
+    ).toBeVisible();
+    await page.waitForFunction(
+      () => !new URL(location.href).searchParams.has("loan_id"),
+    );
     console.log("loan saved");
     await visit("Rechnungen & Belege");
     // Uploads start in a modal on the native receipt page and continue on the receipt subpage.
-    await page.getByRole("button", { name: "Rechnung erfassen", exact: true }).click();
-    const upload = page.frameLocator(
-      'iframe[title="Beleg erfassen oder bearbeiten"]',
-    );
-    await upload.locator("#upload input[type=file]").setInputFiles({
+    await page
+      .getByRole("button", { name: "Rechnung erfassen", exact: true })
+      .click();
+    const upload = page.getByRole("dialog", {
+      name: "Rechnung hochladen und prüfen",
+    });
+    await upload.locator("input[type=file]").setInputFiles({
       name: "UI-Test-Rechnung-" + Date.now() + ".pdf",
       mimeType: "application/pdf",
       buffer: invoicePDF(),
     });
-    await clickInFrame(upload.locator("#receiptUploadButton"));
+    await upload
+      .getByRole("button", { name: "Dateien analysieren", exact: true })
+      .click();
     await page.waitForURL((url) => /\/belege\/\d+$/.test(url.pathname), {
       timeout: 20000,
     });
-    const invoices = page.frameLocator(
-      '.frame-slot:not([hidden]) > iframe[title="Belegdetails"]:not([hidden])',
-    );
-    await invoices.locator("#review").waitFor();
-    await invoices.locator("#receiptAssignmentType").selectOption("Betrieb");
-    await invoices.locator("#receiptSupplierCompany").selectOption({ label: name });
-    await invoices.locator("#review [name=document_date]").fill("2026-10-31");
-    await invoices.locator("#review [name=gross_amount]").fill("120,00");
-    await clickInFrame(invoices.locator("#book"));
-    await clickInFrame(
-      invoices
-        .locator("dialog.phb-messagebox[open]")
-        .getByRole("button", { name: "Bestätigen", exact: true }),
-    );
+    const invoices = page.getByRole("form", { name: "Beleg bearbeiten" });
+    const field = (label) =>
+      invoices.getByRole("textbox", { name: label, exact: true });
+    const choose = async (label, option) => {
+      await field(label).click();
+      await page.getByRole("option", { name: option, exact: true }).click();
+    };
+    await expect(invoices).toBeVisible({ timeout: 30000 });
+    // Chromium's PDF viewer takes focus once loaded, which would close an open dropdown.
+    await page
+      .waitForFunction(
+        () => document.activeElement?.tagName === "IFRAME",
+        null,
+        {
+          timeout: 5000,
+        },
+      )
+      .catch(() => {});
+    await choose("Zuordnungsart", "Betrieb / Handwerker");
+    await choose("Betrieb", name);
+    await field("Rechnungsdatum").fill("2026-10-31");
+    await field("Bruttobetrag (€)").fill("120,00");
     await invoices
-      .locator("#receiptReviewState")
-      .filter({ hasText: "Gebucht" })
-      .waitFor({ state: "attached" });
-    await clickInFrame(invoices.locator("#closeReceiptWorkflow"));
+      .getByRole("button", { name: "Buchen & weiter", exact: true })
+      .click();
+    await page
+      .getByRole("dialog", { name: "Bitte bestätigen" })
+      .getByRole("button", { name: "Bestätigen", exact: true })
+      .click();
+    await expect(page.getByLabel("Status: Unbezahlt")).toBeVisible();
+    await page
+      .getByRole("button", { name: "Zurück zu Belegen", exact: true })
+      .click();
     await page.waitForURL((url) => url.pathname.endsWith("/belege"));
     assert.equal(
       await page.getByRole("dialog").count(),

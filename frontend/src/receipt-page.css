@@ -43,10 +43,21 @@
 .receipt-native-date {
   white-space: nowrap;
 }
-.receipt-workflow-body {
-  height: calc(90dvh / var(--phb-ui-zoom, 1));
-  min-height: 400px;
-  overflow: hidden;
+.phb-plain-fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.receipt-detail-preview {
+  position: sticky;
+  top: 12px;
+}
+.receipt-ocr-text {
+  white-space: pre-wrap;
+  max-height: 240px;
+  overflow: auto;
+  margin: 4px 0 0;
 }
 @media (max-width: 900px) {
   .receipt-native-grid {

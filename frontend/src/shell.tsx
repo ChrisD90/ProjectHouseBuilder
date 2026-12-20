@@ -63,6 +63,7 @@ import { UnpaidReceipts } from './unpaid-receipts';
 import { ExpiringOffers } from './expiring-offers';
 // Pages are loaded on first visit, so the start view does not download every feature.
 const ReceiptPage = lazyPage(() => import('./receipt-page'), 'ReceiptPage');
+const ReceiptDetail = lazyPage(() => import('./receipt-detail'), 'ReceiptDetail');
 const Costs = lazyPage(() => import('./cost-overview'), 'Costs');
 const Documents = lazyPage(() => import('./document-page'), 'Documents');
 const Energy = lazyPage(() => import('./energy-planning'), 'Energy');
@@ -198,7 +199,8 @@ export function App() {
     ['legacy_schedule', 'task_id', 'phase_id', 'schedule_job', 'firmenvorschlaege'].some((key) =>
       new URLSearchParams(location.search).has(key),
     );
-  const nativePage = native.has(location.pathname) && !legacyPlan;
+  const receiptDetail = Number(location.pathname.match(/^\/belege\/([1-9]\d*)$/)?.[1]) || 0;
+  const nativePage = (native.has(location.pathname) || !!receiptDetail) && !legacyPlan;
   const syncing = useRef<string | null>(null);
   const syncedRoute = useRef<string | null>(null);
   const currentURL = useRef(url);
@@ -213,8 +215,7 @@ export function App() {
       guards.current.delete(guard);
     };
   }, []);
-  const frameWindow = () =>
-    (refs.current[currentPath.current]?.contentWindow || services.bridge.workflowWindow?.()) as any;
+  const frameWindow = () => refs.current[currentPath.current]?.contentWindow as any;
   const busy = () => hasWrites() || services.bridge.busy() || !!frameWindow()?.PHBEmbed?.busy();
   const dirty = () => [...guards.current].some((g) => g()) || !!frameWindow()?.PHBEmbed?.dirty();
   const blocker = useBlocker(({ currentLocation, nextLocation }) =>
@@ -232,6 +233,13 @@ export function App() {
     (async () => {
       if (frameWindow()?.PHBEmbed?.prompting()) {
         blocker.reset();
+        asking.current = false;
+        return;
+      }
+      // The block was decided a moment ago: a write that has finished since then and left
+      // nothing unsaved (an upload dialog closing on its own result) must not be asked about.
+      if (!busy() && !dirty()) {
+        blocker.proceed();
         asking.current = false;
         return;
       }
@@ -681,6 +689,8 @@ export function App() {
                   <Documents key="project-documents" projectOnly />
                 ) : location.pathname === '/belege' ? (
                   <ReceiptPage bridge={services.bridge} />
+                ) : receiptDetail ? (
+                  <ReceiptDetail key={receiptDetail} id={receiptDetail} />
                 ) : location.pathname === '/dokumente' ? (
                   <Documents key="document-library" />
                 ) : location.pathname === '/daten' ? (
@@ -758,9 +768,7 @@ export function App() {
                       title={
                         /^\/angebote\/[1-9]\d*$/.test(path)
                           ? 'Angebotsdetails'
-                          : /^\/belege\/[1-9]\d*$/.test(path)
-                            ? 'Belegdetails'
-                            : items.find((i) => i[0] === path)?.[1] || path
+                          : items.find((i) => i[0] === path)?.[1] || path
                       }
                       src={classicURL(src)}
                       onLoad={(event) => {

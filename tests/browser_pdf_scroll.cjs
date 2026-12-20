@@ -49,7 +49,8 @@ function pdf(){
   await expect.poll(()=>frame.locator('#offerEditPdfFrame').evaluate(el=>el.style.maxHeight)).toBe('');
   const receiptUpload=await page.request.post(base+'/api/receipts',{headers,multipart:{analysis_mode:'none',file:{name:'scroll-invoice.pdf',mimeType:'application/pdf',buffer:Buffer.concat([pdf(),Buffer.from('\n% receipt\n')])}}});assert(receiptUpload.ok(),await receiptUpload.text());
   const receiptID=(await receiptUpload.json()).id;await page.setViewportSize({width:1440,height:900});await page.goto(base+'/p/'+owner+'/belege/'+receiptID);
-  const invoice=page.frameLocator('iframe.workflow-frame').last().locator('#receiptPdfFrame');await expect(invoice).toBeVisible();
+  // The native receipt page keeps the whole preview within the viewport.
+  const invoice=page.locator('iframe[title="Vorschau des Originalbelegs"]');await expect(invoice).toBeVisible();
   await expect.poll(()=>invoice.evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight+1)).toBe(true);
   assert.deepEqual(errors,[]);console.log('PASS PDF footer visibility, final native PDF scroll position and viewport/density changes.');
  }catch(error){await page.screenshot({path:'/tmp/phb-pdf-scroll-debug.png'});throw error;}finally{await browser.close();}
