@@ -20,6 +20,8 @@ from decimal import Decimal
 root = Path(sys.argv[1]); root.mkdir(parents=True, exist_ok=True)
 import app as package
 shutil.copy2(Path(package.__file__).parent/'seed.json',root/'seed.json')
+(root/'static'/'react').mkdir(parents=True,exist_ok=True)
+shutil.copy2(Path(package.__file__).parent/'static'/'react'/'index.html',root/'static'/'react'/'index.html')
 import backup_manager as backup
 import project_backups
 import schema_manager
@@ -238,9 +240,7 @@ print('RESTORED')
         for removed in ('/api/excel-original', 'initialize_budget(', 'HistoricalEstimate('):
             self.assertNotIn(removed,code)
         self.assertFalse((ROOT/'data'/'initial_budget.example.json').exists())
-        self.assertNotIn('excel-original', (ROOT/'templates'/'kosten.html').read_text())
-        self.assertNotIn('planUploadForm', (ROOT/'templates'/'kosten.html').read_text())
-        self.assertIn('costOverviewRows', (ROOT/'templates'/'kosten.html').read_text())
+        self.assertFalse((ROOT/'templates'/'kosten.html').exists())
 
 if __name__ == '__main__':
     unittest.main()

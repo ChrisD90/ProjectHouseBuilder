@@ -468,11 +468,6 @@ def register(runtime: ModuleType):
 
     runtime.categories_remove = categories_remove
 
-    @runtime.app.get('/stammdaten')
-    def masterdata_page():
-        return runtime.render_template('stammdaten.html')
-
-    runtime.masterdata_page = masterdata_page
 
     @runtime.app.get('/api/trades')
     def trades_list():
@@ -599,23 +594,6 @@ def register(runtime: ModuleType):
         return runtime._restore_defaults('categories')
 
     runtime.categories_restore_defaults = categories_restore_defaults
-
-    @runtime.app.get('/kosten')
-    def costs_page():
-        return runtime.render_template('kosten.html')
-
-    runtime.costs_page = costs_page
-
-    @runtime.app.get('/angebote')
-    def offers_page():
-        return runtime.render_template('angebote.html')
-
-    runtime.offers_page = offers_page
-
-    @runtime.app.get('/angebote/<int:offer_id>')
-    def offer_detail_page(offer_id):
-        offer=runtime.db.session.get(runtime.Offer,offer_id)
-        return runtime.render_template('angebote.html',offer_page_id=offer_id),200 if offer else 404
 
     @runtime.app.get('/api/cost-dashboard')
     def get_cost_dashboard():

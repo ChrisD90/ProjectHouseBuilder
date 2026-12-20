@@ -52,23 +52,10 @@ synthetischen Daten. GitHub Actions prüft dies auch auf macOS und Linux.
 Intel-Macs ab macOS 11 verwenden `.runtime/ocr` mit Micromamba/conda-forge;
 Apple Silicon verwendet Homebrew. Beide Architekturen besitzen einen eigenen CI-Lauf.
 
-`python3 dev/browser_regressions.py` prüft Drag-and-drop, geschützte abgeschlossene
-Aufgaben, beide Abhängigkeitsrichtungen, Uploads bis zum endgültigen Ergebnis,
-Fehlerfreigabe, Wiederaufnahme nach Navigation und die neun Seiten bei
-360/768/1440 Pixeln. Voraussetzung: Playwright im ausführenden Python und ein
-installiertes Chromium (`chromium` im PATH), außerdem die Projektabhängigkeiten
-in `.venv`. Der Testserver bindet einen automatisch vergebenen freien Loopback-Port und
-verwendet ausschließlich temporäre synthetische Daten. Optional speichert
-`PHB_BROWSER_SCREENSHOTS=/tmp/phb-ui-review python3 dev/browser_regressions.py`
-Screenshots für die visuelle Kontrolle.
-ChatGPT- und Importantworten werden für die Verzögerungs-/Fehlerprüfungen simuliert.
-Die Browserprüfung deckt außerdem unvollständiges Zwischenspeichern, Neuladen,
-Firmenanlage mit Rücksprung, Buchung ohne Zahlungsziel und die Löschsperre nach
-Angebotsentscheidungen ab. Screenshots `invoice-review-*` zeigen den Rechnungsdialog. Beide Verarbeitungsmodi
-werden in allen sechs Analysebereichen geprüft, einschließlich automatischem Rücksprung
-zur Prüfung, Hintergrundarbeit ohne Seitenwechsel, wieder freigegebenen Buttons und
-PDF-Anhängen bei manuellen Angeboten. `upload-busy-*` zeigt den globalen Busy-Zustand.
-Für echte OCR- und ChatGPT-Ergebnisse weiterhin Originaldateien fachlich prüfen.
+The former `dev/browser_regressions.py` drove the removed classic pages and was deleted
+in December 2026. The Node browser tests under `tests/browser_*.cjs` (see `dev/ui_browser_smoke.py`)
+cover the same workflows on the React pages. Check real OCR and ChatGPT results against the
+original files.
 
 `python3 dev/css_regressions.py` kontrolliert zusätzlich die gemeinsamen Buttons,
 gefüllte Budgettabellen und Kostenformulare sowie den geöffneten/geschlossenen
@@ -87,7 +74,7 @@ Symbol- und Floating-Controls behalten ihre eigene Geometrie. Seiten-CSS regelt
 die Anordnung der Aktionen; Buttonfarben, Schrift und Innenabstände gehören in
 die gemeinsame Datei.
 
-`kosten.css` gilt ausschließlich für Kosten & Budget. `gantt.css` ordnet
+`gantt.css` ordnet
 Planaktionen und Filter an. `schedule_chat.css` besitzt die Floating-Button- und
 Chatfenster-Regeln; frühere Toolbar- und Kreis-Varianten nicht wieder in `ui.css`
 ergänzen. Diese Komponenten-CSS-Dateien werden vor `buttons.css` geladen.

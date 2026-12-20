@@ -68,19 +68,20 @@ def validate_request_origin():
             return jsonify(error='Ungültiger Anfrage-Ursprung'),403
     return None
 
-# React owns the shared frame; the reviewed classic workflows remain available
-# as isolated same-origin documents while their native components are migrated.
+# React renders every page. Only the legacy schedule ('/' with `_classic=1`) is still a
+# classic document, framed by React for deep links into stored work packages and phases.
 REACT_ROUTES={'/szenarien','/fotos','/system','/uebersicht','/projektwerkstatt','/projektunterlagen','/','/kosten','/angebote','/belege','/finanzierung','/energieplanung','/stammdaten','/dokumente','/daten','/aufgaben','/eigenleistungen','/stunden'}
 
 @app.before_request
 def react_frontend():
     if request.method!='GET' or (request.path not in REACT_ROUTES and request.path!='/projekte' and not re.fullmatch(r'/(angebote|belege)/[1-9][0-9]*',request.path) and not re.fullmatch(r'/p/[1-9][0-9]*(/.*)?',request.path)):
         return None
-    if request.args.get('_classic')=='1' or os.environ.get('PHB_UI','react')=='classic':
+    if request.path=='/' and request.args.get('_classic')=='1':
         return None
     index=ROOT/'static'/'react'/'index.html'
     if not index.is_file():
-        return None  # Source-only checkouts can still run the established UI.
+        return Response('Die Oberfläche ist nicht gebaut. Bitte „npm --prefix frontend run build“ ausführen.',
+                        status=503,mimetype='text/plain')
     response=send_file(index)
     response.headers['Cache-Control']='private, no-store'
     return response

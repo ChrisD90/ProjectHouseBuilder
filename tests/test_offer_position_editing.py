@@ -161,16 +161,3 @@ class OfferPositionEditingTests(unittest.TestCase):
             self.assertEqual(res.status_code,409,res.json)
             self.assertEqual(len(db.session.get(Offer,oid).positions),2)
             self.assertEqual(db.session.get(Offer,oid).gross,1190)
-
-    def test_offer_review_screen_contains_position_editor_and_reconciliation(self):
-        html=self.client.get('/angebote?_classic=1').get_data(as_text=True)
-        js=Path(__file__).resolve().parents[1].joinpath('static/offers.js').read_text()
-        self.assertIn('PDF analysieren, erkannte Positionen direkt prüfen',html)
-        self.assertIn('data-position-add',js)
-        self.assertIn('data-position-remove',js)
-        self.assertIn('data-position-calculate',js)
-        self.assertIn('collectDraft(form)',js)
-        self.assertIn('offer-positions-reconcile',js)
-
-if __name__=='__main__':
-    unittest.main()

@@ -158,22 +158,6 @@ class ManualOfferTests(unittest.TestCase):
         self.assertEqual(db.session.get(Offer,oid).gross,1)
         self.assertEqual(db.session.get(Offer,oid).notes,'Korrigiert')
 
-    def test_simple_navigation_does_not_duplicate_offer_forms_in_costs(self):
-        offers=self.client.get('/angebote?_classic=1').get_data(as_text=True)
-        costs=self.client.get('/kosten?_classic=1').get_data(as_text=True)
-        self.assertIn('id="offerManualForm"',offers)
-        self.assertIn('id="offerManualContractor"',offers)
-        self.assertIn('id="offerCompanyDialog"',offers)
-        self.assertIn('id="offerImportForm"',offers)
-        self.assertIn('id="offersAcceptedTotal"',offers)
-        self.assertIn('id="rejectedOffersSection"',offers)
-        self.assertIn('id="rejectedOfferList"',offers)
-        self.assertNotIn('id="offerManualForm"',costs)
-        self.assertNotIn('id="offerImportForm"',costs)
-        self.assertNotIn('PDF-Angebote · Entwürfe & Vergleich',costs)
-        self.assertNotIn('Angebote, Aufträge & Ausgaben',costs)
-        self.assertIn('href="/angebote"',costs)
-
     def test_custom_category_available_for_manual_quote(self):
         cat=self.client.post('/api/categories',json={'name':'Baustelleneinrichtung'})
         self.assertEqual(cat.status_code,201)

@@ -712,13 +712,3 @@ def register(runtime: ModuleType):
 
     runtime.receipt_delete = receipt_delete
 
-    @runtime.app.get('/belege')
-    def receipts_page():
-        return runtime.render_template('belege.html')
-
-    runtime.receipts_page = receipts_page
-
-    @runtime.app.get('/belege/<int:receipt_id>')
-    def receipt_detail_page(receipt_id):
-        receipt=runtime.db.session.get(runtime.Receipt,receipt_id)
-        return runtime.render_template('belege.html',receipt_page_id=receipt_id),200 if receipt else 404

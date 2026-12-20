@@ -37,17 +37,6 @@ def register(runtime: ModuleType):
 
     runtime._document_fields = _document_fields
 
-    @runtime.app.get('/dokumente')
-    def project_documents_page():
-        return runtime.render_template('dokumente.html')
-
-    runtime.project_documents_page = project_documents_page
-
-    @runtime.app.get('/projektunterlagen')
-    def project_document_cards_page():
-        return runtime.render_template('dokumente.html', project_only=True)
-
-
     @runtime.app.get('/api/project-documents')
     def project_documents_list():
         query = runtime.select(runtime.ProjectDocument)

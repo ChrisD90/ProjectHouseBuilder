@@ -38,7 +38,7 @@ npm --prefix frontend test
 
 `npm --prefix frontend run dev` startet Vite unter einer lokalen Adresse und leitet API-, Auth- und Logout-Anfragen an Flask auf Port 5055 weiter. Für einen realistischen Test der lokalen ChatGPT-Anmeldung die von Flask bereitgestellte Produktionsoberfläche über `127.0.0.1` verwenden.
 
-Fallback für Vergleiche: Server mit `PHB_UI=classic` starten. Einzelne bestehende Fachseiten sind über `?_classic=1` erreichbar; `&_embedded=1` ist ausschließlich für die interne Einbettung vorgesehen. Ohne vorhandenen Frontend-Build bleibt ein reiner Quellcode-Checkout in der bestehenden Oberfläche lauffähig.
+The classic server-rendered pages and the `PHB_UI=classic` switch were removed in December 2026. Only the legacy schedule is still server-rendered: React frames it as `/?_classic=1&_embedded=1` (see docs/UI-REFACTORING-2026-12.md, step 3C). Without a frontend build Flask answers page requests with 503 and a hint to run `npm --prefix frontend run build`; the committed build under `static/react` covers normal checkouts.
 
 ## Prüfungen
 
@@ -47,7 +47,7 @@ PHB_CHATGPT_HOME=/tmp/phb-test-profile .venv/bin/python -m unittest discover -s 
 npm --prefix frontend test
 ```
 
-Die vorhandenen HTML-Vertragstests prüfen jetzt ausdrücklich die erhaltenen Fachmasken über `_classic=1`; neue Tests prüfen zusätzlich die React-Auslieferung. Fachliche API-Tests bleiben unverändert aktiv.
+Template contract tests only cover the legacy schedule (`templates/index.html`). The React pages are covered by the Vitest suite and the Playwright browser tests; the API tests are unchanged.
 
 Browserprüfung mit Playwright und einem **separaten, wegwerfbaren SQLite-Projekt**:
 

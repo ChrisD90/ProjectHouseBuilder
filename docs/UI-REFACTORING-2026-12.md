@@ -300,12 +300,30 @@ Two places assumed that the topmost dialog is also the last one in the document:
         `project_work_funding` and `offer_detail_workflows` drive the native list. The
         load-failure check in `react_ui` now uses the classic schedule, the last framed
         page.
-      - Classic `templates/angebote.html` and `static/offers.js` stay as the `?_classic=1`
-        fallback until the end of Phase 3.
-  - `dev/browser_regressions.py` still drives the classic DOM of pages that are native now
-    (offers upload, receipts, documents, cost plans, financing). It is a manual script, not
-    part of the test suites, and needs a rewrite before Bootstrap and the classic templates
-    are removed.
+  - **Classic pages removed (after 3E).** All pages except the legacy schedule are React
+    only now:
+    - The `PHB_UI=classic` switch and the classic routes for `/kosten`, `/angebote`,
+      `/angebote/<id>`, `/belege`, `/belege/<id>`, `/finanzierung`, `/energieplanung`,
+      `/stammdaten`, `/dokumente`, `/projektunterlagen` and `/daten` are gone. `?_classic=1`
+      on these paths now serves the React app. Without a frontend build, page requests get
+      503 with a build hint.
+    - Their templates and page scripts/styles were deleted (offers, receipts, costs,
+      financing, credit activity, documents, master data, data & backups, energy planning,
+      workflow dialogs). The service worker cache was bumped and pruned; a test now checks
+      that every cached asset exists.
+    - The Node unit tests for the deleted scripts (`test_offer_amounts.cjs`,
+      `test_offer_selection.cjs`, `test_credit_activity.cjs`) were dropped; their cases
+      live in `offer-model.test.ts` and `financing-model.test.ts`.
+    - Python template tests now cover only `templates/index.html`. Classic DOM assertions
+      for removed pages were dropped; API and data-safety assertions were kept. The
+      backup/reset scenarios in `test_data_management` copy the React shell into their
+      temporary root instead of loading `/daten` as a classic page. The offer detail test
+      now checks the project boundary on the API (list, versions, patch).
+    - `dev/browser_regressions.py` drove the classic DOM and was deleted; the Node browser
+      tests cover these workflows.
+    - **Still classic:** the legacy schedule (`/?_classic=1&_embedded=1`, step 3C). It needs
+      Bootstrap, `shell.js/css`, `ui.js/css`, `phb-workflow.js/css`, `app.js` and the
+      schedule scripts, so these stay until 3C is done.
 
 ## Known issues found on `main`
 

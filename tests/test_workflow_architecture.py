@@ -6,7 +6,7 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 TEMPLATES=ROOT/'templates'
 STATIC=ROOT/'static'
-PAGES=('index','angebote','belege','finanzierung','kosten','dokumente','daten','stammdaten')
+PAGES=('index',)  # the legacy schedule is the last server-rendered page
 
 class WorkflowArchitectureTests(unittest.TestCase):
     def test_every_business_page_loads_shared_framework_after_ui_js(self):
@@ -19,18 +19,11 @@ class WorkflowArchitectureTests(unittest.TestCase):
                                 html.index('src="/static/phb-workflow.js"'))
                 self.assertIn('aria-labelledby=',html)
 
-    def test_module_adoption_covers_major_business_dialogs(self):
+    def test_module_adoption_covers_legacy_schedule_dialogs(self):
         source={
             'app.js':('taskListDialog','companyProposalsDialog'),
             'schedule_chat.js':('scheduleHistoryDialog',),
             'initial_schedule.js':('initialScheduleDialog',),
-            'offers.js':('offerWorkflowDialog','offerEditDialog','offerAcceptanceDialog'),
-            'receipts.js':('receiptWorkflowDialog',),
-            'finanzierung.js':('loanDialog','equityDialog'),
-            'costs.js':('costDetailsDialog',),
-            'dokumente.js':('docUploadDialog','docEditDialog'),
-            'stammdaten.js':('companyDialog',),
-            'daten.js':('backupConfigDialog','backupRestoreDialog'),
             'chatgpt.js':('phbAIDialog',),
         }
         for name, dialogs in source.items():
@@ -39,20 +32,6 @@ class WorkflowArchitectureTests(unittest.TestCase):
             for dialog in dialogs:
                 with self.subTest(module=name,dialog=dialog):
                     self.assertIn("dialog:'"+dialog+"'",js)
-
-    def test_steps_and_critical_workflows_share_same_state(self):
-        offer=(STATIC/'offers.js').read_text(encoding='utf-8')
-        receipt=(STATIC/'receipts.js').read_text(encoding='utf-8')
-        finance=(STATIC/'finanzierung.js').read_text(encoding='utf-8')
-        backup=(STATIC/'daten.js').read_text(encoding='utf-8')
-        self.assertIn("steps:['Erfassen','Prüfen']",offer)
-        self.assertIn("steps:['Erfassen','Prüfen & buchen','Bezahlen']",receipt)
-        self.assertIn('receiptFlow.stage(2)',receipt)
-        self.assertIn('receiptFlow.snapshot()',receipt)
-        self.assertIn('loanFlow.snapshot()',finance)
-        self.assertIn('createAfterConfiguration',backup)
-        self.assertIn('if(createAfterConfiguration)await createBackup();',backup)
-
     def test_shared_framework_owns_dirty_busy_focus_and_stage(self):
         js=(STATIC/'phb-workflow.js').read_text(encoding='utf-8')
         for invariant in ('function signature(form)','function manage(config)',

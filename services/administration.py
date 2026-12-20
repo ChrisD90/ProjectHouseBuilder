@@ -22,11 +22,6 @@ def register(runtime: ModuleType):
 
     runtime.project_archive = project_archive
 
-    @runtime.app.get('/daten')
-    def data_management_page():
-        return runtime.render_template('daten.html')
-
-    runtime.data_management_page = data_management_page
 
     @runtime.app.post('/api/data/reset')
     def reset_all_project_data():

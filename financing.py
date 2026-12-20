@@ -17,7 +17,7 @@ import re
 from flask import send_file
 from decimal import Decimal, InvalidOperation
 from sqlalchemy import select
-from flask import jsonify, render_template, request
+from flask import jsonify, request
 
 ZERO = Decimal('0.00')
 CENT = Decimal('0.01')
@@ -531,10 +531,6 @@ def register_financing(app, db, Receipt, CostItem, BudgetLine, budget_summary, *
                 'reversed_at':r.reversed_at.isoformat() if r.reversed_at else None,
                 'document':{'filename':r.original_name,
                     'download_url':f'/api/financing/usages/{r.id}/document'} if r.stored_name else None}
-
-    @app.get('/finanzierung')
-    def finance_page():
-        return render_template('finanzierung.html')
 
     @app.get('/api/financing/sources')
     def financing_sources():

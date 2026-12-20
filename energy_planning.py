@@ -2,7 +2,7 @@
 import json
 from datetime import date
 from urllib.parse import urlsplit
-from flask import jsonify, render_template, request
+from flask import jsonify, request
 from sqlalchemy import select
 from cost_plan_parser import amount
 from funding_estimates import clean_inputs
@@ -118,10 +118,6 @@ def register_energy_planning(app, db, Funding, Offer, BudgetLine, budget_summary
                 if key_id is not None and (key_id <= 0 or db.session.get(model, key_id) is None):
                     raise ValueError('Verknüpftes Angebot oder Planposition nicht gefunden.')
                 setattr(detail, key, key_id)
-
-    @app.get('/energieplanung')
-    def energy_planning_page():
-        return render_template('energieplanung.html', sources=SOURCES)
 
     @app.get('/api/energy-planning')
     def energy_planning_data():

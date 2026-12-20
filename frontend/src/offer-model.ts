@@ -1,5 +1,5 @@
-// Pure offer rules shared by the offer list and the offer page, ported from static/offers.js,
-// static/offer-selection.js and static/offer-dates.js. Money is summed in integer cents.
+// Pure offer rules shared by the offer list and the offer page, ported from the removed classic scripts
+// offers.js and offer-selection.js, plus static/offer-dates.js. Money is summed in integer cents.
 
 export type OfferPosition = {
   id?: number;

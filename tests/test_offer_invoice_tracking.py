@@ -163,9 +163,6 @@ class OfferInvoiceTrackingTests(unittest.TestCase):
 
     def test_manual_quote_draft_and_other_costs_do_not_appear_in_accepted_only_selector(self):
         oid,item=self.offer(accept=False)
-        self.assertNotIn('Angenommene Angebote',self.client.get('/belege').get_data(as_text=True)) # loaded dynamically
-        # Selector construction is driven from accepted offer status and selected cost item.
-        self.assertIn('const accepted=new Map',open('static/receipts.js',encoding='utf8').read())
         self.assertIsNone(self.billing(oid))
 
 if __name__=='__main__':unittest.main()

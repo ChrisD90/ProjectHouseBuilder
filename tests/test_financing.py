@@ -60,7 +60,7 @@ class FinanceWorkflowTest(unittest.TestCase):
         return r.json
 
     def test_initial_empty_and_page(self):
-        self.assertEqual(self.client.get('/finanzierung?_classic=1').status_code,200)
+        self.assertEqual(self.client.get('/finanzierung').status_code,200)
         self.assertEqual(self.state()['summary']['loan_frame'],0)
         self.assertEqual(self.state()['summary']['equity_available'],0)
 
@@ -113,21 +113,6 @@ class FinanceWorkflowTest(unittest.TestCase):
         self.assertEqual(current['notes'],'Nachtrag laut Schreiben vom 23.10.2026')
         self.assertEqual(current['balance']['drawn'],400)
 
-    def test_financing_page_explicitly_offers_editing_and_additional_details(self):
-        page=self.client.get('/finanzierung?_classic=1')
-        self.assertEqual(page.status_code,200)
-        self.assertIn(b'id="loanSaveStatus"',page.data)
-        self.assertIn(b'id="loanSaveButton"',page.data)
-        self.assertIn(b'id="loanAiOverwrite"',page.data)
-        self.assertIn(b'id="loanDialogTitle"',page.data)
-        self.assertIn(b'id="newDrawdown"',page.data)
-        self.assertIn(b'id="drawdownDialog"',page.data)
-        self.assertIn(b'id="creditHistory"',page.data)
-        self.assertIn(b'id="drawdownPreviewStage"',page.data)
-        self.assertIn(b'id="manualDrawdownDocument"',page.data)
-        self.assertIn(b'id="loanDrawdownProfileForm"',page.data)
-        self.assertIn(b'name="document_type"',page.data)
-
     def test_loan_drawdown_profile_is_reused_for_new_requests(self):
         lid=self.loan('1000','Kredit mit Abrufprofil')
         saved=self.client.patch(f'/api/financing/loans/{lid}/drawdown-profile',json={
@@ -178,11 +163,6 @@ class FinanceWorkflowTest(unittest.TestCase):
         self.assertEqual(self.state()['summary']['project_budget'],1650)
         self.assertEqual(self.client.patch('/api/budget/config',
             json={'budget':999999}).status_code,409)
-        page=self.client.get('/finanzierung?_classic=1').get_data(as_text=True)
-        self.assertIn('id="newLoan"',page)
-        self.assertIn('id="newEquity"',page)
-        self.assertNotIn('id="paymentForm"',page)
-        self.assertNotIn('Liquiditätsvorschau',page)
 
     def test_split_paid_receipt_counts_once(self):
         loan=self.loan();equity=self.equity()

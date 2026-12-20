@@ -19,7 +19,7 @@ class ReceiptPageFinanceTest(unittest.TestCase):
             response=self.client.get('/api/receipts/'+str(ident)+'/editor')
         self.assertEqual(response.status_code,200,response.json);self.assertEqual(response.json['receipt']['id'],ident)
         self.assertNotIn('receipts',response.json);self.assertNotIn('summary',response.json['context'])
-        self.assertEqual(self.client.get('/belege/'+str(ident)+'?_classic=1').status_code,200)
+        self.assertEqual(self.client.get('/belege/'+str(ident)).status_code,200)
         other=self.post('/api/projects',title='Fremdprojekt')['project']['id']
         self.assertEqual(self.client.get('/api/receipts/'+str(ident)+'/editor',headers={'X-PHB-Project':str(other)}).status_code,404)
     def test_overview_sums_only_assigned_payments_and_remaining_credit(self):
