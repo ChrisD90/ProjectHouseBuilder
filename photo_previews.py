@@ -10,7 +10,7 @@ from PIL import Image, ImageOps
 
 _LOCKS = [Lock() for _ in range(32)]
 _PRUNE_LOCK = Lock()
-_LAST_PRUNE = {}
+_LAST_PRUNE: dict[str, float] = {}
 MAX_BYTES = 512 * 1024 * 1024
 MAX_FILES = 4000
 

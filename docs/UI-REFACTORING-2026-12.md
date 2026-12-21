@@ -345,6 +345,59 @@ Two places assumed that the topmost dialog is also the last one in the document:
       classic page happened to bypass the mock.
     - The legacy schedule stayed classic until step 3C, which retired it.
 
+## Typed code (December 2026)
+
+### Browser code: TypeScript only
+
+The last plain scripts in `static/` were ported to TypeScript modules in
+`frontend/src/runtime/`. They are imported directly; the `window.PHB*` globals are gone.
+
+| Former script | Module | Used for |
+| --- | --- | --- |
+| `request.js` | `request.ts` | API transport: project header, `If-Match` tokens, idempotency keys, timeouts, conflict and "outcome unknown" notices. `snapshot`, `versionOf`, `acknowledge` replace `PHBRequests.*`. |
+| `app-state.js` | `recovery-store.ts` | Local draft copies (`recoveryStore`), `phb-data-changed` events and the cross-tab channel. |
+| `presentation.js` | `display.ts` | Display preferences (date format, currency, units, density) and the document-wide text formatting. |
+| `offer-dates.js` | `offer-dates.ts` | Offer expiry dates. |
+| `pdf-preview.js` | `pdf-preview.ts` | `fitWidth` for PDF links and previews. |
+
+- `main.tsx` installs the transport, change events, display and PDF links before React
+  renders.
+- The two server-rendered print pages (time sheet and project documentation in
+  `project_companion.py`) load the display module through a second build entry,
+  `static/react/print.js` (`src/runtime/print.ts`), with a stable file name.
+- Removed with the classic pages, because nothing calls them any more: the form-bound
+  draft box (`PHBState.bind`, `fields`, `apply`, `data-phb-restoring`), the PDF height
+  fitting for `.phb-inline-pdf` workflow dialogs, the `bulkValue` company select, the
+  `phb-write-complete` event and the forwarding to parent or child frames. Their CSS
+  (`.phb-save-state`, `.phb-draft-recovery`) was removed as well.
+- Tests: `display.test.ts`, `recovery-store.test.ts` and `offer-dates.test.ts` replace
+  `presentation.test.js` and `tests/workspace_state_model.cjs`. The restore-marking case
+  of the latter tested the removed `apply`. `static/sw.js` (the retired service worker)
+  is the only plain JavaScript file left; `test_static_assets` checks that.
+- The browser tests (`tests/*.cjs`) stay JavaScript for now.
+
+### Python: static type checking with mypy
+
+`mypy.ini` configures mypy for the backend; CI runs `python -m mypy` with
+`requirements-dev.txt`. Two levels:
+
+1. Every module: annotated code is checked; bodies of unannotated functions are not yet.
+2. Strict, fully annotated: `money_values`, `receipt_amounts`, `financials`, `validation`,
+   `offer_payments`, `offer_lifecycle`, `process_lock` and `backup_manager`. Amount fields of
+   ORM records are typed through small protocols; computations were not changed (stored
+   floats still enter `Decimal` as before).
+
+Known limit: `app.py` loads its models with `globals().update(...)`, and `services/*.py`
+register functions on the app module at runtime. mypy cannot see those names, so
+`attr-defined` and `name-defined` are switched off for `app` and `services.*` until the
+composition uses explicit imports.
+
+Next steps, module by module: annotate, add to the strict list, and turn on
+`check_untyped_defs` for the rest. A trial run with `check_untyped_defs` on all modules
+reports about 190 findings (mostly missing annotations for empty dicts and lists and
+`Optional` values); the ones sampled in `financing`, `request_safety`,
+`receipt_cancellations` and `loan_drawdowns` were not bugs.
+
 ## Known issues found on `main`
 
 - The Python suite passes on `main` (652 tests) and on this branch (663 tests, with the

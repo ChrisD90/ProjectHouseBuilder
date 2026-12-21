@@ -33,7 +33,7 @@ def upgrade_database(*, backup_function=None, progress=None) -> dict:
     report('Datenbankversion und Integrität werden geprüft …')
     database_url = os.environ.get('DATABASE_URL', 'sqlite:///' + str(ROOT / 'sanierung.db'))
     url = make_url(database_url)
-    if url.drivername != 'sqlite' or url.database in (None, '', ':memory:'):
+    if url.drivername != 'sqlite' or not url.database or url.database == ':memory:':
         raise ValueError('Der Mac-Migrationsstarter unterstützt ausschließlich dateibasierte SQLite-Datenbanken.')
     path = Path(url.database).expanduser().resolve()
     if backup_function is None:

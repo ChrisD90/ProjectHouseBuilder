@@ -58,7 +58,7 @@ app.secret_key = _local_session_secret()
 app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE='Lax',
                   SESSION_COOKIE_SECURE=os.environ.get('SECURE_COOKIES') == '1',
                   PERMANENT_SESSION_LIFETIME=__import__('datetime').timedelta(days=7))
-app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)  # type: ignore[method-assign]
 
 @app.before_request
 def validate_request_origin():
@@ -708,7 +708,8 @@ def prevent_requests_during_restore():
 # The queue is local to this running Flask process; durable task states and
 # spooled originals remain on disk. We never start a second worker per upload.
 IMPORT_QUEUE_ROOT=ROOT/'private'/'import-queue'
-_import_queue=Queue()
+# Import job IDs waiting for the worker.
+_import_queue: Queue[int]=Queue()
 _import_guard=Lock()
 _import_thread=None
 _import_recovery_done=False

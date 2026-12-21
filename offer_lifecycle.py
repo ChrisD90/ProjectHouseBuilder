@@ -1,9 +1,9 @@
 """Add a persistent deletion guard without losing existing offer decisions."""
 import json
-from sqlalchemy import inspect,text
+from sqlalchemy import Connection,inspect,text
 
 
-def ensure_offer_deletion_guard(connection):
+def ensure_offer_deletion_guard(connection: Connection) -> None:
     inspector=inspect(connection)
     if not inspector.has_table('offer'):return
     columns={c['name'] for c in inspector.get_columns('offer')}

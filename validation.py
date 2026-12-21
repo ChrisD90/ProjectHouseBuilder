@@ -1,8 +1,13 @@
 """Shared date contracts. Import timestamps are explicit, never truncated input."""
 from datetime import date, datetime
 import re
+from typing import Literal, overload
 
-def parse_date(value, *, optional=True, timestamps=False):
+@overload
+def parse_date(value: object, *, optional: Literal[False], timestamps: bool = False) -> date: ...
+@overload
+def parse_date(value: object, *, optional: bool = True, timestamps: bool = False) -> date | None: ...
+def parse_date(value: object, *, optional: bool = True, timestamps: bool = False) -> date | None:
     if value in (None,''):
         if optional:return None
         raise ValueError('Datum fehlt. Bitte JJJJ-MM-TT angeben.')
@@ -19,6 +24,6 @@ def parse_date(value, *, optional=True, timestamps=False):
     except ValueError:pass
     raise ValueError('Ungültiges Datum. Bitte einen gültigen Tag im Format JJJJ-MM-TT angeben.')
 
-def iso_date(value, *, optional=False):
+def iso_date(value: object, *, optional: bool = False) -> str:
     result=parse_date(value,optional=optional)
     return result.isoformat() if result else ''

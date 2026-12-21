@@ -70,3 +70,13 @@ All pages are React and Mantine. Buttons, spacing and colours come from the Mant
 `frontend/src/theme.ts` and the shared helpers in `frontend/src/ui.tsx` and
 `frontend/src/page-layout.tsx`. The former Bootstrap files (`buttons.css`, `ui.css`, `ui.js`,
 `gantt.css`, `schedule_chat.css`) were removed with the classic pages in December 2026.
+
+## Type checking
+
+- Frontend: TypeScript in strict mode (`npx tsc --noEmit` in `frontend/`). Browser code lives
+  in `frontend/src`; shared runtime modules (API transport, drafts, display preferences) are
+  in `frontend/src/runtime/`. Do not add plain `.js` files to `static/`.
+- Backend: `pip install -r requirements-dev.txt`, then `python -m mypy` in the repository
+  root. `mypy.ini` lists the strictly typed modules; new modules should be fully annotated
+  and added there.
+

@@ -1,9 +1,11 @@
 """Manual payment completion is a marker, never a payment or financing booking."""
+from collections.abc import Iterable, Mapping
 from decimal import Decimal
+from typing import Any
 
 ACCEPTED=('Angenommen','Beauftragt')
 
-def payment_totals(offers):
+def payment_totals(offers: Iterable[Mapping[str, Any]]) -> dict[str, float]:
     totals={'agreed':Decimal(0),'paid':Decimal(0),'open':Decimal(0)}
     for offer in offers:
         if offer['status'] not in ACCEPTED:continue
@@ -15,9 +17,9 @@ def payment_totals(offers):
         if not offer.get('payment_completed'):totals['open']+=max(Decimal(0),agreed-paid)
     return {key:float(value.quantize(Decimal('.01'))) for key,value in totals.items()}
 
-def register(r):
+def register(r: Any) -> None:
     @r.app.post('/api/offers/<int:offer_id>/payment-completion')
-    def offer_payment_completion(offer_id):
+    def offer_payment_completion(offer_id: int) -> Any:
         offer=r.db.session.get(r.Offer,offer_id)
         if offer is None:return r.jsonify(error='Angebot nicht gefunden.'),404
         body=r.request.get_json(silent=True)

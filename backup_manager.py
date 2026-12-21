@@ -15,12 +15,20 @@ import shutil
 import sqlite3
 import sys
 import tempfile
+from collections.abc import Iterator
+from typing import Any, NotRequired, TypedDict, cast
 import zipfile
 
 ROOT = Path(__file__).resolve().parent
 CONFIG_PATH = Path.home() / 'Library' / 'Application Support' / 'ProjectHouseBuilder' / 'backup-config.json'
 PREFIX = 'ProjectHouseBuilder_Backup_'
 VERSION = 1
+
+
+class BackupConfig(TypedDict):
+    folder: Path
+    keep: int
+    version: NotRequired[int]
 
 
 def db_path() -> Path:
@@ -32,14 +40,15 @@ def db_path() -> Path:
     return Path(url.removeprefix('sqlite:///')) if url else ROOT / 'sanierung.db'
 
 
-def load_config() -> dict:
+def load_config() -> BackupConfig:
     if not CONFIG_PATH.exists():
         raise ValueError('Backup-Ziel nicht konfiguriert. Zuerst: python3 backup_manager.py configure --folder /PFAD')
     data = json.loads(CONFIG_PATH.read_text(encoding='utf-8'))
     p = Path(data['folder']).expanduser()
     if not p.is_dir():
         raise ValueError(f'Backup-Ziel nicht erreichbar: {p}. Kein Ersatzordner verwendet.')
-    return {**data, 'folder': p}
+    # The stored file also carries keep and version; a missing keep still fails on use.
+    return cast(BackupConfig, {**data, 'folder': p})
 
 
 def configure(folder: str, keep: int = 30) -> Path:
@@ -63,7 +72,7 @@ def digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def source_files():
+def source_files() -> Iterator[tuple[Path, str]]:
     private = ROOT / 'private'
     if private.exists():
         for file in sorted(private.rglob('*')):
@@ -74,7 +83,7 @@ def source_files():
 
 
 def make_backup(folder: Path | None = None, *, keep: int | None = None) -> Path:
-    config = load_config() if folder is None else {'folder': folder, 'keep': 30}
+    config: BackupConfig = load_config() if folder is None else {'folder': folder, 'keep': 30}
     target_dir = config['folder']
     if not target_dir.is_dir():
         raise ValueError('Backup-Ziel ist nicht verfügbar. Sicherung abgebrochen.')
@@ -114,7 +123,7 @@ def make_backup(folder: Path | None = None, *, keep: int | None = None) -> Path:
     return dest
 
 
-def verify_backup(archive: Path) -> dict:
+def verify_backup(archive: Path) -> dict[str, Any]:
     with zipfile.ZipFile(archive) as z:
         if z.testzip() is not None:
             raise ValueError('Beschädigtes ZIP-Archiv.')
@@ -136,15 +145,15 @@ def verify_backup(archive: Path) -> dict:
             if len(raw) != props['bytes'] or digest(raw) != props['sha256']:
                 raise ValueError(f'Prüfsumme falsch: {name}')
         with tempfile.TemporaryDirectory() as td:
-            path = Path(td) / 'check.db'
-            path.write_bytes(z.read('sanierung.db'))
-            with sqlite3.connect(path) as db:
+            check = Path(td) / 'check.db'
+            check.write_bytes(z.read('sanierung.db'))
+            with sqlite3.connect(check) as db:
                 if db.execute('PRAGMA integrity_check').fetchone()[0] != 'ok':
                     raise ValueError('Datenbank im Archiv beschädigt.')
-        return manifest
+        return cast(dict[str, Any], manifest)
 
 
-def restore(archive: Path, *, yes: bool = False):
+def restore(archive: Path, *, yes: bool = False) -> Path:
     if not yes:
         raise ValueError('Wiederherstellung erfordert --yes. ProjectHouseBuilder zuvor beenden.')
     manifest = verify_backup(archive)
@@ -193,7 +202,7 @@ def restore(archive: Path, *, yes: bool = False):
     return rollback
 
 
-def main(argv=None):
+def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description='ProjectHouseBuilder SQLite Datensicherung')
     sub = p.add_subparsers(dest='action', required=True)
     cfg = sub.add_parser('configure', help='Backup-Ziel festlegen')
