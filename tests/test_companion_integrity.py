@@ -156,6 +156,39 @@ class CompanionIntegrityTest(unittest.TestCase):
         own=self.c.get('/api/calendar.ics').data.decode();foreign=self.c.get('/api/calendar.ics',headers=self.foreign).data.decode()
         self.assertEqual(own.count('BEGIN:VEVENT'),3);self.assertNotIn('SUMMARY:Arbeit',foreign)
 
+    def test_room_windows_and_doors_are_validated_against_the_walls_and_keep_the_geometry_revision(self):
+        geometry=dict(width=4000,height=3000,roomShape='rectangle')
+        window=dict(kind='window',wall=0,offset=500,width=1200,height=1350,label='Fenster Süd')
+        door=dict(kind='door',wall=3,offset=1000,width=885,height=None,label='')
+        room=self.record(kind='room',title='Wohnzimmer',data={'geometry':geometry})
+        path='/api/companion/records/'+str(room['id'])
+        saved=self.c.patch(path,json={'data':{'geometry':geometry,'openings':[window,door]}})
+        self.assertEqual(saved.status_code,200,saved.json)
+        record=saved.json['record'];self.assertEqual(record['data']['openings'],[window,door])
+        # Openings are separate from the floor plan, so tile plans based on the room stay current.
+        self.assertEqual(record['geometry_revision'],room['geometry_revision'])
+        invalid=[
+            [{**window,'wall':4}],                                   # wall 4 does not exist on a rectangle
+            [{**window,'offset':3000}],                              # 3000+1200 > 4000 mm
+            [{**window,'width':50}],                                 # narrower than 10 cm
+            [{**window,'height':20000}],
+            [{**window,'kind':'gate'}],
+            [{**window,'extra':1}],
+            [window,{**window,'offset':1500,'label':'Zweites'}],     # overlaps on wall A
+            [{**window,'wall':True}],
+            [window]*41,
+        ]
+        for openings in invalid:
+            response=self.c.patch(path,json={'data':{'geometry':geometry,'openings':openings}})
+            self.assertEqual(response.status_code,400,openings)
+        # Side by side on one wall and the same position on another wall are both fine.
+        neighbours=[window,{**window,'offset':1700},{**window,'wall':2}]
+        self.assertEqual(self.c.patch(path,json={'data':{'geometry':geometry,'openings':neighbours}}).status_code,200)
+        # A contour with fewer walls rejects openings on walls that no longer exist.
+        triangle=dict(width=4000,height=3000,roomShape='custom',contour=[{'x':0,'y':0},{'x':4000,'y':0},{'x':0,'y':3000}])
+        self.assertEqual(self.c.patch(path,json={'data':{'geometry':triangle,'openings':[door]}}).status_code,400)
+        stored={x['id']:x for x in self.c.get('/api/companion').json['records']}[room['id']]
+        self.assertEqual(stored['data']['openings'],neighbours);self.assertEqual(stored['data']['geometry'],geometry)
     def test_reusable_rooms_are_scoped_and_tile_snapshots_survive_edits_and_deletion(self):
         geometry=dict(width=4000,height=3000,roomShape='custom',contour=[{'x':0,'y':0},{'x':4000,'y':0},{'x':4000,'y':1500},{'x':2000,'y':1500},{'x':2000,'y':3000},{'x':0,'y':3000}])
         room=self.record(kind='room',title='Küche',data={'geometry':geometry})

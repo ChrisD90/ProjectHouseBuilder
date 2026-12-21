@@ -2,16 +2,18 @@ import ClipperLib from 'clipper-lib';
 
 export type Point = { x: number; y: number };
 
+/** Wall names A, B, …, Z, AA, … in contour order: wall i runs from point i to point i+1. */
+export function edgeName(index: number) {
+  let label = '';
+  for (let n = index + 1; n > 0; n = Math.floor((n - 1) / 26))
+    label = String.fromCharCode(65 + ((n - 1) % 26)) + label;
+  return label;
+}
 /** Wall lengths refer to the original room, before deducting the edge joint.
  * Arrange identifiers in four outer gutters, keeping short neighbouring edges readable. */
 export function roomEdgeLabels(room: Point[], width: number, height: number, margin: number) {
   const clockwise = signedArea(room) > 0;
-  const alphabet = (index: number) => {
-    let label = '';
-    for (let n = index + 1; n > 0; n = Math.floor((n - 1) / 26))
-      label = String.fromCharCode(65 + ((n - 1) % 26)) + label;
-    return label;
-  };
+  const alphabet = edgeName;
   const edges = room.map((a, i) => {
     const b = room[(i + 1) % room.length],
       dx = b.x - a.x,

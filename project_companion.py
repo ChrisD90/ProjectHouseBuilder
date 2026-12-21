@@ -17,7 +17,7 @@ from sqlalchemy import select, event
 from glossary_catalog import GLOSSARY, GLOSSARY_CATEGORIES, GLOSSARY_VERSION, validate_glossary_metadata
 from money_values import Money
 from multi_projects import current_project_id, ProjectSession
-from tile_plans import validate_contour, validate_room_geometry, validate_tile_products, validate_osb_settings
+from tile_plans import validate_contour, validate_room_geometry, validate_room_openings, validate_tile_products, validate_osb_settings
 import application
 from application import _contract_gross
 from chatgpt_local import chatgpt
@@ -177,7 +177,7 @@ def companion_save(ident=None):
         data=body.get('data',data_for(row))
         if not isinstance(data,dict) or len(json.dumps(data,allow_nan=False))>20000:raise ValueError('Ungültige Zusatzangaben.')
         if row.kind=='glossary':validate_glossary_metadata(data)
-        if row.kind=='room':validate_room_geometry(data.get('geometry'))
+        if row.kind=='room':validate_room_geometry(data.get('geometry'));validate_room_openings(data.get('openings'),data['geometry'])
         if row.kind in ('tile_plan','osb_plan'):
             data['tile_products'],images=validate_tile_products(data.get('tile_products',[]),lambda ident:db.session.get(ProjectDocument,ident))
             data['document_ids']=list(dict.fromkeys(document_ids(data)+images))

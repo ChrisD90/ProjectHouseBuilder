@@ -87,6 +87,54 @@ def validate_room_geometry(geometry):
     validate_contour(geometry.get('contour'), geometry['width'], geometry['height'])
 
 
+OPENING_KINDS = ('window', 'door')
+
+
+def room_walls(geometry):
+    """Wall lengths in mm, in contour order: wall i runs from point i to point i+1."""
+    points = geometry.get('contour') or [
+        {'x': 0, 'y': 0}, {'x': geometry['width'], 'y': 0},
+        {'x': geometry['width'], 'y': geometry['height']}, {'x': 0, 'y': geometry['height']}]
+    return [math.hypot(b['x']-a['x'], b['y']-a['y']) for a, b in zip(points, points[1:]+points[:1])]
+
+
+def validate_room_openings(openings, geometry):
+    """Windows and doors on the room walls. Sizes are in mm; offset counts from the wall start."""
+    if openings is None:
+        return
+    if not isinstance(openings, list) or len(openings) > 40:
+        raise ValueError('Ein Raum kann höchstens 40 Fenster und Türen haben.')
+    walls = room_walls(geometry)
+    placed = []
+    for number, item in enumerate(openings, 1):
+        name = 'Fenster/Tür ' + str(number)
+        if not isinstance(item, dict) or set(item) != {'kind', 'wall', 'offset', 'width', 'height', 'label'}:
+            raise ValueError('Ungültige Angaben für ' + name + '.')
+        if item['kind'] not in OPENING_KINDS:
+            raise ValueError('Unbekannte Art bei ' + name + '.')
+        if type(item['label']) is not str or len(item['label']) > 60:
+            raise ValueError('Die Bezeichnung bei ' + name + ' ist zu lang.')
+        wall = item['wall']
+        if type(wall) is not int or not 0 <= wall < len(walls):
+            raise ValueError(name + ' liegt an einer Wand, die es im Grundriss nicht gibt.')
+        for key in ('offset', 'width'):
+            value = item[key]
+            if type(value) not in (int, float) or not math.isfinite(value):
+                raise ValueError('Ungültige Maße bei ' + name + '.')
+        height = item['height']
+        if height is not None and (type(height) not in (int, float) or not math.isfinite(height) or not 100 <= height <= 10000):
+            raise ValueError('Die Höhe bei ' + name + ' muss zwischen 10 und 1.000 cm liegen.')
+        if item['width'] < 100:
+            raise ValueError('Die Breite bei ' + name + ' muss mindestens 10 cm betragen.')
+        if item['offset'] < 0 or item['offset'] + item['width'] > walls[wall] + .5:
+            raise ValueError(name + ' ragt über das Ende der Wand hinaus.')
+        placed.append((wall, item['offset'], item['offset'] + item['width'], name))
+    placed.sort()
+    for before, after in zip(placed, placed[1:]):
+        if before[0] == after[0] and after[1] < before[2] - .5:
+            raise ValueError(before[3] + ' und ' + after[3] + ' überschneiden sich.')
+
+
 def validate_contour(points, width, height):
     if points is None:
         return

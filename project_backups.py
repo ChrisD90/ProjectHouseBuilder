@@ -310,8 +310,8 @@ def load_rows(path, db, owner):
             from glossary_catalog import validate_glossary_metadata
             validate_glossary_metadata(data)
         if row['kind']=='room':
-            from tile_plans import validate_room_geometry
-            validate_room_geometry(data.get('geometry'))
+            from tile_plans import validate_room_geometry, validate_room_openings
+            validate_room_geometry(data.get('geometry'));validate_room_openings(data.get('openings'),data['geometry'])
         if row['kind'] in ('tile_plan','osb_plan') and data.get('room_id') is not None and (type(data['room_id'])is not int or data['room_id']not in room_ids):
             raise ValueError('Projektfremder oder fehlender Raum im Verlegeplan.')
         if row['kind'] in ('tile_plan','osb_plan'):

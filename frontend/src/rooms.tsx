@@ -26,6 +26,8 @@ import { SearchField, useDialogRouteCleanup } from './ui';
 import { useDirtyGuard } from './dirty-guard';
 import { RoomGeometry, RoomGeometryFields, roomGeometryOnly } from './room-geometry-fields';
 import { roomGeometry, roomEdgeLabels, svgPath } from './tile-geometry';
+import { openingErrors, openingSegment, type RoomOpening } from './room-openings';
+import { openingName, RoomOpeningsFields } from './room-openings-fields';
 import './tile-planner.css';
 import './rooms.css';
 
@@ -36,6 +38,7 @@ const fresh = () => ({
   location: '',
   body: '',
   geometry: { width: 4000, height: 3000, roomShape: 'rectangle' } as RoomGeometry,
+  openings: [] as RoomOpening[],
 });
 function inspect(geometry: RoomGeometry) {
   if (
@@ -49,7 +52,107 @@ function inspect(geometry: RoomGeometry) {
     throw Error('Raumbreite und -tiefe müssen zwischen 10 und 10.000 cm liegen.');
   return roomGeometry(geometry.width, geometry.height, 0, geometry.contour);
 }
-function RoomPreview({ geometry, compact = false }: { geometry: RoomGeometry; compact?: boolean }) {
+function OpeningMarks({
+  room,
+  openings,
+  margin,
+  compact,
+}: {
+  room: { x: number; y: number }[];
+  openings: RoomOpening[];
+  margin: number;
+  compact: boolean;
+}) {
+  const errors = openingErrors(openings, room);
+  return (
+    <g className="room-openings-plan">
+      {openings.map((item, index) => {
+        if (errors[index]) return null;
+        const { start, end, inward } = openingSegment(room, item);
+        const name = openingName(item, index),
+          wall = margin / 35;
+        const middle = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
+        const leaf = { x: start.x + inward.x * item.width, y: start.y + inward.y * item.width };
+        // Screen coordinates (y down): a positive cross product turns clockwise, sweep flag 1.
+        const sweep =
+          (leaf.x - start.x) * (end.y - start.y) - (leaf.y - start.y) * (end.x - start.x) > 0
+            ? 1
+            : 0;
+        const label = {
+          x: middle.x + inward.x * margin * 0.6,
+          y: middle.y + inward.y * margin * 0.6,
+        };
+        return (
+          <g key={index} data-opening={name}>
+            <title>{`${name} · ${item.label || (item.kind === 'door' ? 'Tür' : 'Fenster')} · ${(item.width / 10).toLocaleString('de-DE')} cm`}</title>
+            <line
+              x1={start.x}
+              y1={start.y}
+              x2={end.x}
+              y2={end.y}
+              stroke="#f4f6f1"
+              strokeWidth={wall * 3}
+            />
+            {item.kind === 'window' ? (
+              <line
+                x1={start.x}
+                y1={start.y}
+                x2={end.x}
+                y2={end.y}
+                stroke="#2f7fc1"
+                strokeWidth={wall * 2.2}
+              />
+            ) : (
+              <>
+                <line
+                  x1={start.x}
+                  y1={start.y}
+                  x2={leaf.x}
+                  y2={leaf.y}
+                  stroke="#9a5b2e"
+                  strokeWidth={wall * 2}
+                />
+                <path
+                  d={`M ${leaf.x} ${leaf.y} A ${item.width} ${item.width} 0 0 ${sweep} ${end.x} ${end.y}`}
+                  fill="none"
+                  stroke="#9a5b2e"
+                  strokeWidth={wall * 1.3}
+                  strokeDasharray={`${wall * 3} ${wall * 2}`}
+                />
+              </>
+            )}
+            {!compact && (
+              <text
+                x={label.x}
+                y={label.y}
+                textAnchor="middle"
+                dominantBaseline="central"
+                fill={item.kind === 'door' ? '#6e3d18' : '#1d5a8c'}
+                stroke="#f4f6f1"
+                strokeWidth="3"
+                vectorEffect="non-scaling-stroke"
+                paintOrder="stroke"
+                fontSize={margin * 0.2}
+                fontWeight="700"
+              >
+                {name}
+              </text>
+            )}
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+function RoomPreview({
+  geometry,
+  openings = [],
+  compact = false,
+}: {
+  geometry: RoomGeometry;
+  openings?: RoomOpening[];
+  compact?: boolean;
+}) {
   const [edge, setEdge] = useState('');
   try {
     const plan = inspect(geometry),
@@ -70,6 +173,7 @@ function RoomPreview({ geometry, compact = false }: { geometry: RoomGeometry; co
             stroke="#51685b"
             strokeWidth={margin / 35}
           />
+          <OpeningMarks room={plan.room} openings={openings} margin={margin} compact={compact} />
           {!compact &&
             walls.edges.map((w) => (
               <g key={w.id} pointerEvents="none">
@@ -198,6 +302,8 @@ export function Rooms() {
   const form = useForm({ initialValues: fresh() }),
     version = useRef(''),
     handled = useRef('');
+  // Drafts saved before windows and doors existed have no openings list.
+  const openings: RoomOpening[] = form.values.openings || [];
   useDirtyGuard(opened && form.isDirty());
   useDialogRouteCleanup(opened, ['record']);
   useEffect(() => {
@@ -214,6 +320,13 @@ export function Rooms() {
       return false;
     }
   }, [form.values.geometry]);
+  const openingsValid = useMemo(() => {
+    try {
+      return !openingErrors(openings, inspect(form.values.geometry).room).some(Boolean);
+    } catch {
+      return false;
+    }
+  }, [form.values.geometry, openings]);
   function route(value: number | null) {
     const next = new URLSearchParams(params);
     if (value) next.set('record', String(value));
@@ -234,6 +347,7 @@ export function Rooms() {
           location: row.location,
           body: row.body,
           geometry: roomGeometryOnly(row.data.geometry),
+          openings: ((row.data.openings || []) as RoomOpening[]).map((item) => ({ ...item })),
         }
       : fresh();
     loadForm(form, values);
@@ -258,7 +372,7 @@ export function Rooms() {
     (values) => form.setValues(values),
   );
   function save() {
-    if (!valid || !form.values.title.trim()) return;
+    if (!valid || !openingsValid || !form.values.title.trim()) return;
     return send({
       request: () =>
         api(
@@ -269,7 +383,11 @@ export function Rooms() {
             title: form.values.title.trim(),
             location: form.values.location,
             body: form.values.body,
-            data: { geometry: roomGeometryOnly(form.values.geometry), document_ids: [] },
+            data: {
+              geometry: roomGeometryOnly(form.values.geometry),
+              openings,
+              document_ids: [],
+            },
           },
           false,
           version.current ? { 'If-Match': version.current } : {},
@@ -357,7 +475,7 @@ export function Rooms() {
                     {area}
                   </Text>
                 </Group>
-                <RoomPreview geometry={row.data.geometry} compact />
+                <RoomPreview geometry={row.data.geometry} openings={row.data.openings} compact />
                 <Text size="xs" c="dimmed" lineClamp={1}>
                   {row.location || 'Ohne Etage / Lage'}
                 </Text>
@@ -407,8 +525,14 @@ export function Rooms() {
               showPoints={showPoints}
               setShowPoints={setShowPoints}
             />
-            <RoomPreview geometry={form.values.geometry} />
+            <RoomPreview geometry={form.values.geometry} openings={openings} />
           </div>
+          <RoomOpeningsFields
+            geometry={form.values.geometry}
+            value={openings}
+            onChange={(next) => form.setFieldValue('openings', next)}
+            busy={busy}
+          />
           <Textarea
             label="Notizen (optional)"
             maxLength={10000}
@@ -453,7 +577,9 @@ export function Rooms() {
               )}
               <Button
                 loading={busy}
-                disabled={!valid || !form.values.title.trim() || (!!id && !form.isDirty())}
+                disabled={
+                  !valid || !openingsValid || !form.values.title.trim() || (!!id && !form.isDirty())
+                }
                 onClick={() => void save()}
               >
                 Speichern

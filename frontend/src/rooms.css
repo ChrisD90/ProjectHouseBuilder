@@ -13,3 +13,37 @@
 .room-point-marker {
   cursor: help;
 }
+.room-openings {
+  min-width: 0;
+}
+.room-opening-row {
+  display: grid;
+  grid-template-columns:
+    28px minmax(100px, 0.8fr) minmax(170px, 1.4fr) repeat(3, minmax(80px, 0.7fr))
+    minmax(120px, 1.2fr) 28px;
+  gap: 6px;
+  align-items: end;
+}
+.room-opening-name {
+  padding-bottom: 8px;
+}
+.room-opening-row > .mantine-ActionIcon-root {
+  margin-bottom: 4px;
+}
+.room-opening-error {
+  grid-column: 2 / -1;
+}
+@media (max-width: 860px) {
+  .room-opening-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding-top: 8px;
+    border-top: 1px solid var(--mantine-color-default-border);
+  }
+  .room-opening-name {
+    grid-column: 1 / -1;
+    padding-bottom: 0;
+  }
+  .room-opening-error {
+    grid-column: 1 / -1;
+  }
+}

@@ -568,3 +568,19 @@ Rules:
   `POST /api/photos/bulk`, so all changes are stored in one transaction. Links to objects that
   no longer exist are not offered and stay untouched.
 
+
+## Windows and doors in rooms (December 2026)
+
+- The room dialog has a "Fenster & Türen" section. Each window or door has its own wall,
+  distance from the wall start (the wall's first point, wall A starts at P1), width, optional
+  height and label. New entries are centred on the longest wall that still has room.
+- The floor plan draws windows as blue segments and doors with leaf and swing into the room,
+  labelled F1, T2, … in list order.
+- Stored as `data.openings` next to `data.geometry` (sizes in mm). The geometry and its
+  `geometry_revision` stay unchanged, so tile and OSB plans based on a room do not count as
+  outdated when only windows or doors change.
+- The server checks every save and every backup restore (`tile_plans.validate_room_openings`):
+  at most 40 entries, the wall must exist, width at least 10 cm, the opening must fit on the
+  wall, height 10–1,000 cm or empty, label up to 60 characters, and openings on the same wall
+  must not overlap. The dialog shows the same checks per row and blocks saving until they pass.
+  If the contour later loses a wall, the affected entries are marked and must be moved.
