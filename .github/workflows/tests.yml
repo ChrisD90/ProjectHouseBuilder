@@ -33,13 +33,7 @@ jobs:
           npm --prefix frontend run build
       - name: Check JavaScript syntax
         run: |
-          node --check static/request.js
-          node --check static/app-state.js
-          node --check static/presentation.js
-          node --check static/offer-dates.js
-          node --check static/pdf-preview.js
           node --check static/sw.js
-          node tests/workspace_state_model.cjs
   browser:
     runs-on: ubuntu-latest
     steps:

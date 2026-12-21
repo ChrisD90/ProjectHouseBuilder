@@ -1,4 +1,5 @@
 // Pure projections over the financing API. No writes, no inferred fund allocation.
+import { fitWidth } from './runtime/pdf-preview';
 import { projectID } from './project-context';
 
 export type Balance = Record<string, number>;
@@ -138,7 +139,7 @@ export function fileLink(url: string, filename = '') {
   const pdf = /\.pdf$/i.test(filename);
   const link =
     url + (url.includes('?') ? '&' : '?') + 'project_id=' + projectID + (pdf ? '&inline=1' : '');
-  return pdf ? (globalThis as any).PHBPDF?.fitWidth?.(link) || link : link;
+  return pdf ? fitWidth(link) : link;
 }
 
 export type HistoryRow = {

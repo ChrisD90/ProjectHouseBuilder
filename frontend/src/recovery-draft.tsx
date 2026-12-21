@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Checkbox, Group, Text } from '@mantine/core';
 import { projectID } from './project-context';
+import { recoveryStore } from './runtime/recovery-store';
 
 type Values = Record<string, any>;
-const store = () => (window as any).PHBState;
+const store = () => recoveryStore;
 export function useRecoveryDraft(
   key: string,
   values: Values,

@@ -18,7 +18,7 @@ import { ActionCount } from './ui';
 import { api, ErrorBox, type Row } from './core';
 import { projectID } from './project-context';
 import { displayDate, useDisplaySettings } from './presentation';
-import '../../static/offer-dates.js';
+import { expiringOffers } from './runtime/offer-dates';
 
 export function ExpiringOffers() {
   const [opened, setOpened] = useState(false);
@@ -30,7 +30,7 @@ export function ExpiringOffers() {
     staleTime: 30000,
     refetchInterval: 60000,
   });
-  const rows: Row[] = (window as any).PHBOfferDates.expiring(query.data?.offers || []);
+  const rows: Row[] = expiringOffers<Row & { id: number }>(query.data?.offers || []);
   if (!rows.length && !opened && !query.isError) return null;
   return (
     <>

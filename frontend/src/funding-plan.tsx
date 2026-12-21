@@ -1,3 +1,4 @@
+import { acknowledge, versionOf } from './runtime/request';
 import { useAsyncAction } from './use-async-action';
 import { loadForm } from './use-record-editor';
 import { AmountInput } from './form-fields';
@@ -281,10 +282,9 @@ export function FundingPlanDialog({
       const choice = (window as any).PHBReactBridge.ai.selection();
       // The check stores its report on this plan. Remember the editor's token so the
       // report, our own change, does not later read as a conflicting edit.
-      const requests = (window as any).PHBRequests,
-        resource = '/api/funding/' + current.id,
+      const resource = '/api/funding/' + current.id,
         editors = [editorRoot.current, editorRoot.current?.closest('[role="dialog"]')],
-        before = editors.map((node) => requests?.version(node, resource));
+        before = editors.map((node) => (node ? versionOf(node, resource) : undefined));
       const result = await runAIAction(
         'funding_check',
         {
@@ -306,7 +306,7 @@ export function FundingPlanDialog({
       setSaved(result);
       setStep(2);
       await query.refetch();
-      editors.forEach((node, index) => requests?.acknowledge(node, resource, before[index]));
+      editors.forEach((node, index) => node && acknowledge(node, resource, before[index]));
       void cache.invalidateQueries({ queryKey: ['energy'] });
     });
   }

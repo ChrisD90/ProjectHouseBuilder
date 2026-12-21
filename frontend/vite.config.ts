@@ -7,7 +7,11 @@ export default defineConfig(({ command }) => ({
     outDir: '../static/react',
     emptyOutDir: true,
     rollupOptions: {
+      // The print pages rendered by the server load print.js under a stable name.
+      input: { main: 'index.html', print: 'src/runtime/print.ts' },
       output: {
+        entryFileNames: (chunk) =>
+          chunk.name === 'print' ? 'print.js' : 'assets/[name]-[hash].js',
         // Libraries change rarely; separate chunks stay cached across app updates.
         manualChunks(id: string) {
           if (!id.includes('node_modules')) return undefined;

@@ -1,3 +1,4 @@
+import { acknowledge, snapshot as rememberVersions, versionOf } from './runtime/request';
 import {
   Accordion,
   ActionIcon,
@@ -103,9 +104,7 @@ export function OfferDetail({ id }: { id: number }) {
     baseline = useRef<Record<string, unknown> | null>(null),
     source = useRef<'gross' | 'net'>('gross');
   const snapshot = () =>
-    formNode.current &&
-    baseline.current &&
-    (window as any).PHBRequests?.snapshot(formNode.current, baseline.current);
+    formNode.current && baseline.current && rememberVersions(formNode.current, baseline.current);
   const attachForm = useCallback((node: HTMLFormElement | null) => {
     formNode.current = node;
     snapshot();
@@ -150,10 +149,9 @@ export function OfferDetail({ id }: { id: number }) {
   /** Own writes from the side dialogs advance the form's version token, not its fields. */
   async function sideWrite(write: () => Promise<unknown>) {
     const path = '/api/offers/' + id,
-      requests = (window as any).PHBRequests,
-      previous = formNode.current && requests?.version(formNode.current, path);
+      previous = formNode.current ? versionOf(formNode.current, path) : undefined;
     await write();
-    if (formNode.current) requests?.acknowledge(formNode.current, path, previous);
+    if (formNode.current) acknowledge(formNode.current, path, previous);
     await list.refetch();
   }
   function save() {

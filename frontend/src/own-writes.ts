@@ -1,4 +1,5 @@
 import { useCallback, useRef } from 'react';
+import { acknowledge, versionOf } from './runtime/request';
 
 /**
  * Several writes to one record from the same open dialog.
@@ -11,12 +12,11 @@ import { useCallback, useRef } from 'react';
 export function useOwnWrites<T extends HTMLElement = HTMLDivElement>() {
   const root = useRef<T>(null);
   const write = useCallback(async <R>(resource: string, request: () => Promise<R>): Promise<R> => {
-    const requests = (window as any).PHBRequests;
     const dialog = root.current?.closest('[role="dialog"]');
     const nodes = dialog ? [dialog, ...dialog.querySelectorAll('form')] : [];
-    const before = nodes.map((node) => requests?.version(node, resource));
+    const before = nodes.map((node) => versionOf(node, resource));
     const result = await request();
-    nodes.forEach((node, index) => requests?.acknowledge(node, resource, before[index]));
+    nodes.forEach((node, index) => acknowledge(node, resource, before[index]));
     return result;
   }, []);
   return { root, write };

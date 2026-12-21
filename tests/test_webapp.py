@@ -94,7 +94,7 @@ class DirectAccessTest(unittest.TestCase):
             client=app.test_client()
             self.assertEqual(client.get('/api/project').status_code,200)
             self.assertEqual(client.get('/').status_code,200)
-            self.assertEqual(client.get('/static/request.js').status_code,200)
+            self.assertEqual(client.get('/static/sw.js').status_code,200)
             self.assertEqual(client.get('/login').status_code,404)
             self.assertEqual(client.post('/logout').status_code,404)
     def test_foreign_origin_mutations_are_still_rejected(self):

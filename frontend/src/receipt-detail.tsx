@@ -1,3 +1,4 @@
+import { snapshot as rememberVersions } from './runtime/request';
 import {
   Accordion,
   ActionIcon,
@@ -90,9 +91,7 @@ export function ReceiptDetail({ id }: { id: number }) {
   const formNode = useRef<HTMLFormElement | null>(null),
     baseline = useRef<Record<string, unknown> | null>(null);
   const snapshot = () =>
-    formNode.current &&
-    baseline.current &&
-    (window as any).PHBRequests?.snapshot(formNode.current, baseline.current);
+    formNode.current && baseline.current && rememberVersions(formNode.current, baseline.current);
   const attachForm = useCallback((node: HTMLFormElement | null) => {
     formNode.current = node;
     snapshot();

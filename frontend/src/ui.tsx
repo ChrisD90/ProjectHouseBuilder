@@ -1,3 +1,4 @@
+import { fitWidth } from './runtime/pdf-preview';
 import type { BadgeProps, TextInputProps, TextProps, SelectProps } from '@mantine/core';
 import { Badge, Button, Group, Text, Select, TextInput, UnstyledButton } from '@mantine/core';
 import { IconSearch, IconFilter } from '@tabler/icons-react';
@@ -126,11 +127,7 @@ export function DocumentPreview({
 }) {
   return (
     <aside className="phb-document-preview" aria-label={title}>
-      {image ? (
-        <img src={url} alt={title} />
-      ) : (
-        <iframe src={(window as any).PHBPDF?.fitWidth(url) || url} title={title} />
-      )}
+      {image ? <img src={url} alt={title} /> : <iframe src={fitWidth(url)} title={title} />}
     </aside>
   );
 }

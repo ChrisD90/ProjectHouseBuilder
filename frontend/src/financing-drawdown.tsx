@@ -1,3 +1,4 @@
+import { fitWidth } from './runtime/pdf-preview';
 import {
   Alert,
   Button,
@@ -479,7 +480,7 @@ function DraftReview({
             title="PDF-Vorschau des Mittelabrufs"
             src={(() => {
               const url = draft.preview_url + '?project_id=' + projectID + '&v=' + stamp;
-              return (window as any).PHBPDF?.fitWidth(url) || url;
+              return fitWidth(url);
             })()}
             style={{ width: '100%', minHeight: '70vh', border: 0 }}
           />

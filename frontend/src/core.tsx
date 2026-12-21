@@ -1,3 +1,4 @@
+import { snapshot } from './runtime/request';
 import { RecoveryNotice, SaveStatus, type RecoveryDraft } from './recovery-draft';
 import { SourcePhotos, type PhotoSource } from './photos';
 import { usePhotoOverlay } from './photo-context';
@@ -183,8 +184,7 @@ export function Editor({
     [hasActions],
   );
   React.useEffect(() => {
-    if (opened && !dirty)
-      (window as any).PHBRequests?.snapshot(fieldset.current?.closest('[role=dialog]'), original);
+    if (opened && !dirty) snapshot(fieldset.current?.closest('[role=dialog]'), original);
   }, [opened, JSON.stringify(original), snapshotRevision, header]);
   return (
     <Modal

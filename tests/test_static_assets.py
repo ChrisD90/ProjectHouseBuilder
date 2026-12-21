@@ -14,6 +14,18 @@ class StaticAssetTests(unittest.TestCase):
         for removed in ('app.js', 'shell.js', 'ui.js', 'embed.js', 'phb-workflow.js'):
             self.assertFalse((STATIC / removed).exists(), removed)
 
+    def test_only_the_retired_service_worker_is_plain_javascript(self):
+        # Browser code is TypeScript in frontend/src and reaches static/ only through the build.
+        self.assertEqual([path.name for path in STATIC.glob('*.js')], ['sw.js'])
+
+    def test_print_pages_load_the_built_display_script(self):
+        companion = (ROOT / 'project_companion.py').read_text()
+        self.assertEqual(companion.count('<script type="module" src="/static/react/print.js">'), 2)
+        self.assertNotIn('/static/presentation.js', companion)
+        self.assertTrue((STATIC / 'react' / 'print.js').is_file())
+        config = (ROOT / 'frontend' / 'vite.config.ts').read_text()
+        self.assertIn("print: 'src/runtime/print.ts'", config)
+
     def test_react_index_has_no_remote_dependencies(self):
         html = (STATIC / 'react' / 'index.html').read_text()
         self.assertNotRegex(html, r'<script[^>]*src="https?://')

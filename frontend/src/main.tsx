@@ -1,4 +1,8 @@
 import { useDisplaySettings } from './presentation';
+import { installDisplay } from './runtime/display';
+import { installPdfPreview } from './runtime/pdf-preview';
+import { installDataChanges } from './runtime/recovery-store';
+import { installRequests } from './runtime/request';
 import { MantineProvider } from '@mantine/core';
 import { cssVariablesResolver, theme } from './theme';
 import '@mantine/core/styles.css';
@@ -10,10 +14,7 @@ import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, RouterProvider } from 'react-router-dom';
 import '../../static/components.css';
 import '../../static/palette.css';
-import '../../static/app-state.js';
-import '../../static/request.js';
 import { DataSync } from './data-sync';
-import '../../static/pdf-preview.js';
 import { DialogProvider } from './core';
 import { workspaceBase } from './project-context';
 import { ProjectDashboard } from './projects';
@@ -22,6 +23,10 @@ import './page-styles';
 import './style.css';
 import '../../static/page-headers.css';
 import '../../static/ui-density.css';
+installRequests();
+installDataChanges();
+installDisplay();
+installPdfPreview();
 const client = new QueryClient({
   defaultOptions: {
     queries: { staleTime: 20000, refetchOnWindowFocus: false, retry: 1 },
