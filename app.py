@@ -103,13 +103,15 @@ DATABASE_URL = os.environ.get('DATABASE_URL', 'sqlite:///' + str(ROOT / 'sanieru
 if DATABASE_URL.startswith('postgres://'):
     DATABASE_URL = DATABASE_URL.replace('postgres://', 'postgresql://', 1)
 app.config.update(SQLALCHEMY_DATABASE_URI=DATABASE_URL, SQLALCHEMY_TRACK_MODIFICATIONS=False, JSON_AS_ASCII=False)
-db = SQLAlchemy(app, model_class=ProjectModel, session_options={"class_":ProjectSession})
+from database import db
+db.init_app(app)
 app.config['MAX_CONTENT_LENGTH'] = None  # Lokale Dokumentuploads ohne feste Dateigrößengrenze
 DOCUMENT_ROOT = ROOT / 'private' / 'documents'
 DOCUMENT_EXTENSIONS = {'.pdf', '.docx', '.xlsx', '.jpg', '.jpeg', '.png', '.txt'}
 
-from domain_models import define_models
-globals().update(define_models(db))
+from domain_models import (Project, Setting, Category, BuildPhase, Task, Dependency, ScheduleHistory,
+    ImportJob, ProjectDocument, ProjectDocumentVersion, Trade, Contractor, CostItem, BudgetLine, Funding,
+    Document, Receipt, Offer, OrderAcceptance, OfferVersion, OfferSection, OfferPosition)
 
 
 def category_names():
