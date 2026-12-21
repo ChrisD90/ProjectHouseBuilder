@@ -401,6 +401,15 @@ reports about 190 findings (mostly missing annotations for empty dicts and lists
 - The Python suite passes on `main` (652 tests) and on this branch (663 tests, with the
   added API tests) since the test fixes from `main` were merged.
 - One request returns 404 on every page load, also on `main`.
+- **Fixed: document inbox timed out on network and cloud folders (bug from `main`).** A scan
+  hashes every file in the watched folder, and one `OSError` aborted the whole scan with
+  "Ordner konnte nicht vollständig geprüft werden: [Errno 60] Operation timed out". On macOS
+  this happens with network shares and with iCloud Drive files that are only in the cloud.
+  An unreadable file is now skipped: the other files are still found, an item that is already
+  listed keeps its state, and the inbox shows which files are retried on the next scan.
+  Cloud placeholders (`SF_DATALESS`) are not read, so the scan never starts a download.
+  A timeout of the folder itself gets a readable message. Every file is still read in full,
+  so a content change with the same size and timestamp is still detected.
 - **Resolved: service worker.** Only the classic templates registered `sw.js`; the React app
   never did and has no manifest link (also on `main`). With the classic pages gone, `sw.js` is a
   retired worker that deletes its caches and unregisters itself in browsers that still have it.
@@ -546,4 +555,16 @@ Rules:
   are typed `Any` in `features.py`.
 - mypy does not look into unannotated function bodies. After moving code, run
   `python -m pyflakes` on the changed modules to catch undefined names.
+
+## Photo library layout (December 2026)
+
+- The library page follows the other collection pages: page header with the actions, a
+  toolbar with search, tag filter and the shared sort control (no field captions), and the
+  grid in its own scroll region that uses the remaining screen height. The format hint is only
+  in the upload dialog. At 1440 × 900 three full rows are visible instead of two.
+- Photo details show the links grouped by type (offers, receipts, rooms, …). The
+  "Verknüpfen" button at the top right opens a dialog with one multi-select per type,
+  preselected with the current links. Saving sends only the differences through
+  `POST /api/photos/bulk`, so all changes are stored in one transaction. Links to objects that
+  no longer exist are not offered and stay untouched.
 

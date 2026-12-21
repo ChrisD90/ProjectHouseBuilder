@@ -24,9 +24,29 @@
 }
 .photo-scroll {
   max-height: 65vh;
-  overflow: auto;
-  scrollbar-width: thin;
-  padding: 2px;
+}
+/* The library page gives the grid the remaining screen height instead of a fixed share. */
+.photo-scroll-page {
+  max-height: max(360px, calc(100dvh / var(--phb-ui-zoom, 1) - var(--photo-scroll-offset, 330px)));
+}
+.photo-link-overview {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.photo-link-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.photo-link-target {
+  min-width: 0;
+  flex: 1;
+  border-radius: 4px;
+  padding: 2px 4px;
+}
+.photo-link-target:hover:not(:disabled) {
+  background: var(--mantine-color-default-hover);
 }
 .photo-card {
   min-width: 0;
@@ -54,9 +74,14 @@
   left: 8px;
   pointer-events: none;
 }
+.photo-card-title {
+  padding: 6px 8px 0;
+}
 .photo-card-footer {
   padding: 0 8px 8px;
-  min-height: 60px;
+}
+.photo-card-tags {
+  overflow: hidden;
 }
 .photo-detail {
   display: grid;

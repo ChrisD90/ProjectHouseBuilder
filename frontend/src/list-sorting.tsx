@@ -1,4 +1,4 @@
-import { Select } from '@mantine/core';
+import { Select, type ComboboxProps } from '@mantine/core';
 import { IconArrowsSort } from '@tabler/icons-react';
 
 export const basicSortOptions = [
@@ -23,11 +23,14 @@ export function SortSelect({
   onChange,
   extra = [],
   defaultLabel,
+  comboboxProps,
 }: {
   value: string;
   onChange: (value: string) => void;
   extra?: { value: string; label: string }[];
   defaultLabel?: string;
+  /** Needed inside dialogs, whose layer would otherwise cover the dropdown. */
+  comboboxProps?: ComboboxProps;
 }) {
   return (
     <Select
@@ -39,6 +42,7 @@ export function SortSelect({
       value={value}
       onChange={(v) => onChange(v || (defaultLabel ? 'default' : 'newest'))}
       allowDeselect={false}
+      comboboxProps={comboboxProps}
       w={210}
       maw="100%"
       data={[

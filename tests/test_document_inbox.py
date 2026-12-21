@@ -1,5 +1,6 @@
 """Watched folders discover safely, isolate projects and dispatch into existing imports."""
 import os
+import errno
 import io
 import tempfile
 import time
@@ -78,6 +79,38 @@ class DocumentInboxTest(unittest.TestCase):
         moved=self.root/'moved';self.folder.rename(moved)
         self.client.post('/api/document-inbox/scan');self.assertIn('Ordner',self.status()['config']['error'])
         self.assertEqual(self.status()['count'],3)
+
+    def test_unreadable_file_does_not_abort_the_scan_and_keeps_its_previous_state(self):
+        self.file('kept.pdf',b'%PDF-1.4\nkept');self.configure();self.assertEqual(self.status()['count'],1)
+        self.file('new.pdf',b'%PDF-1.4\nnew')
+        import document_inbox
+        original=document_inbox.read_file
+        def slow(root,filename,expected=None):
+            if filename=='kept.pdf':raise TimeoutError(errno.ETIMEDOUT,'Operation timed out')
+            return original(root,filename,expected)
+        with patch('document_inbox.read_file',side_effect=slow):self.client.post('/api/document-inbox/scan')
+        state=self.status();self.assertEqual(sorted(row['filename'] for row in state['items']),['kept.pdf','new.pdf'])
+        self.assertIn('Zeitüberschreitung',state['config']['error']);self.assertIn('kept.pdf',state['config']['error'])
+        self.client.post('/api/document-inbox/scan');self.assertEqual(self.status()['config']['error'],'');self.assertEqual(self.status()['count'],2)
+
+    def test_folder_timeout_reports_a_readable_error_and_keeps_items(self):
+        self.file();self.configure();self.assertEqual(self.status()['count'],1)
+        with patch('document_inbox.root_path',side_effect=TimeoutError(errno.ETIMEDOUT,'Operation timed out')):
+            self.client.post('/api/document-inbox/scan')
+        state=self.status();self.assertIn('Zeitüberschreitung',state['config']['error']);self.assertEqual(state['count'],1)
+
+    def test_cloud_placeholder_is_not_downloaded_during_the_scan(self):
+        import document_inbox
+        self.configure()
+        entry=type('Entry',(),{'name':'cloud.pdf','is_file':lambda self,follow_symlinks=True:True,
+            'stat':lambda self,follow_symlinks=True:type('Info',(),{'st_size':10,'st_mtime':0,'st_mtime_ns':0,'st_flags':document_inbox.SF_DATALESS})()})()
+        class Listing:
+            def __enter__(self):return iter([entry])
+            def __exit__(self,*args):return False
+        with patch('document_inbox.root_path',return_value=self.folder),patch('document_inbox.os.scandir',return_value=Listing()),patch('document_inbox.read_file') as read:
+            self.client.post('/api/document-inbox/scan')
+        read.assert_not_called();state=self.status()
+        self.assertEqual(state['count'],0);self.assertIn('cloud.pdf',state['config']['error']);self.assertIn('Cloud',state['config']['error'])
 
     def test_project_scope_preview_ignored_and_same_content_in_another_project(self):
         path=self.file();self.configure();own=self.status()['items'][0]

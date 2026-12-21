@@ -2,7 +2,7 @@ import { refreshAfterMutation } from './data-sync';
 import { useAsyncAction } from './use-async-action';
 import { loadForm } from './use-record-editor';
 import { PhotoBulk } from './photo-bulk';
-import { PhotoUpload, usePhotoFormats } from './photo-upload';
+import { PhotoUpload } from './photo-upload';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from '@mantine/form';
@@ -17,7 +17,6 @@ import {
   Modal,
   MultiSelect,
   Paper,
-  Select,
   SimpleGrid,
   Stack,
   TagsInput,
@@ -32,9 +31,7 @@ import {
   IconDownload,
   IconLink,
   IconPhoto,
-  IconSearch,
   IconFilter,
-  IconArrowsSort,
   IconPlus,
   IconTag,
   IconTrash,
@@ -44,9 +41,13 @@ import { useNavigate } from 'react-router-dom';
 import { api, ErrorBox, type Row, useConfirm, useConfirmVisible } from './core';
 import { useDirtyGuard } from './dirty-guard';
 import { PageHeader } from './page-layout';
+import { SortSelect } from './list-sorting';
+import { FilterSummary, SearchField } from './ui';
 import { projectID, projectURL } from './project-context';
 import { displayDate } from './presentation';
 import { PhotoOverlayContext } from './photo-context';
+import { groupTargets, shortLabel, type LinkTarget } from './photo-link-groups';
+import { PhotoLinkDialog } from './photo-links';
 import './photos.css';
 export type PhotoSource = { type: string; id: number };
 type PhotoView = PhotoSource & { photoId?: number; chronology?: boolean };
@@ -229,7 +230,7 @@ export function PhotoProvider({ children }: { children: ReactNode }) {
             key={source.type + ':' + source.id}
             source={source}
             initialPhotoId={source.photoId}
-            initialSort={source.chronology ? 'taken_new' : 'new'}
+            initialSort={source.chronology ? 'taken_new' : 'newest'}
             onLayerChange={setInner}
           />
           <Group justify="flex-end" mt="md">
@@ -245,10 +246,6 @@ export function PhotoProvider({ children }: { children: ReactNode }) {
 export function PhotosPage() {
   return (
     <div className="page">
-      <PageHeader
-        title="Fotobibliothek"
-        description="Gemeinsame Fotos, freie Tags und Verknüpfungen im Projekt."
-      />
       <PhotoCollection />
     </div>
   );
@@ -256,7 +253,7 @@ export function PhotosPage() {
 function PhotoCollection({
   source,
   initialPhotoId,
-  initialSort = 'new',
+  initialSort = 'newest',
   onLayerChange,
 }: {
   source?: PhotoSource;
@@ -266,7 +263,7 @@ function PhotoCollection({
 }) {
   const [search, setSearch] = useState(''),
     [tagIds, setTagIds] = useState<string[]>([]),
-    [sort, setSort] = useState<string | null>(initialSort),
+    [sort, setSort] = useState<string>(initialSort),
     [uploadOpen, setUploadOpen] = useState(false),
     [uploadSummary, setUploadSummary] = useState<Row | null>(null),
     [pick, setPick] = useState(false),
@@ -276,7 +273,6 @@ function PhotoCollection({
     [selected, setSelected] = useState<number[]>([]),
     [detail, setDetail] = useState<number | null>(initialPhotoId || null),
     [manageTags, setManageTags] = useState(false);
-  const formats = usePhotoFormats();
   const query = usePhotos(pick ? undefined : source),
     tags = useTags(),
     changed = usePhotoChanges();
@@ -308,9 +304,11 @@ function PhotoCollection({
                 a.id - b.id
               : sort === 'az'
                 ? a.title.localeCompare(b.title, 'de')
-                : sort === 'old'
-                  ? a.created_at.localeCompare(b.created_at)
-                  : b.created_at.localeCompare(a.created_at),
+                : sort === 'za'
+                  ? b.title.localeCompare(a.title, 'de')
+                  : sort === 'oldest'
+                    ? a.created_at.localeCompare(b.created_at)
+                    : b.created_at.localeCompare(a.created_at),
         ),
     [query.data?.photos, search, tagIds, sort],
   );
@@ -334,68 +332,77 @@ function PhotoCollection({
   const selecting = pick || bulkMode;
   const visibleIds = new Set(rows.map((row) => row.id));
   const visibleSelection = selected.filter((id) => visibleIds.has(id));
+  const actions = (
+    <>
+      {!pick && (
+        <Button
+          variant="default"
+          disabled={busy}
+          onClick={() => {
+            setBulkMode(!bulkMode);
+            setSelected([]);
+          }}
+        >
+          {bulkMode ? 'Auswahl beenden' : 'Mehrere auswählen'}
+        </Button>
+      )}
+      <Button
+        variant="default"
+        leftSection={<IconTag size={15} />}
+        disabled={busy}
+        onClick={() => setManageTags(true)}
+      >
+        Tags verwalten
+      </Button>
+      {source && (
+        <Button
+          variant="default"
+          disabled={busy}
+          leftSection={<IconLink size={15} />}
+          onClick={() => {
+            setPick(!pick);
+            setBulkMode(false);
+            setBulkIds(null);
+            setSelected([]);
+          }}
+        >
+          {pick ? 'Zurück zu verknüpften Fotos' : 'Aus Bibliothek hinzufügen'}
+        </Button>
+      )}
+      <Button
+        onClick={() => setUploadOpen(true)}
+        disabled={busy}
+        leftSection={<IconPlus size={15} />}
+      >
+        Fotos hochladen
+      </Button>
+    </>
+  );
+  const filterCount = Number(!!search.trim()) + Number(tagIds.length > 0);
   return (
-    <Stack gap="sm">
-      <Group justify="space-between">
-        <Text size="sm" c="dimmed">
-          {source
-            ? 'Fotos werden verknüpft, nicht kopiert. Das Lösen hier verändert keine anderen Zuordnungen.'
-            : 'Ein Foto kann mehreren Einträgen zugeordnet sein. Tags dienen ausschließlich der Suche.'}
-        </Text>
-        <Group gap={6}>
-          {!pick && (
-            <Button
-              variant="default"
-              disabled={busy}
-              onClick={() => {
-                setBulkMode(!bulkMode);
-                setSelected([]);
-              }}
-            >
-              {bulkMode ? 'Auswahl beenden' : 'Mehrere auswählen'}
-            </Button>
-          )}
-          <Button
-            variant="default"
-            size="compact-sm"
-            leftSection={<IconTag size={15} />}
-            disabled={busy}
-            onClick={() => setManageTags(true)}
-          >
-            Tags verwalten
-          </Button>
-          {source && (
-            <Button
-              variant="default"
-              disabled={busy}
-              leftSection={<IconLink size={15} />}
-              onClick={() => {
-                setPick(!pick);
-                setBulkMode(false);
-                setBulkIds(null);
-                setSelected([]);
-              }}
-            >
-              {pick ? 'Zurück zu verknüpften Fotos' : 'Aus Bibliothek hinzufügen'}
-            </Button>
-          )}
-          <Button
-            onClick={() => setUploadOpen(true)}
-            disabled={busy}
-            leftSection={<IconPlus size={15} />}
-          >
-            Fotos hochladen
-          </Button>
+    <>
+      {source ? (
+        <Group justify="space-between" mb="sm">
+          <Text size="sm" c="dimmed">
+            Fotos werden verknüpft, nicht kopiert. Das Lösen hier verändert keine anderen
+            Zuordnungen.
+          </Text>
+          <Group gap={6}>{actions}</Group>
         </Group>
-      </Group>
-      <Paper withBorder p="sm">
+      ) : (
+        <PageHeader
+          title="Fotobibliothek"
+          description="Gemeinsame Fotos, freie Tags und Verknüpfungen im Projekt."
+        >
+          {actions}
+        </PageHeader>
+      )}
+      <Paper withBorder p="md" mb={source ? 'sm' : 'lg'} className="collection-toolbar">
         <Group align="end" gap="sm">
-          <TextInput
+          <SearchField
             className="photo-search"
-            leftSection={<IconSearch size={17} />}
-            leftSectionPointerEvents="none"
-            label="Fotos suchen"
-            placeholder="Titel, Beschreibung oder Tag"
+            aria-label="Fotos suchen"
+            placeholder="Fotos suchen: Titel, Beschreibung oder Tag"
             value={search}
             onChange={(e) => {
               setSearch(e.currentTarget.value);
@@ -405,10 +412,10 @@ function PhotoCollection({
           <MultiSelect
             comboboxProps={{ zIndex: 480, withinPortal: true }}
             className="photo-tag-filter"
-            leftSection={<IconFilter size={17} />}
+            aria-label="Tags"
+            leftSection={<IconFilter size={17} aria-hidden="true" />}
             leftSectionPointerEvents="none"
-            label="Tags"
-            placeholder="Alle Tags"
+            placeholder={tagIds.length ? undefined : 'Alle Tags'}
             searchable
             clearable
             data={(tags.data?.tags || []).map((t: Row) => ({ value: String(t.id), label: t.name }))}
@@ -418,213 +425,218 @@ function PhotoCollection({
               if (bulkMode) setSelected([]);
             }}
           />
-          <Select
-            comboboxProps={{ zIndex: 480, withinPortal: true }}
-            label="Sortierung"
-            leftSection={<IconArrowsSort size={17} />}
-            leftSectionPointerEvents="none"
-            data={[
-              { value: 'new', label: 'Neueste zuerst' },
-              { value: 'old', label: 'Älteste zuerst' },
-              { value: 'taken_new', label: 'Aufnahmedatum: neueste zuerst' },
-              { value: 'taken_old', label: 'Aufnahmedatum: älteste zuerst' },
-              { value: 'az', label: 'Titel A–Z' },
-            ]}
+          <SortSelect
             value={sort}
             onChange={setSort}
-            allowDeselect={false}
+            comboboxProps={{ zIndex: 480, withinPortal: true }}
+            extra={[
+              { value: 'taken_new', label: 'Aufnahmedatum: neueste zuerst' },
+              { value: 'taken_old', label: 'Aufnahmedatum: älteste zuerst' },
+            ]}
           />
         </Group>
+        <FilterSummary
+          count={filterCount}
+          onReset={() => {
+            setSearch('');
+            setTagIds([]);
+            if (bulkMode) setSelected([]);
+          }}
+        />
       </Paper>
       <ErrorBox value={failure || query.error || tags.error} />
       {bulkMessage && (
-        <Text size="sm" c="dimmed">
+        <Text size="sm" c="dimmed" mb="xs">
           {bulkMessage}
         </Text>
       )}
-      {bulkMode && (
-        <Group className="photo-bulk-bar" justify="space-between" aria-label="Fotoauswahl">
-          <Text size="sm" fw={600}>
-            {visibleSelection.length} Fotos ausgewählt
-          </Text>
-          <Group gap={6}>
-            <Button
-              variant="default"
-              size="compact-sm"
-              disabled={!rows.length || busy}
-              onClick={() => setSelected(rows.slice(0, 500).map((row) => row.id))}
-            >
-              {rows.length > 500 ? 'Erste 500 Treffer auswählen' : 'Alle Treffer auswählen'}
-            </Button>
-            <Button
-              variant="subtle"
-              size="compact-sm"
-              disabled={!selected.length || busy}
-              onClick={() => setSelected([])}
-            >
-              Auswahl leeren
-            </Button>
-            <Button
-              size="compact-sm"
-              disabled={!visibleSelection.length || busy}
-              onClick={() => setBulkIds([...visibleSelection])}
-            >
-              Auswahl bearbeiten
-            </Button>
-          </Group>
-          <Text size="xs" c="dimmed">
-            Bis zu 500 Bilder pro Vorgang. Such- oder Tagfilter ändern leert die Auswahl.
-          </Text>
-        </Group>
-      )}
-
       {uploadSummary && (
-        <Text size="xs" c="dimmed">
+        <Text size="xs" c="dimmed" mb="xs">
           {`${uploadSummary.created_count ?? 0} neu gespeichert · ${uploadSummary.duplicate_count ?? 0} bereits vorhanden · ${uploadSummary.skipped_count ?? 0} übersprungen`}
           {uploadSummary.optimized_count > 0 && ` · ${uploadSummary.optimized_count} komprimiert`}
         </Text>
       )}
-      {query.isPending ? (
-        <Loader size="sm" />
-      ) : (
-        <>
-          <Text c="dimmed" size="xs">
-            {rows.length} Fotos · Unterstützt:{' '}
-            {(formats.data?.formats || []).map((format: Row) => format.label).join(', ') ||
-              'Formate werden geladen …'}{' '}
-            · Originale bleiben unverändert gespeichert.
-          </Text>
-          {pick && (
-            <Group>
-              <Text size="sm">{selected.length} ausgewählt</Text>
-              <Button
-                disabled={!selected.length || busy}
-                onClick={() =>
-                  void run(async () => {
-                    await api('/api/photos/links', 'POST', {
-                      source_type: source!.type,
-                      source_id: source!.id,
-                      photo_ids: selected,
-                      action: 'add',
-                    });
-                    setPick(false);
-                    setSelected([]);
-                  })
-                }
-              >
-                Auswahl verknüpfen
-              </Button>
+      <Paper withBorder p="sm" className="collection-content">
+        <Stack gap="sm">
+          {bulkMode && (
+            <Group className="photo-bulk-bar" justify="space-between" aria-label="Fotoauswahl">
+              <Text size="sm" fw={600}>
+                {visibleSelection.length} Fotos ausgewählt
+              </Text>
+              <Group gap={6}>
+                <Button
+                  variant="default"
+                  size="compact-sm"
+                  disabled={!rows.length || busy}
+                  onClick={() => setSelected(rows.slice(0, 500).map((row) => row.id))}
+                >
+                  {rows.length > 500 ? 'Erste 500 Treffer auswählen' : 'Alle Treffer auswählen'}
+                </Button>
+                <Button
+                  variant="subtle"
+                  size="compact-sm"
+                  disabled={!selected.length || busy}
+                  onClick={() => setSelected([])}
+                >
+                  Auswahl leeren
+                </Button>
+                <Button
+                  size="compact-sm"
+                  disabled={!visibleSelection.length || busy}
+                  onClick={() => setBulkIds([...visibleSelection])}
+                >
+                  Auswahl bearbeiten
+                </Button>
+              </Group>
+              <Text size="xs" c="dimmed">
+                Bis zu 500 Bilder pro Vorgang. Such- oder Tagfilter ändern leert die Auswahl.
+              </Text>
             </Group>
           )}
-          <div className="photo-scroll" ref={scrollRoot}>
-            <SimpleGrid cols={{ base: 2, sm: 3, lg: 5 }} spacing="sm">
-              {rows.slice(0, shownCount).map((p) => (
-                <Paper
-                  withBorder
-                  key={p.id}
-                  className={
-                    'photo-card' +
-                    (selecting && selectedIds.has(p.id) ? ' photo-card-selected' : '')
-                  }
-                >
-                  <UnstyledButton
-                    className="photo-card-open"
+          {query.isPending ? (
+            <Loader size="sm" />
+          ) : (
+            <>
+              {pick && (
+                <Group>
+                  <Text size="sm">{selected.length} ausgewählt</Text>
+                  <Button
+                    disabled={!selected.length || busy}
                     onClick={() =>
-                      selecting
-                        ? setSelected(
-                            selectedIds.has(p.id)
-                              ? selected.filter((x) => x !== p.id)
-                              : selected.length < 500
-                                ? [...selected, p.id]
-                                : selected,
-                          )
-                        : setDetail(p.id)
+                      void run(async () => {
+                        await api('/api/photos/links', 'POST', {
+                          source_type: source!.type,
+                          source_id: source!.id,
+                          photo_ids: selected,
+                          action: 'add',
+                        });
+                        setPick(false);
+                        setSelected([]);
+                      })
                     }
-                    aria-label={
-                      selecting ? 'Foto auswählen: ' + p.title : 'Foto öffnen: ' + p.title
-                    }
-                    aria-pressed={selecting ? selectedIds.has(p.id) : undefined}
                   >
-                    <div className="photo-image-wrap">
-                      <img
-                        src={projectURL(p.thumbnail_url)}
-                        alt={p.title}
-                        loading="lazy"
-                        decoding="async"
-                      />
-                      {selecting && (
-                        <Checkbox
-                          checked={selectedIds.has(p.id)}
-                          readOnly
-                          tabIndex={-1}
-                          aria-hidden
-                          className="photo-selection"
-                        />
-                      )}
-                    </div>
-                    <Text size="sm" fw={600} lineClamp={1} p="xs">
-                      {p.title}
-                    </Text>
-                  </UnstyledButton>
-                  <div className="photo-card-footer">
-                    <Text size="xs" c="dimmed">
-                      {photoDateLabel(p)} · {p.links.length} Verknüpfungen
-                    </Text>
-                    <Group gap={3} mt={4}>
-                      {p.tags.slice(0, 3).map((t: Row) => (
-                        <Badge key={t.id} size="xs" variant="light">
-                          {t.name}
-                        </Badge>
-                      ))}
-                      {p.tags.length > 3 && <Text size="xs">+{p.tags.length - 3}</Text>}
-                    </Group>
-                    {source && !selecting && (
-                      <Button
-                        variant="subtle"
-                        size="compact-xs"
-                        leftSection={<IconUnlink size={13} />}
-                        disabled={busy}
-                        onClick={() =>
-                          void run(async () => {
-                            await api('/api/photos/links', 'POST', {
-                              source_type: source.type,
-                              source_id: source.id,
-                              photo_ids: [p.id],
-                              action: 'remove',
-                            });
-                          })
-                        }
-                      >
-                        Hier lösen
-                      </Button>
-                    )}
-                  </div>
-                </Paper>
-              ))}
-            </SimpleGrid>
-            {shownCount < rows.length && (
-              <Button
-                ref={more}
-                variant="subtle"
-                fullWidth
-                onClick={() => setShownCount((count) => count + 60)}
+                    Auswahl verknüpfen
+                  </Button>
+                </Group>
+              )}
+              <div
+                className={'phb-scroll-region photo-scroll' + (source ? '' : ' photo-scroll-page')}
+                ref={scrollRoot}
+                aria-label={rows.length + ' Fotos'}
+                role="region"
               >
-                Weitere Fotos anzeigen ({rows.length - shownCount})
-              </Button>
-            )}
-            {!rows.length && (
-              <Paper withBorder p="xl">
-                <Stack align="center" gap="sm">
-                  <IconPhoto size={30} />
-                  <Text c="dimmed" size="sm">
-                    Keine passenden Fotos. Lade Fotos hoch oder passe die Suche an.
-                  </Text>
-                </Stack>
-              </Paper>
-            )}
-          </div>
-        </>
-      )}
+                <SimpleGrid cols={{ base: 2, sm: 3, md: 4, xl: 5 }} spacing="sm">
+                  {rows.slice(0, shownCount).map((p) => (
+                    <Paper
+                      withBorder
+                      key={p.id}
+                      className={
+                        'photo-card' +
+                        (selecting && selectedIds.has(p.id) ? ' photo-card-selected' : '')
+                      }
+                    >
+                      <UnstyledButton
+                        className="photo-card-open"
+                        onClick={() =>
+                          selecting
+                            ? setSelected(
+                                selectedIds.has(p.id)
+                                  ? selected.filter((x) => x !== p.id)
+                                  : selected.length < 500
+                                    ? [...selected, p.id]
+                                    : selected,
+                              )
+                            : setDetail(p.id)
+                        }
+                        aria-label={
+                          selecting ? 'Foto auswählen: ' + p.title : 'Foto öffnen: ' + p.title
+                        }
+                        aria-pressed={selecting ? selectedIds.has(p.id) : undefined}
+                      >
+                        <div className="photo-image-wrap">
+                          <img
+                            src={projectURL(p.thumbnail_url)}
+                            alt={p.title}
+                            loading="lazy"
+                            decoding="async"
+                          />
+                          {selecting && (
+                            <Checkbox
+                              checked={selectedIds.has(p.id)}
+                              readOnly
+                              tabIndex={-1}
+                              aria-hidden
+                              className="photo-selection"
+                            />
+                          )}
+                        </div>
+                        <Text size="sm" fw={600} truncate className="photo-card-title">
+                          {p.title}
+                        </Text>
+                      </UnstyledButton>
+                      <div className="photo-card-footer">
+                        <Text size="xs" c="dimmed" truncate>
+                          {photoDateLabel(p)} · {p.links.length} Verknüpfungen
+                        </Text>
+                        {p.tags.length > 0 && (
+                          <Group gap={3} mt={4} wrap="nowrap" className="photo-card-tags">
+                            {p.tags.slice(0, 3).map((t: Row) => (
+                              <Badge key={t.id} size="xs" variant="light">
+                                {t.name}
+                              </Badge>
+                            ))}
+                            {p.tags.length > 3 && <Text size="xs">+{p.tags.length - 3}</Text>}
+                          </Group>
+                        )}
+                        {source && !selecting && (
+                          <Button
+                            variant="subtle"
+                            size="compact-xs"
+                            leftSection={<IconUnlink size={13} />}
+                            disabled={busy}
+                            onClick={() =>
+                              void run(async () => {
+                                await api('/api/photos/links', 'POST', {
+                                  source_type: source.type,
+                                  source_id: source.id,
+                                  photo_ids: [p.id],
+                                  action: 'remove',
+                                });
+                              })
+                            }
+                          >
+                            Hier lösen
+                          </Button>
+                        )}
+                      </div>
+                    </Paper>
+                  ))}
+                </SimpleGrid>
+                {shownCount < rows.length && (
+                  <Button
+                    ref={more}
+                    variant="subtle"
+                    fullWidth
+                    onClick={() => setShownCount((count) => count + 60)}
+                  >
+                    Weitere Fotos anzeigen ({rows.length - shownCount})
+                  </Button>
+                )}
+                {!rows.length && (
+                  <Paper withBorder p="xl">
+                    <Stack align="center" gap="sm">
+                      <IconPhoto size={30} />
+                      <Text c="dimmed" size="sm">
+                        Keine passenden Fotos. Lade Fotos hoch oder passe die Suche an.
+                      </Text>
+                    </Stack>
+                  </Paper>
+                )}
+              </div>
+            </>
+          )}
+        </Stack>
+      </Paper>
       {bulkIds && (
         <PhotoBulk
           ids={bulkIds}
@@ -650,8 +662,8 @@ function PhotoCollection({
       )}
       {detail !== null && <PhotoDetails id={detail} onClose={() => setDetail(null)} />}
       {manageTags && <TagManager onClose={() => setManageTags(false)} />}
-      {busy && <Alert>Fotos werden verarbeitet. Bitte den Abschluss abwarten.</Alert>}
-    </Stack>
+      {busy && <Alert mt="sm">Fotos werden verarbeitet. Bitte den Abschluss abwarten.</Alert>}
+    </>
   );
 }
 function PhotoDetails({ id, onClose }: { id: number; onClose: () => void }) {
@@ -659,13 +671,9 @@ function PhotoDetails({ id, onClose }: { id: number; onClose: () => void }) {
       queryKey: ['photo-detail', projectID, id],
       queryFn: () => api('/api/photos/' + id),
     }),
-    tags = useTags(),
-    sources = useQuery({
-      queryKey: ['photo-sources', projectID],
-      queryFn: () => api('/api/photos/sources'),
-    });
-  const [targets, setTargets] = useState<string[]>([]),
-    [ready, setReady] = useState(false);
+    tags = useTags();
+  const [ready, setReady] = useState(false),
+    [linking, setLinking] = useState(false);
   const changed = usePhotoChanges(),
     ask = useConfirm(),
     confirming = useConfirmVisible(),
@@ -696,190 +704,206 @@ function PhotoDetails({ id, onClose }: { id: number; onClose: () => void }) {
   async function close() {
     if (!busy && (!form.isDirty() || (await ask('Ungespeicherte Fotodaten verwerfen?')))) onClose();
   }
+  const linkGroups = p ? groupTargets(p.links as (Row & LinkTarget)[]) : [];
   return (
-    <Modal
+    <Modal.Root
       opened
-      title="Foto"
       size="min(1200px, 95vw)"
       zIndex={430}
       closeOnClickOutside={false}
-      closeOnEscape={!busy && !confirming}
-      trapFocus={!confirming}
-      closeButtonProps={{ disabled: busy }}
+      closeOnEscape={!busy && !confirming && !linking}
+      trapFocus={!confirming && !linking}
       onClose={() => void close()}
     >
-      <ErrorBox value={failure || query.error} />
-      {!p || !ready ? (
-        <Loader />
-      ) : (
-        <div className="photo-detail">
-          <div className="photo-detail-image">
-            <img src={projectURL(p.image_url)} alt={p.title} decoding="async" />
+      <Modal.Overlay />
+      <Modal.Content>
+        <Modal.Header>
+          <Modal.Title>Foto</Modal.Title>
+          <Group gap={6} ml="auto">
             <Button
-              component="a"
-              href={projectURL(p.original_url)}
               variant="default"
-              leftSection={<IconDownload size={15} />}
-              mt="sm"
+              size="compact-sm"
+              leftSection={<IconLink size={15} />}
+              disabled={!p || !ready || busy}
+              onClick={() => setLinking(true)}
             >
-              Original herunterladen
+              Verknüpfen
             </Button>
-          </div>
-          <Stack gap="sm">
-            <TextInput
-              label="Titel"
-              required
-              maxLength={200}
-              disabled={busy}
-              {...form.getInputProps('title')}
-            />
-            <TextInput
-              label="Aufnahmedatum"
-              readOnly
-              value={
-                p.taken_on ? displayDate(p.taken_on) : 'Kein Aufnahmedatum in den Bildmetadaten'
-              }
-              description="Automatisch aus den Bildmetadaten; nicht bearbeitbar."
-            />
-            <Textarea
-              label="Beschreibung"
-              minRows={2}
-              maxLength={5000}
-              disabled={busy}
-              {...form.getInputProps('description')}
-            />
-            <TagsInput
-              comboboxProps={{ zIndex: 480, withinPortal: true }}
-              label="Tags"
-              description="Frei vergeben. Tags erstellen keine Objektverknüpfungen."
-              data={(tags.data?.tags || []).map((t: Row) => t.name)}
-              maxTags={50}
-              disabled={busy}
-              {...form.getInputProps('tags')}
-            />
-            <Text fw={600} size="sm">
-              Verknüpfte Einträge
-            </Text>
-            {p.links.map((link: Row) => (
-              <Group key={link.link_id} justify="space-between" wrap="nowrap">
-                <UnstyledButton
-                  disabled={!link.url || busy}
-                  onClick={async () => {
-                    if (
-                      !form.isDirty() ||
-                      (await ask('Ungespeicherte Fotodaten verwerfen und zum Eintrag wechseln?'))
-                    ) {
-                      onClose();
-                      window.dispatchEvent(new Event('phb-photos-close'));
-                      requestAnimationFrame(() => navigate(link.url));
-                    }
-                  }}
+            <Modal.CloseButton aria-label="Schließen" disabled={busy} />
+          </Group>
+        </Modal.Header>
+        <Modal.Body>
+          <ErrorBox value={failure || query.error} />
+          {!p || !ready ? (
+            <Loader />
+          ) : (
+            <div className="photo-detail">
+              <div className="photo-detail-image">
+                <img src={projectURL(p.image_url)} alt={p.title} decoding="async" />
+                <Button
+                  component="a"
+                  href={projectURL(p.original_url)}
+                  variant="default"
+                  leftSection={<IconDownload size={15} />}
+                  mt="sm"
                 >
-                  <Text size="sm">{link.label}</Text>
-                </UnstyledButton>
-                <Tooltip label="Nur diese Verknüpfung lösen">
-                  <ActionIcon
-                    variant="default"
-                    disabled={busy}
-                    aria-label={'Verknüpfung lösen: ' + link.label}
-                    onClick={() =>
-                      void run(async () => {
-                        await api('/api/photos/links', 'POST', {
-                          source_type: link.type,
-                          source_id: link.id,
-                          photo_ids: [id],
-                          action: 'remove',
-                        });
-                      })
-                    }
-                  >
-                    <IconUnlink size={15} />
-                  </ActionIcon>
-                </Tooltip>
-              </Group>
-            ))}
-            {!p.links.length && (
-              <Text size="sm" c="dimmed">
-                Noch keinem Eintrag zugeordnet.
-              </Text>
-            )}
-            <MultiSelect
-              comboboxProps={{ zIndex: 480, withinPortal: true }}
-              label="Weitere Einträge auswählen"
-              searchable
-              clearable
-              value={targets}
-              onChange={setTargets}
-              disabled={busy}
-              data={(sources.data?.sources || [])
-                .filter(Boolean)
-                .map((s: Row) => ({ value: s.type + ':' + s.id, label: s.label }))}
-            />
-            <Button
-              variant="default"
-              disabled={!targets.length || busy}
-              onClick={() =>
-                void run(async () => {
-                  await api('/api/photos/links', 'POST', {
-                    sources: targets.map((value) => {
-                      const [type, key] = value.split(':');
-                      return { source_type: type, source_id: Number(key) };
-                    }),
-                    photo_ids: [id],
-                    action: 'add',
-                  });
-                  setTargets([]);
-                })
-              }
-            >
-              Verknüpfungen hinzufügen
-            </Button>
-          </Stack>
-        </div>
+                  Original herunterladen
+                </Button>
+              </div>
+              <Stack gap="sm">
+                <TextInput
+                  label="Titel"
+                  required
+                  maxLength={200}
+                  disabled={busy}
+                  {...form.getInputProps('title')}
+                />
+                <TextInput
+                  label="Aufnahmedatum"
+                  readOnly
+                  value={
+                    p.taken_on ? displayDate(p.taken_on) : 'Kein Aufnahmedatum in den Bildmetadaten'
+                  }
+                  description="Automatisch aus den Bildmetadaten; nicht bearbeitbar."
+                />
+                <Textarea
+                  label="Beschreibung"
+                  minRows={2}
+                  maxLength={5000}
+                  disabled={busy}
+                  {...form.getInputProps('description')}
+                />
+                <TagsInput
+                  comboboxProps={{ zIndex: 480, withinPortal: true }}
+                  label="Tags"
+                  description="Frei vergeben. Tags erstellen keine Objektverknüpfungen."
+                  data={(tags.data?.tags || []).map((t: Row) => t.name)}
+                  maxTags={50}
+                  disabled={busy}
+                  {...form.getInputProps('tags')}
+                />
+                <div className="photo-link-overview" aria-label="Verknüpfungen" role="group">
+                  <Text fw={600} size="sm">
+                    Verknüpfungen{' '}
+                    <Badge variant="light" size="sm">
+                      {p.links.length}
+                    </Badge>
+                  </Text>
+                  {linkGroups.map(({ group, items }) => (
+                    <div key={group.key} className="photo-link-group">
+                      <Text size="xs" c="dimmed" fw={600}>
+                        {group.label}
+                      </Text>
+                      {items.map((link) => (
+                        <Group key={link.link_id} justify="space-between" wrap="nowrap" gap="xs">
+                          <UnstyledButton
+                            className="photo-link-target"
+                            disabled={!link.url || busy}
+                            onClick={async () => {
+                              if (
+                                !form.isDirty() ||
+                                (await ask(
+                                  'Ungespeicherte Fotodaten verwerfen und zum Eintrag wechseln?',
+                                ))
+                              ) {
+                                onClose();
+                                window.dispatchEvent(new Event('phb-photos-close'));
+                                requestAnimationFrame(() => navigate(link.url));
+                              }
+                            }}
+                          >
+                            <Text size="sm" truncate>
+                              {shortLabel(link)}
+                            </Text>
+                          </UnstyledButton>
+                          <Tooltip label="Nur diese Verknüpfung lösen">
+                            <ActionIcon
+                              variant="subtle"
+                              size="sm"
+                              disabled={busy}
+                              aria-label={'Verknüpfung lösen: ' + link.label}
+                              onClick={() =>
+                                void run(async () => {
+                                  await api('/api/photos/links', 'POST', {
+                                    source_type: link.type,
+                                    source_id: link.id,
+                                    photo_ids: [id],
+                                    action: 'remove',
+                                  });
+                                })
+                              }
+                            >
+                              <IconUnlink size={15} />
+                            </ActionIcon>
+                          </Tooltip>
+                        </Group>
+                      ))}
+                    </div>
+                  ))}
+                  {!p.links.length && (
+                    <Text size="sm" c="dimmed">
+                      Noch keinem Eintrag zugeordnet. Über „Verknüpfen“ oben rechts zuordnen.
+                    </Text>
+                  )}
+                </div>
+              </Stack>
+            </div>
+          )}
+          <Group justify="space-between" mt="md">
+            <Tooltip label="Das Original bleibt im Projektspeicher erhalten. Verknüpfte Fotos zuerst lösen.">
+              <Button
+                variant="subtle"
+                color="red"
+                disabled={!p || busy || !!p.links.length}
+                leftSection={<IconTrash size={15} />}
+                onClick={() =>
+                  void run(async () => {
+                    if (
+                      !(await ask(
+                        'Foto aus der Bibliothek entfernen? Das Original bleibt im Projektspeicher erhalten.',
+                      ))
+                    )
+                      return;
+                    await api('/api/photos/' + id, 'DELETE', { revision: p.revision });
+                    onClose();
+                  })
+                }
+              >
+                Aus Bibliothek entfernen
+              </Button>
+            </Tooltip>
+            <Group>
+              <Button variant="default" disabled={busy} onClick={() => void close()}>
+                Schließen
+              </Button>
+              <Button
+                loading={busy}
+                disabled={!ready || !form.isDirty() || !form.values.title.trim()}
+                onClick={() =>
+                  void run(async () => {
+                    const result = await api('/api/photos/' + id, 'PATCH', form.values);
+                    const value = { ...form.values, revision: result.photo.revision };
+                    loadForm(form, value);
+                  })
+                }
+              >
+                Speichern
+              </Button>
+            </Group>
+          </Group>
+        </Modal.Body>
+      </Modal.Content>
+      {linking && p && (
+        <PhotoLinkDialog
+          photo={p}
+          onClose={() => setLinking(false)}
+          onSaved={async () => {
+            await changed();
+            await query.refetch();
+          }}
+        />
       )}
-      <Group justify="space-between" mt="md">
-        <Tooltip label="Das Original bleibt im Projektspeicher erhalten. Verknüpfte Fotos zuerst lösen.">
-          <Button
-            variant="subtle"
-            color="red"
-            disabled={!p || busy || !!p.links.length}
-            leftSection={<IconTrash size={15} />}
-            onClick={() =>
-              void run(async () => {
-                if (
-                  !(await ask(
-                    'Foto aus der Bibliothek entfernen? Das Original bleibt im Projektspeicher erhalten.',
-                  ))
-                )
-                  return;
-                await api('/api/photos/' + id, 'DELETE', { revision: p.revision });
-                onClose();
-              })
-            }
-          >
-            Aus Bibliothek entfernen
-          </Button>
-        </Tooltip>
-        <Group>
-          <Button variant="default" disabled={busy} onClick={() => void close()}>
-            Schließen
-          </Button>
-          <Button
-            loading={busy}
-            disabled={!ready || !form.isDirty() || !form.values.title.trim()}
-            onClick={() =>
-              void run(async () => {
-                const result = await api('/api/photos/' + id, 'PATCH', form.values);
-                const value = { ...form.values, revision: result.photo.revision };
-                loadForm(form, value);
-              })
-            }
-          >
-            Speichern
-          </Button>
-        </Group>
-      </Group>
-    </Modal>
+    </Modal.Root>
   );
 }
 function TagManager({ onClose }: { onClose: () => void }) {

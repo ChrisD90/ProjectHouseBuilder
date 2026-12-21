@@ -3,6 +3,7 @@ from datetime import datetime, timedelta
 from hashlib import sha256
 from pathlib import Path
 from threading import Lock, Thread, Event
+import errno
 import io
 import os
 import stat
@@ -87,6 +88,17 @@ def read_file(root,filename,expected=None):
             raise ValueError('Die Datei wird noch geschrieben. Bitte später erneut versuchen.')
     return digest.hexdigest(),b''.join(chunks)
 
+# macOS marks cloud placeholders (iCloud Drive "optimise storage") as dataless; reading one
+# starts a download that can take minutes and end with ETIMEDOUT.
+SF_DATALESS=0x40000000
+def reason(exc):
+    if isinstance(exc,TimeoutError) or getattr(exc,'errno',None)==errno.ETIMEDOUT:
+        return 'Zeitüberschreitung: Netzlaufwerk oder Cloud-Ordner antwortet nicht'
+    return getattr(exc,'strerror',None) or str(exc)
+def skipped_message(skipped):
+    names=', '.join(name+' ('+why+')' for name,why in skipped[:3])+(' …' if len(skipped)>3 else '')
+    return (str(len(skipped))+(' Datei konnte' if len(skipped)==1 else ' Dateien konnten')+' nicht gelesen werden und wird beim nächsten Durchlauf erneut geprüft: '+names)[:500]
+
 def scan(force=False,now=None):
     lock=project_lock()
     if not lock.acquire(blocking=False):return False
@@ -98,15 +110,21 @@ def scan(force=False,now=None):
         try:
             root=root_path(folder);folder_key=key(folder)
             rows=db.session.scalars(select(DocumentInboxItem).where(DocumentInboxItem.folder_key==folder_key)).all()
-            found=[]
+            found=[];skipped=[]
             with os.scandir(root) as entries:
                 for entry in entries:
-                    if entry.name.startswith('.') or Path(entry.name).suffix.lower() not in EXTENSIONS or not entry.is_file(follow_symlinks=False):continue
-                    info=entry.stat(follow_symlinks=False)
-                    if not info.st_size or time.time()-info.st_mtime<3:continue
-                    digest,_=read_file(root,entry.name)
-                    # The entire read must belong to the same completed file.
-                    after=entry.stat(follow_symlinks=False)
+                    try:
+                        if entry.name.startswith('.') or Path(entry.name).suffix.lower() not in EXTENSIONS or not entry.is_file(follow_symlinks=False):continue
+                        info=entry.stat(follow_symlinks=False)
+                        if not info.st_size or time.time()-info.st_mtime<3:continue
+                        if getattr(info,'st_flags',0)&SF_DATALESS:
+                            skipped.append((entry.name,'liegt nur in der Cloud, noch nicht lokal geladen'));continue
+                        digest,_=read_file(root,entry.name)
+                        # The entire read must belong to the same completed file.
+                        after=entry.stat(follow_symlinks=False)
+                    except OSError as exc:
+                        # One unreadable file must not hide the rest of the folder.
+                        skipped.append((entry.name,reason(exc)));continue
                     if (info.st_size,info.st_mtime_ns)!=(after.st_size,after.st_mtime_ns):continue
                     found.append((entry.name,info.st_size,info.st_mtime_ns,digest))
             sqlite_write_lock(db.session.connection())
@@ -115,7 +133,9 @@ def scan(force=False,now=None):
             if not cfg or cfg.folder!=folder or not cfg.enabled or restore_busy(current_project_id()):
                 db.session.rollback();return False
             by_digest={row.digest:row for row in rows}
-            for row in rows:row.present=False
+            unread={name for name,_ in skipped}
+            # A file that could not be read this time keeps its previous state.
+            for row in rows:row.present=row.present and row.filename in unread
             for filename,size,modified,digest in found:
                 row=by_digest.get(digest)
                 if row is None:
@@ -124,11 +144,11 @@ def scan(force=False,now=None):
                 elif row.state=='new' or not row.present:
                     row.filename=filename;row.size=size;row.modified_ns=modified
                 row.present=True
-            cfg.last_scan=now;cfg.error='';db.session.commit();return True
+            cfg.last_scan=now;cfg.error=skipped_message(skipped) if skipped else '';db.session.commit();return True
         except (OSError,ValueError) as exc:
             db.session.rollback();cfg=db.session.get(DocumentInboxConfig,config_id)
             if cfg and cfg.folder==folder:
-                cfg.last_scan=now;cfg.error=('Ordner konnte nicht vollständig geprüft werden: '+str(exc))[:500];db.session.commit()
+                cfg.last_scan=now;cfg.error=('Ordner konnte nicht vollständig geprüft werden: '+(reason(exc) if isinstance(exc,OSError) else str(exc)))[:500];db.session.commit()
             return False
     finally:lock.release()
 scan_document_inbox=scan
