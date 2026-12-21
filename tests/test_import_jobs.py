@@ -43,7 +43,7 @@ class ImportJobsTest(unittest.TestCase):
         if mode=='ai':
             data.update(model='test-model',plan_only='true')
         data.update(extra or {})
-        with patch('app._start_import_worker'):
+        with patch('services.imports._start_import_worker'):
             return self.client.post('/api/import-jobs',data=data,
                 content_type='multipart/form-data',
                 headers={'X-PHB-AI':'1'} if mode=='ai' else {})
@@ -101,7 +101,7 @@ class ImportJobsTest(unittest.TestCase):
             from flask import request
             stages.append(request.files['file'].filename)
             return self.mock_offer_result(100+len(stages))
-        with patch('app.offers_import',side_effect=fake_offer):
+        with patch('services.offers.offers_import',side_effect=fake_offer):
             _run_import_job(ids[0])
             self.assertEqual(db.session.get(ImportJob,ids[1]).status,'Wartend')
             _run_import_job(ids[1]);_run_import_job(ids[2])
@@ -170,7 +170,7 @@ class ImportJobsTest(unittest.TestCase):
         # No waiting/running job may be dismissed.
         blocked=self.client.post('/api/import-jobs/'+str(ids[1])+'/dismiss')
         self.assertEqual(blocked.status_code,409,blocked.json)
-        with patch('app.offers_import',return_value=self.mock_offer_result(123)):
+        with patch('services.offers.offers_import',return_value=self.mock_offer_result(123)):
             _run_import_job(ids[0])
             _run_import_job(ids[2])
         self.assertEqual(self.client.get('/api/import-jobs').status_code,200)
@@ -193,7 +193,7 @@ class ImportJobsTest(unittest.TestCase):
         self.assertEqual(r.status_code,202,r.json)
         job=r.json['jobs'][0]
         self.assertEqual(job['status'],'Wartend')
-        with patch('app.extract_text',return_value=(
+        with patch('application.extract_text',return_value=(
                 'Rechnung\nElektroservice\nGesamtbetrag 125,00 EUR','PDF-Text')):
             _run_import_job(job['id'])
         final=self.client.get('/api/import-jobs').json['jobs'][0]
@@ -210,7 +210,7 @@ class ImportJobsTest(unittest.TestCase):
                 queued=self.enqueue(names=(kind+'.pdf',),mode='none',extra={'receipt_kind':kind},content=b'%PDF-1.4\n'+kind.encode())
                 self.assertEqual(queued.status_code,202,queued.json)
                 jid=queued.json['jobs'][0]['id']
-                with patch('app.extract_text',side_effect=AssertionError('OCR must not run')), patch('app._ai_receipt_guess',side_effect=AssertionError('AI must not run')):
+                with patch('application.extract_text',side_effect=AssertionError('OCR must not run')), patch('services.receipts._ai_receipt_guess',side_effect=AssertionError('AI must not run')):
                     _run_import_job(jid)
                 job=db.session.get(ImportJob,jid)
                 self.assertEqual(job.status,'Fertig',job.error)
@@ -229,7 +229,7 @@ class ImportJobsTest(unittest.TestCase):
     def test_recognized_till_receipt_uses_same_defaults_as_explicit_till_upload(self):
         queued=self.enqueue()
         jid=queued.json['jobs'][0]['id']
-        with patch('app.extract_text',return_value=('Bauhaus GmbH\nKassenbon 123\nDatum 04.11.2026\nGesamtbetrag 119,00 EUR','PDF-Text')):
+        with patch('application.extract_text',return_value=('Bauhaus GmbH\nKassenbon 123\nDatum 04.11.2026\nGesamtbetrag 119,00 EUR','PDF-Text')):
             _run_import_job(jid)
         job=db.session.get(ImportJob,jid)
         self.assertEqual(job.status,'Fertig',job.error)
@@ -248,7 +248,7 @@ class ImportJobsTest(unittest.TestCase):
         self.assertEqual(queued.status_code,202,queued.json)
         jid=queued.json['jobs'][0]['id']
         self.assertEqual(json.loads(db.session.get(ImportJob,jid).extra_json)['receipt_kind'],'Kassenzettel')
-        with patch('app.extract_text',return_value=('OBI\nBon 1234\nGesamtbetrag 119,00 EUR','PDF-Text')):
+        with patch('application.extract_text',return_value=('OBI\nBon 1234\nGesamtbetrag 119,00 EUR','PDF-Text')):
             _run_import_job(jid)
         job=db.session.get(ImportJob,jid);self.assertEqual(job.status,'Fertig',job.error)
         rid=job.result_id;path='/api/receipts/'+str(rid)
@@ -283,7 +283,7 @@ class ImportJobsTest(unittest.TestCase):
         response=self.client.post('/api/receipts/'+str(r.id)+'/book')
         self.assertEqual(response.status_code,200,response.json);self.assertEqual(response.json['paid_amount'],0)
         self.assertEqual(self.enqueue(extra={'receipt_kind':'Unbekannt'}).status_code,400)
-        with patch('app.extract_text',return_value=('Gutschrift','PDF-Text')),patch('app.parse_receipt',return_value={'kind':'Gutschrift','warnings':[]}):
+        with patch('application.extract_text',return_value=('Gutschrift','PDF-Text')),patch('application.parse_receipt',return_value={'kind':'Gutschrift','warnings':[]}):
             rejected=self.client.post('/api/receipts',data={'receipt_kind':'Kassenzettel','file':(io.BytesIO(b'%PDF-1.4\nCredit'),'retoure.pdf')})
         self.assertEqual(rejected.status_code,400,rejected.json)
 
@@ -374,7 +374,7 @@ class ImportJobsTest(unittest.TestCase):
         self.assertEqual(response.status_code,202,response.json)
         ident=response.json['jobs'][0]['id']
         self.assertEqual(json.loads(db.session.get(ImportJob,ident).extra_json)['self_work_id'],plan['id'])
-        with patch('app.extract_text',return_value=('Rechnung\nBaumarkt\nGesamtbetrag 125,00 EUR','PDF-Text')):
+        with patch('application.extract_text',return_value=('Rechnung\nBaumarkt\nGesamtbetrag 125,00 EUR','PDF-Text')):
             _run_import_job(ident)
         job=db.session.get(ImportJob,ident);self.assertEqual(job.status,'Fertig',job.error)
         receipt=db.session.get(Receipt,job.result_id)
@@ -387,7 +387,7 @@ class ImportJobsTest(unittest.TestCase):
         self.assertEqual(stale.status_code,409,stale.json)
         self.assertEqual(self.client.get('/api/self-work/'+str(plan['id'])).json['plan']['actual_cost'],0)
         other=self.client.post('/api/projects',json={'title':'Fremdes Projekt'}).json['project']['id']
-        with patch('app._start_import_worker'):
+        with patch('services.imports._start_import_worker'):
             denied=self.client.post('/api/import-jobs',headers={'X-PHB-Project':str(other)},data={'kind':'receipts','self_work_id':str(plan['id']),'files':[(io.BytesIO(b'%PDF-1.4\nForeign'),'foreign.pdf')]})
         self.assertEqual(denied.status_code,400,denied.json)
 
@@ -395,13 +395,13 @@ class ImportJobsTest(unittest.TestCase):
         r=self.enqueue(kind='offers')
         ident=r.json['jobs'][0]['id']
         from flask import jsonify
-        with patch('app.offers_import',return_value=(jsonify(error='ChatGPT konnte das PDF nicht auslesen.'),422)):
+        with patch('services.offers.offers_import',return_value=(jsonify(error='ChatGPT konnte das PDF nicht auslesen.'),422)):
             _run_import_job(ident)
         failed=self.client.get('/api/import-jobs').json['jobs'][0]
         self.assertEqual(failed['status'],'Fehler')
         self.assertIn('ChatGPT konnte',failed['error'])
         self.assertTrue((IMPORT_QUEUE_ROOT/db.session.get(ImportJob,ident).stored_name).exists())
-        with patch('app._start_import_worker'):
+        with patch('services.imports._start_import_worker'):
             response=self.client.post('/api/import-jobs/'+str(ident)+'/retry',json={})
         self.assertEqual(response.status_code,202,response.json)
         self.assertEqual(response.json['job']['status'],'Wartend')
@@ -426,7 +426,7 @@ class ImportJobsTest(unittest.TestCase):
 
     def test_loan_scan_is_durable_but_does_not_create_financing_until_reviewed_save(self):
         from flask import jsonify
-        with patch('app._ai_request_required'):
+        with patch('application._ai_request_required'):
             result=self.enqueue(kind='loans',mode='ai',extra={'loan_values':json.dumps({'name':'Eigene Bezeichnung'}),'overwrite':'false'})
         self.assertEqual(result.status_code,202,result.json)
         jid=result.json['jobs'][0]['id']
@@ -455,7 +455,7 @@ class ImportJobsTest(unittest.TestCase):
     def test_loan_scan_requires_ai_permission_and_valid_context(self):
         self.assertEqual(self.enqueue(kind='loans',mode='local').status_code,400)
         self.assertEqual(self.enqueue(kind='loans',mode='ai').status_code,403)
-        with patch('app._ai_request_required'):
+        with patch('application._ai_request_required'):
             self.assertEqual(self.enqueue(kind='loans',mode='ai',names=('one.pdf','two.pdf')).status_code,400)
             self.assertEqual(self.enqueue(kind='loans',mode='ai',extra={'loan_id':'9999'}).status_code,400)
             self.assertEqual(self.enqueue(kind='loans',mode='ai',extra={'loan_values':'[]'}).status_code,400)
@@ -465,7 +465,7 @@ class ImportJobsTest(unittest.TestCase):
         from flask import jsonify
         first=self.client.post('/api/financing/loans',json={'name':'First','principal':500}).json['id']
         second=self.client.post('/api/financing/loans',json={'name':'Second','principal':500}).json['id']
-        with patch('app._ai_request_required'):
+        with patch('application._ai_request_required'):
             result=self.enqueue(kind='loans',mode='ai',extra={'loan_id':str(first)})
         jid=result.json['jobs'][0]['id']
         with patch.dict(app.view_functions,{'loan_ai_extract':lambda:jsonify(fields={'principal':700},warnings=[])}):_run_import_job(jid)
@@ -481,14 +481,14 @@ class ImportJobsTest(unittest.TestCase):
         oid=created.json['id']
         data={'kind':'versions','analysis_mode':'local','offer_id':str(oid),
               'files':[(io.BytesIO(b'%PDF-1.4\nRevision'), 'aenderung.pdf')]}
-        with patch('app._start_import_worker'):
+        with patch('services.imports._start_import_worker'):
             enqueued=self.client.post('/api/import-jobs',data=data,content_type='multipart/form-data')
         self.assertEqual(enqueued.status_code,202,enqueued.json)
         from flask import jsonify
         from app import OfferVersion
         db.session.add(OfferVersion(offer_id=oid,version_number=2,state='draft',snapshot='{}'))
         db.session.commit()
-        with patch('app.upload_offer_version',
+        with patch('services.offers.upload_offer_version',
                    return_value=(jsonify(offer_id=oid,version={'version':2}),201)) as mocked:
             _run_import_job(enqueued.json['jobs'][0]['id'])
             mocked.assert_called_once_with(oid)
@@ -501,7 +501,7 @@ class ImportJobsTest(unittest.TestCase):
              'category':'Technische Zeichnung','status':'Aktuell','tags':'Leitungsführung',
              'files':[(io.BytesIO(b'Elektroplan Erdgeschoss'),'eg.txt'),
                       (io.BytesIO(b'Elektroplan Dachgeschoss'),'dg.txt')]}
-        with patch('app._start_import_worker'):
+        with patch('services.imports._start_import_worker'):
             r=self.client.post('/api/import-jobs',data=raw,content_type='multipart/form-data')
         self.assertEqual(r.status_code,202,r.json)
         for task in r.json['jobs']:_run_import_job(task['id'])

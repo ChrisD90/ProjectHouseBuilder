@@ -17,7 +17,7 @@ class GeneralAssistantTest(unittest.TestCase):
         other=self.client.post('/api/projects',json={'title':'Projekt Zwei'}).json['project']['id']
         body=dict(messages=[dict(role='user',content='Welche Werkzeuge brauche ich?')],model='test',plan_only=True,context_text='Kleines Badezimmer')
         before=self.records()
-        with patch.object(b,'_ai_local_required'),patch.object(b,'_ai_request_required'),patch.object(b.chatgpt,'run',return_value='Ein Fliesenschneider.') as run:
+        with patch('application._ai_local_required'),patch('application._ai_request_required'),patch.object(b.chatgpt,'run',return_value='Ein Fliesenschneider.') as run:
             general=self.client.post('/api/ai/assistant/chat',json=body)
             self.assertEqual(general.status_code,200,general.json);self.assertNotIn('Nur Projekt Eins',run.call_args.args[1]);self.assertIn('Kleines Badezimmer',run.call_args.args[1])
             selected=self.client.post('/api/ai/assistant/chat',json={**body,'context':'offer:'+str(oid)})
@@ -32,6 +32,6 @@ class GeneralAssistantTest(unittest.TestCase):
             run.assert_not_called()
         self.assertEqual(self.records(),before)
     def test_existing_ai_consent_guard_is_required(self):
-        with patch.object(b,'_ai_local_required'),patch.object(b.chatgpt,'run') as run:
+        with patch('application._ai_local_required'),patch.object(b.chatgpt,'run') as run:
             response=self.client.post('/api/ai/assistant/chat',json={'messages':[{'role':'user','content':'Hallo'}]})
             self.assertEqual(response.status_code,403);run.assert_not_called()

@@ -78,7 +78,7 @@ class ReferenceDefaultsTest(unittest.TestCase):
         self.assertIn('Sonstiges',{x.name for x in db.session.query(Category)})
 
     def enqueue(self,kind,content,name):
-        with patch('app._start_import_worker'):
+        with patch('services.imports._start_import_worker'):
             resp=self.client.post('/api/import-jobs',data={
                 'kind':kind,'analysis_mode':'local',
                 'files':[(io.BytesIO(content),name)]},content_type='multipart/form-data')
@@ -107,7 +107,7 @@ class ReferenceDefaultsTest(unittest.TestCase):
 
     def test_receipt_disappears_from_queue_only_after_explicit_editor_confirmation(self):
         job_id=self.enqueue('receipts',b'%PDF-1.4 test','rechnungsbeleg.pdf')
-        with patch('app.extract_text',return_value=(
+        with patch('application.extract_text',return_value=(
             'Rechnung\nFachbetrieb\nGesamtbetrag 150,00 EUR','PDF-Text')):
             _run_import_job(job_id)
         ready=self.client.get('/api/import-jobs').json['jobs'][0]

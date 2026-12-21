@@ -51,7 +51,7 @@ class DashboardTest(unittest.TestCase):
         self.post('/api/financing/payments',receipt_id=ident,amount=30,source='loan',loan_id=loan,payment_date='2026-11-25')
         # Manual equity withdrawals are not receipt expenses.
         self.post('/api/financing/events',kind='equity_withdrawal',equity_id=equity,amount=10,event_date='2026-11-25')
-        with patch.object(b,'budget_summary',side_effect=AssertionError('No unrelated cost aggregation')):
+        with patch('services.costs_and_masterdata.budget_summary',side_effect=AssertionError('No unrelated cost aggregation')):
             finance=self.client.get('/api/dashboard/source/finance')
         self.assertEqual(finance.status_code,200,finance.json)
         self.assertEqual(finance.json['credit'],970);self.assertEqual(finance.json['equity'],40);self.assertEqual(finance.json['expenses'],190)

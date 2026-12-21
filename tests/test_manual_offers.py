@@ -36,7 +36,7 @@ class ManualOfferTests(unittest.TestCase):
         output=io.BytesIO();writer.write(output);return output.getvalue()
 
     def test_manual_pdf_is_attached_without_ocr_or_changing_entered_amounts(self):
-        with tempfile.TemporaryDirectory() as tmp,patch('app.DOCUMENT_ROOT',Path(tmp)),patch('app.extract_text',side_effect=AssertionError('manual attachment must not run OCR')),patch('app._analyse_offer_with_mode',side_effect=AssertionError('manual attachment must not run AI')):
+        with tempfile.TemporaryDirectory() as tmp,patch('application.DOCUMENT_ROOT',Path(tmp)),patch('application.extract_text',side_effect=AssertionError('manual attachment must not run OCR')),patch('application._analyse_offer_with_mode',side_effect=AssertionError('manual attachment must not run AI')):
             result=self.client.post('/api/offers/manual',data={'vendor':'Manuelle Firma','gross':'1234,56','category':'Elektro','file':(io.BytesIO(self.pdf()),'angebot.pdf')})
             self.assertEqual(result.status_code,201,result.json)
             offer=result.json['offer'];self.assertEqual(offer['gross'],1234.56)
@@ -48,7 +48,7 @@ class ManualOfferTests(unittest.TestCase):
             self.assertEqual(list(Path(tmp).iterdir()),[])
 
     def test_invalid_or_duplicate_manual_pdf_is_atomic(self):
-        with tempfile.TemporaryDirectory() as tmp,patch('app.DOCUMENT_ROOT',Path(tmp)):
+        with tempfile.TemporaryDirectory() as tmp,patch('application.DOCUMENT_ROOT',Path(tmp)):
             for name,data in [('wrong.txt',b'%PDF-1.4'),('broken.pdf',b'%PDF-broken')]:
                 result=self.client.post('/api/offers/manual',data={'vendor':'Bad','gross':500,'category':'Elektro','file':(io.BytesIO(data),name)})
                 self.assertEqual(result.status_code,400,result.json)
@@ -62,7 +62,7 @@ class ManualOfferTests(unittest.TestCase):
             self.assertEqual(len(list(Path(tmp).iterdir())),1)
 
     def test_manual_pdf_larger_than_fifteen_mb_keeps_order_amount(self):
-        with tempfile.TemporaryDirectory() as tmp,patch('app.DOCUMENT_ROOT',Path(tmp)):
+        with tempfile.TemporaryDirectory() as tmp,patch('application.DOCUMENT_ROOT',Path(tmp)):
             content=self.pdf(padding=16*1024*1024)
             result=self.client.post('/api/offers/manual',data={'vendor':'Großes Angebot','gross':500,'category':'Elektro','file':(io.BytesIO(content),'large.pdf')})
             self.assertEqual(result.status_code,201,result.json)
@@ -71,7 +71,7 @@ class ManualOfferTests(unittest.TestCase):
             self.assertEqual((Path(tmp)/document.stored_name).stat().st_size,len(content))
 
     def test_attachment_is_removed_when_offer_transaction_fails(self):
-        with tempfile.TemporaryDirectory() as tmp,patch('app.DOCUMENT_ROOT',Path(tmp)),patch.object(db.session,'commit',side_effect=RuntimeError('DB unavailable')):
+        with tempfile.TemporaryDirectory() as tmp,patch('application.DOCUMENT_ROOT',Path(tmp)),patch.object(db.session,'commit',side_effect=RuntimeError('DB unavailable')):
             result=self.client.post('/api/offers/manual',data={'vendor':'Unstored','gross':500,'category':'Elektro','file':(io.BytesIO(self.pdf()),'original.pdf')})
             self.assertEqual(result.status_code,500)
             self.assertEqual(list(Path(tmp).iterdir()),[])

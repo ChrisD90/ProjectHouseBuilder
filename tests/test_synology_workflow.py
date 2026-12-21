@@ -9,6 +9,7 @@ from pathlib import Path
 
 os.environ['DATABASE_URL']='sqlite:///:memory:'
 import app as backend
+import application
 from app import app, db, initialize, Contractor, Task, Offer, OfferSection, Document, Receipt, ProjectDocument, OrderAcceptance, CostItem
 from assignment_suggestions import suggestions
 
@@ -114,8 +115,8 @@ class SynologyWorkflowTest(unittest.TestCase):
         writer=PdfWriter();writer.add_blank_page(width=600,height=800)
         buffer=io.BytesIO();writer.write(buffer)
         with tempfile.TemporaryDirectory() as temp:
-            root=backend.DOCUMENT_ROOT
-            backend.DOCUMENT_ROOT=Path(temp)
+            root=application.DOCUMENT_ROOT
+            application.DOCUMENT_ROOT=Path(temp)
             try:
                 response=self.client.post(f'/api/offers/{self.oid}/accept',data={
                     'confirm':'true','mode':'confirmation',
@@ -140,7 +141,7 @@ class SynologyWorkflowTest(unittest.TestCase):
                 blocked=self.client.patch(f'/api/offers/{self.oid}',json={'status':'Angebot'})
                 self.assertEqual(blocked.status_code,409)
                 self.assertEqual(db.session.get(Offer,self.oid).status,'Angenommen')
-            finally:backend.DOCUMENT_ROOT=root
+            finally:application.DOCUMENT_ROOT=root
 
     def test_acceptance_cannot_change_price_without_confirmation(self):
         response=self.client.post(f'/api/offers/{self.oid}/accept',
@@ -152,8 +153,8 @@ class SynologyWorkflowTest(unittest.TestCase):
 
     def test_invalid_confirmation_keeps_offer_open(self):
         with tempfile.TemporaryDirectory() as temp:
-            root=backend.DOCUMENT_ROOT
-            backend.DOCUMENT_ROOT=Path(temp)
+            root=application.DOCUMENT_ROOT
+            application.DOCUMENT_ROOT=Path(temp)
             try:
                 response=self.client.post(f'/api/offers/{self.oid}/accept',
                     data={'confirm':'true','mode':'confirmation','agreed_gross':'800',
@@ -162,7 +163,7 @@ class SynologyWorkflowTest(unittest.TestCase):
                 self.assertEqual(response.status_code,400)
                 self.assertEqual(db.session.get(Offer,self.oid).status,'Angebot')
                 self.assertEqual(list(Path(temp).iterdir()),[])
-            finally:backend.DOCUMENT_ROOT=root
+            finally:application.DOCUMENT_ROOT=root
 
     def test_close_task_sets_actual_end(self):
         response=self.client.post(f'/api/tasks/{self.tid}/complete')
@@ -219,9 +220,9 @@ class SynologyWorkflowTest(unittest.TestCase):
         self.assertEqual(self.client.get('/api/document-library').headers['Cache-Control'],'no-store')
 
     def test_pdf_preview_for_receipt_stays_inline(self):
-        old=backend.RECEIPT_ROOT
+        old=application.RECEIPT_ROOT
         with tempfile.TemporaryDirectory() as tmp:
-            backend.RECEIPT_ROOT=Path(tmp)
+            application.RECEIPT_ROOT=Path(tmp)
             try:
                 (Path(tmp)/'receipt.pdf').write_bytes(b'%PDF-1.4\\n%%EOF')
                 item=Receipt(digest='2'*64,original_name='Kassenbon.pdf',
@@ -231,12 +232,12 @@ class SynologyWorkflowTest(unittest.TestCase):
                 self.assertEqual(response.status_code,200,response.get_json() if response.is_json else response.mimetype)
                 self.assertEqual(response.mimetype,'application/pdf')
                 self.assertIn('inline',response.headers.get('Content-Disposition',''))
-            finally:backend.RECEIPT_ROOT=old
+            finally:application.RECEIPT_ROOT=old
 
     def test_pdf_preview_stays_inline(self):
-        root=backend.DOCUMENT_ROOT
+        root=application.DOCUMENT_ROOT
         with tempfile.TemporaryDirectory() as tmp:
-            backend.DOCUMENT_ROOT=Path(tmp)
+            application.DOCUMENT_ROOT=Path(tmp)
             try:
                 (Path(tmp)/'example.pdf').write_bytes(b'%PDF-1.4\n%%EOF')
                 doc=Document(original_name='example.pdf',stored_name='example.pdf',kind='Angebot')
@@ -246,7 +247,7 @@ class SynologyWorkflowTest(unittest.TestCase):
                 self.assertEqual(response.mimetype,'application/pdf')
                 self.assertIn('inline',response.headers.get('Content-Disposition',''))
             finally:
-                backend.DOCUMENT_ROOT=root
+                application.DOCUMENT_ROOT=root
 
 
 if __name__=='__main__':

@@ -17,7 +17,7 @@ class OfferExtensionsTests(unittest.TestCase):
         self.ctx=b.app.app_context();self.ctx.push();b.db.session.remove();b.db.drop_all();b.initialize()
         self.client=b.app.test_client();self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
         self.root=Path(self.tmp.name);self.docs=self.root/'private'/'documents';self.docs.mkdir(parents=True)
-        p=patch.object(b,'DOCUMENT_ROOT',self.docs);p.start();self.addCleanup(p.stop)
+        p=patch('application.DOCUMENT_ROOT',self.docs);p.start();self.addCleanup(p.stop)
         offer=b.Offer(vendor='Firma',filename='Angebot.pdf',digest='test-offer',status='Entwurf',net=1000,gross=1190,vat=190,tax_rate=19,category='Sonstiges')
         b.db.session.add(offer);b.db.session.flush();self.oid=offer.id
         for i,amount in enumerate((500,500)):

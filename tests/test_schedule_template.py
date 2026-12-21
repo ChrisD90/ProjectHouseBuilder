@@ -89,7 +89,7 @@ class ScheduleTemplateTests(TestCase):
         self.assertIn('execution_type',backup['tasks'][0])
 
     def test_corrupt_template_does_not_write_partial_schedule(self):
-        with patch('app.load_schedule_template',side_effect=ValueError('Vorlage beschädigt')):
+        with patch('application.load_schedule_template',side_effect=ValueError('Vorlage beschädigt')):
             resp=self.client.post('/api/tasks/initialize',json={'confirm':True})
         self.assertEqual(resp.status_code,400)
         self.assertEqual(db.session.scalar(select(db.func.count(Task.id))),0)

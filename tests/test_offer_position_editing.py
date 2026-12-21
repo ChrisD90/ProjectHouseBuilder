@@ -33,14 +33,14 @@ class OfferPositionEditingTests(unittest.TestCase):
         self.client=app.test_client()
         self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
         self.dir=Path(self.temp.name)/'private_docs';self.dir.mkdir()
-        self.patchpath=patch('app.DOCUMENT_ROOT',self.dir)
+        self.patchpath=patch('application.DOCUMENT_ROOT',self.dir)
         self.patchpath.start();self.addCleanup(self.patchpath.stop)
 
     def tearDown(self):
         db.session.remove();db.drop_all();self.context.pop()
 
     def upload(self, positions=None, net=1000, gross=1190):
-        with patch('app._analyse_pdf_offer',return_value=(analysed_offer(positions,net=net,gross=gross),'')):
+        with patch('services.offers._analyse_pdf_offer',return_value=(analysed_offer(positions,net=net,gross=gross),'')):
             response=self.client.post('/api/offers/import',data={'file':(io.BytesIO(b'%PDF-test-line-items'), 'offer.pdf')},content_type='multipart/form-data')
         self.assertEqual(response.status_code,201,response.json)
         return response.json['id']

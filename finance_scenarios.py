@@ -9,6 +9,12 @@ from uuid import uuid4
 from flask import jsonify, request
 from sqlalchemy import select
 from project_documents import plain
+from application import _contract_gross
+from domain_models import Offer, Receipt
+from services import costs_and_masterdata as costs_service
+import features
+from application import app
+from database import Model, db
 
 ZERO=Decimal(0)
 ACCEPTED=('Angenommen','Beauftragt')
@@ -156,140 +162,137 @@ def validate_snapshot(raw):
     except (KeyError,TypeError,InvalidOperation,OverflowError) as exc:raise ValueError('Ungültige Szenariodaten im Backup.') from exc
 
 
-def register(r):
-    app,db=r.app,r.db
-    class FinanceScenario(db.Model):
-        __tablename__='finance_scenario'
-        id=db.Column(db.Integer,primary_key=True)
-        title=db.Column(db.String(120),nullable=False)
-        notes=db.Column(db.Text,nullable=False,default='')
-        data_json=db.Column(db.Text,nullable=False)
-        revision=db.Column(db.String(32),nullable=False,default=lambda:uuid4().hex)
-        created_at=db.Column(db.DateTime,nullable=False,default=lambda:datetime.now(timezone.utc))
-        updated_at=db.Column(db.DateTime,nullable=False,default=lambda:datetime.now(timezone.utc))
-    def source(offer):
-        agreed=r._contract_gross(offer)
-        info=dict(id=offer.id,vendor=offer.vendor,number=offer.number or '',status=offer.status,amount=agreed,completed=bool(offer.payment_completed))
-        return dict(kind='offer',id=offer.id,title=offer.vendor[:180],amount=agreed,token=digest(info))
-    def frame():
-        svc=r.finance_services;events=svc['all_rows'](r.FinancingEvent);payments=svc['all_rows'](r.ReceiptFinancingPayment);usages=svc['all_rows'](r.LoanUsage)
-        accounts=[]
-        for loan in svc['all_rows'](r.Loan):
-            a=svc['loan_account'](loan,events,payments,usages)
-            accounts.append(dict(key='loan:'+str(loan.id),kind='loan',name=loan.name,available=float(a['undrawn']+a['unallocated_drawn']),reserve=0))
-        for equity in svc['all_rows'](r.EquityAccount):
-            a=svc['equity_account'](equity,events,payments)
-            accounts.append(dict(key='equity:'+str(equity.id),kind='equity',name=equity.name,available=float(a['available']),reserve=float(equity.reserve)))
-        receipts=list(db.session.scalars(select(r.Receipt).where(r.Receipt.status=='Gebucht').order_by(r.Receipt.id)))
-        paid=sum((Decimal(x.paid_amount or 0) for x in receipts),ZERO)
-        paid+=sum((Decimal(x.amount) for x in usages if x.kind=='manual' and x.status=='Aktiv'),ZERO)
-        assigned=sum((Decimal(x.amount) for x in payments),ZERO)
-        result=dict(captured_at=datetime.now(timezone.utc).isoformat(),paid=float(paid),accounts=accounts,unassigned_paid=float(max(ZERO,sum((Decimal(x.paid_amount or 0) for x in receipts),ZERO)-assigned)))
-        result['finance_token']=digest(dict(accounts=accounts,paid=float(paid),receipts=[(x.id,str(x.paid_amount),str(x.gross_amount),x.cost_item_id) for x in receipts]))
-        return result,receipts
-    def basis():
-        base,receipts=frame()
-        rows=[];consumed=set()
-        for offer in db.session.scalars(select(r.Offer).where(r.Offer.status.in_((*ACCEPTED,'Angebot'))).order_by(r.Offer.id)):
-            billing=r.offer_billing_dict(offer);done=Decimal(str((billing or {}).get('paid') or 0));amount=Decimal(str(r._contract_gross(offer)))
-            if billing:
-                consumed.update(x['id'] for x in billing['invoices'])
-                if offer.payment_completed:amount=done
-                else:amount=max(amount,done)
-            rows.append(dict(id=uuid4().hex,title=(offer.vendor+((' · '+offer.number) if offer.number else ''))[:180],amount=float(amount),paid=float(done),enabled=False,allocations={},tax_rate=infer_tax(offer.net,offer.gross,offer.tax_rate),source=source(offer)))
-        # Include planned DIY costs, grouping their receipts once, independently of quotes.
-        for plan in r.self_work_costs():
-            if plan['archived']:continue
-            ids={x['id'] for x in plan['receipts']}-consumed
-            related=[x for x in receipts if x.id in ids];consumed.update(ids)
-            done=sum((Decimal(x.paid_amount or 0) for x in related),ZERO)
-            billed=sum((Decimal(str(r._receipt_increment(x))) for x in related),ZERO)
-            amount=max(Decimal(str(plan['estimated_cost'])),billed,done)
-            rows.append(dict(id=uuid4().hex,title=plan['title'][:180],amount=float(amount),paid=float(done),enabled=False,allocations={},tax_rate=None,source=dict(kind='self_work',id=plan['id'],title=plan['title'])))
-        for receipt in receipts:
-            if receipt.id in consumed:continue
-            amount=max(Decimal(str(r._receipt_increment(receipt))),Decimal(receipt.paid_amount or 0))
-            rows.append(dict(id=uuid4().hex,title=(receipt.supplier or receipt.original_name)[:180],amount=float(amount),paid=float(receipt.paid_amount or 0),enabled=False,allocations={},tax_rate=infer_tax(receipt.net_amount,receipt.gross_amount),source=dict(kind='receipt',id=receipt.id,title=receipt.supplier or receipt.original_name)))
-        return dict(version=1,basis=base,lines=rows,reserve=dict(mode='percent',value=0,allocations={}))
-    def live_changes(data):
-        changes=[]
-        for line in data['lines']:
-            if not line['enabled']:continue
-            src=line.get('source') or {}
-            if src.get('kind')!='offer':continue
-            offer=db.session.get(r.Offer,src['id'])
-            if not offer:changes.append(dict(line_id=line['id'],title=line['title'],missing=True));continue
-            current=source(offer)
-            if current['token']!=src['token']:changes.append(dict(line_id=line['id'],title=line['title'],missing=False,current_amount=current['amount']))
-        return changes
-    def wire(row,full=True):
-        data=json.loads(row.data_json)
-        # Enrich old snapshots without writing or guessing a rate for changed sources.
-        for line in data['lines']:
-            if 'tax_rate' in line:continue
-            line['tax_rate']=None;src=line.get('source') or {}
-            if src.get('kind')=='offer':
-                offer=db.session.get(r.Offer,src['id'])
-                if offer and source(offer)['token']==src.get('token'):line['tax_rate']=infer_tax(offer.net,offer.gross,offer.tax_rate)
-        result=dict(id=row.id,title=row.title,notes=row.notes,revision=row.revision,created_at=row.created_at.isoformat(),updated_at=row.updated_at.isoformat(),captured_at=data['basis']['captured_at'],summary=calculate(data))
-        if full:result.update(data=data,changes=live_changes(data),basis_changed=frame()[0]['finance_token']!=data['basis']['finance_token'])
-        return result
-    def update(row,data):row.data_json=json.dumps(data,ensure_ascii=False,allow_nan=False);row.revision=uuid4().hex;row.updated_at=datetime.now(timezone.utc)
-    def checked(ident,body):
+class FinanceScenario(Model):
+    __tablename__='finance_scenario'
+    id=db.Column(db.Integer,primary_key=True)
+    title=db.Column(db.String(120),nullable=False)
+    notes=db.Column(db.Text,nullable=False,default='')
+    data_json=db.Column(db.Text,nullable=False)
+    revision=db.Column(db.String(32),nullable=False,default=lambda:uuid4().hex)
+    created_at=db.Column(db.DateTime,nullable=False,default=lambda:datetime.now(timezone.utc))
+    updated_at=db.Column(db.DateTime,nullable=False,default=lambda:datetime.now(timezone.utc))
+def source(offer):
+    agreed=_contract_gross(offer)
+    info=dict(id=offer.id,vendor=offer.vendor,number=offer.number or '',status=offer.status,amount=agreed,completed=bool(offer.payment_completed))
+    return dict(kind='offer',id=offer.id,title=offer.vendor[:180],amount=agreed,token=digest(info))
+def frame():
+    svc=features.finance_services;events=svc['all_rows'](features.FinancingEvent);payments=svc['all_rows'](features.ReceiptFinancingPayment);usages=svc['all_rows'](features.LoanUsage)
+    accounts=[]
+    for loan in svc['all_rows'](features.Loan):
+        a=svc['loan_account'](loan,events,payments,usages)
+        accounts.append(dict(key='loan:'+str(loan.id),kind='loan',name=loan.name,available=float(a['undrawn']+a['unallocated_drawn']),reserve=0))
+    for equity in svc['all_rows'](features.EquityAccount):
+        a=svc['equity_account'](equity,events,payments)
+        accounts.append(dict(key='equity:'+str(equity.id),kind='equity',name=equity.name,available=float(a['available']),reserve=float(equity.reserve)))
+    receipts=list(db.session.scalars(select(Receipt).where(Receipt.status=='Gebucht').order_by(Receipt.id)))
+    paid=sum((Decimal(x.paid_amount or 0) for x in receipts),ZERO)
+    paid+=sum((Decimal(x.amount) for x in usages if x.kind=='manual' and x.status=='Aktiv'),ZERO)
+    assigned=sum((Decimal(x.amount) for x in payments),ZERO)
+    result=dict(captured_at=datetime.now(timezone.utc).isoformat(),paid=float(paid),accounts=accounts,unassigned_paid=float(max(ZERO,sum((Decimal(x.paid_amount or 0) for x in receipts),ZERO)-assigned)))
+    result['finance_token']=digest(dict(accounts=accounts,paid=float(paid),receipts=[(x.id,str(x.paid_amount),str(x.gross_amount),x.cost_item_id) for x in receipts]))
+    return result,receipts
+def basis():
+    base,receipts=frame()
+    rows=[];consumed=set()
+    for offer in db.session.scalars(select(Offer).where(Offer.status.in_((*ACCEPTED,'Angebot'))).order_by(Offer.id)):
+        billing=costs_service.offer_billing_dict(offer);done=Decimal(str((billing or {}).get('paid') or 0));amount=Decimal(str(_contract_gross(offer)))
+        if billing:
+            consumed.update(x['id'] for x in billing['invoices'])
+            if offer.payment_completed:amount=done
+            else:amount=max(amount,done)
+        rows.append(dict(id=uuid4().hex,title=(offer.vendor+((' · '+offer.number) if offer.number else ''))[:180],amount=float(amount),paid=float(done),enabled=False,allocations={},tax_rate=infer_tax(offer.net,offer.gross,offer.tax_rate),source=source(offer)))
+    # Include planned DIY costs, grouping their receipts once, independently of quotes.
+    for plan in features.self_work_costs():
+        if plan['archived']:continue
+        ids={x['id'] for x in plan['receipts']}-consumed
+        related=[x for x in receipts if x.id in ids];consumed.update(ids)
+        done=sum((Decimal(x.paid_amount or 0) for x in related),ZERO)
+        billed=sum((Decimal(str(costs_service._receipt_increment(x))) for x in related),ZERO)
+        amount=max(Decimal(str(plan['estimated_cost'])),billed,done)
+        rows.append(dict(id=uuid4().hex,title=plan['title'][:180],amount=float(amount),paid=float(done),enabled=False,allocations={},tax_rate=None,source=dict(kind='self_work',id=plan['id'],title=plan['title'])))
+    for receipt in receipts:
+        if receipt.id in consumed:continue
+        amount=max(Decimal(str(costs_service._receipt_increment(receipt))),Decimal(receipt.paid_amount or 0))
+        rows.append(dict(id=uuid4().hex,title=(receipt.supplier or receipt.original_name)[:180],amount=float(amount),paid=float(receipt.paid_amount or 0),enabled=False,allocations={},tax_rate=infer_tax(receipt.net_amount,receipt.gross_amount),source=dict(kind='receipt',id=receipt.id,title=receipt.supplier or receipt.original_name)))
+    return dict(version=1,basis=base,lines=rows,reserve=dict(mode='percent',value=0,allocations={}))
+def live_changes(data):
+    changes=[]
+    for line in data['lines']:
+        if not line['enabled']:continue
+        src=line.get('source') or {}
+        if src.get('kind')!='offer':continue
+        offer=db.session.get(Offer,src['id'])
+        if not offer:changes.append(dict(line_id=line['id'],title=line['title'],missing=True));continue
+        current=source(offer)
+        if current['token']!=src['token']:changes.append(dict(line_id=line['id'],title=line['title'],missing=False,current_amount=current['amount']))
+    return changes
+def wire(row,full=True):
+    data=json.loads(row.data_json)
+    # Enrich old snapshots without writing or guessing a rate for changed sources.
+    for line in data['lines']:
+        if 'tax_rate' in line:continue
+        line['tax_rate']=None;src=line.get('source') or {}
+        if src.get('kind')=='offer':
+            offer=db.session.get(Offer,src['id'])
+            if offer and source(offer)['token']==src.get('token'):line['tax_rate']=infer_tax(offer.net,offer.gross,offer.tax_rate)
+    result=dict(id=row.id,title=row.title,notes=row.notes,revision=row.revision,created_at=row.created_at.isoformat(),updated_at=row.updated_at.isoformat(),captured_at=data['basis']['captured_at'],summary=calculate(data))
+    if full:result.update(data=data,changes=live_changes(data),basis_changed=frame()[0]['finance_token']!=data['basis']['finance_token'])
+    return result
+def update(row,data):row.data_json=json.dumps(data,ensure_ascii=False,allow_nan=False);row.revision=uuid4().hex;row.updated_at=datetime.now(timezone.utc)
+def checked(ident,body):
+    row=db.session.get(FinanceScenario,ident)
+    if row is None:return None,(jsonify(error='Szenario nicht gefunden.'),404)
+    if not isinstance(body,dict) or body.get('revision')!=row.revision:return None,(jsonify(error='Das Szenario wurde inzwischen geändert. Bitte den aktuellen Stand laden; deine Eingaben bleiben erhalten.'),409)
+    return row,None
+@app.route('/api/finance-scenarios',methods=['GET','POST'])
+def finance_scenarios_list():
+    if request.method=='GET':return jsonify(scenarios=[wire(x,False) for x in db.session.scalars(select(FinanceScenario).order_by(FinanceScenario.updated_at.desc(),FinanceScenario.id.desc()))])
+    try:
+        body=request.get_json(silent=True)
+        if not isinstance(body,dict) or set(body)-{'title','copy_id'}:raise ValueError('Ungültiges neues Szenario.')
+        title=plain(body.get('title',''),'Titel',120,required=True)
+        if body.get('copy_id') is not None:
+            if type(body['copy_id'])is not int:raise ValueError('Ungültige Vorlage.')
+            previous=db.session.get(FinanceScenario,body['copy_id'])
+            if previous is None:return jsonify(error='Szenariovorlage nicht gefunden.'),404
+            data=json.loads(previous.data_json);notes=previous.notes
+        else:data=basis();notes=''
+        validate_snapshot(json.dumps(data,ensure_ascii=False,allow_nan=False))
+        row=FinanceScenario(title=title,notes=notes,data_json=json.dumps(data,ensure_ascii=False));db.session.add(row);db.session.flush()
+        response=jsonify(scenario=wire(row));db.session.commit();return response,201
+    except (ValueError,TypeError,InvalidOperation) as exc:db.session.rollback();return jsonify(error=str(exc)),400
+@app.route('/api/finance-scenarios/<int:ident>',methods=['GET','PUT','DELETE'])
+def finance_scenario_detail(ident):
+    if request.method=='GET':
         row=db.session.get(FinanceScenario,ident)
-        if row is None:return None,(jsonify(error='Szenario nicht gefunden.'),404)
-        if not isinstance(body,dict) or body.get('revision')!=row.revision:return None,(jsonify(error='Das Szenario wurde inzwischen geändert. Bitte den aktuellen Stand laden; deine Eingaben bleiben erhalten.'),409)
-        return row,None
-    @app.route('/api/finance-scenarios',methods=['GET','POST'])
-    def finance_scenarios_list():
-        if request.method=='GET':return jsonify(scenarios=[wire(x,False) for x in db.session.scalars(select(FinanceScenario).order_by(FinanceScenario.updated_at.desc(),FinanceScenario.id.desc()))])
-        try:
-            body=request.get_json(silent=True)
-            if not isinstance(body,dict) or set(body)-{'title','copy_id'}:raise ValueError('Ungültiges neues Szenario.')
-            title=plain(body.get('title',''),'Titel',120,required=True)
-            if body.get('copy_id') is not None:
-                if type(body['copy_id'])is not int:raise ValueError('Ungültige Vorlage.')
-                previous=db.session.get(FinanceScenario,body['copy_id'])
-                if previous is None:return jsonify(error='Szenariovorlage nicht gefunden.'),404
-                data=json.loads(previous.data_json);notes=previous.notes
-            else:data=basis();notes=''
-            validate_snapshot(json.dumps(data,ensure_ascii=False,allow_nan=False))
-            row=FinanceScenario(title=title,notes=notes,data_json=json.dumps(data,ensure_ascii=False));db.session.add(row);db.session.flush()
-            response=jsonify(scenario=wire(row));db.session.commit();return response,201
-        except (ValueError,TypeError,InvalidOperation) as exc:db.session.rollback();return jsonify(error=str(exc)),400
-    @app.route('/api/finance-scenarios/<int:ident>',methods=['GET','PUT','DELETE'])
-    def finance_scenario_detail(ident):
-        if request.method=='GET':
-            row=db.session.get(FinanceScenario,ident)
-            return jsonify(scenario=wire(row)) if row else (jsonify(error='Szenario nicht gefunden.'),404)
-        try:
-            body=request.get_json(silent=True);row,failure=checked(ident,body)
-            if failure:return failure
-            if request.method=='DELETE':
-                if set(body)!={'revision','confirm'} or body.get('confirm')is not True:raise ValueError('Löschen des Szenarios bitte bestätigen.')
-                db.session.delete(row);db.session.commit();return jsonify(ok=True)
-            title,notes,data=clean(body,json.loads(row.data_json));row.title=title;row.notes=notes;update(row,data);db.session.flush()
-            response=jsonify(scenario=wire(row));db.session.commit();return response
-        except (ValueError,TypeError,InvalidOperation) as exc:db.session.rollback();return jsonify(error=str(exc)),400
-    @app.post('/api/finance-scenarios/<int:ident>/preview')
-    def finance_scenario_preview(ident):
-        try:
-            body=request.get_json(silent=True);row,failure=checked(ident,body)
-            if failure:return failure
-            _,_,data=clean(body,json.loads(row.data_json));return jsonify(summary=calculate(data))
-        except (ValueError,TypeError,InvalidOperation) as exc:db.session.rollback();return jsonify(error=str(exc)),400
-    @app.post('/api/finance-scenarios/<int:ident>/offer-price')
-    def finance_scenario_offer_price(ident):
-        try:
-            body=request.get_json(silent=True);row,failure=checked(ident,body)
-            if failure:return failure
-            if set(body)!={'revision','line_id'}:raise ValueError('Ungültige Angebotsauswahl.')
-            data=json.loads(row.data_json);line=next((x for x in data['lines'] if x['id']==body['line_id']),None)
-            if not line or (line.get('source') or {}).get('kind')!='offer':raise ValueError('Diese Position ist kein Angebot.')
-            offer=db.session.get(r.Offer,line['source']['id'])
-            if offer is None:return jsonify(error='Angebot nicht mehr vorhanden.'),404
-            src=source(offer);line['amount']=src['amount'];line['source']=src
-            if line.get('tax_rate') is None:line['tax_rate']=infer_tax(offer.net,offer.gross,offer.tax_rate)
-            calculate(data);update(row,data);db.session.flush();response=jsonify(scenario=wire(row));db.session.commit();return response
-        except (ValueError,TypeError,InvalidOperation) as exc:db.session.rollback();return jsonify(error=str(exc)),400
-    return FinanceScenario
+        return jsonify(scenario=wire(row)) if row else (jsonify(error='Szenario nicht gefunden.'),404)
+    try:
+        body=request.get_json(silent=True);row,failure=checked(ident,body)
+        if failure:return failure
+        if request.method=='DELETE':
+            if set(body)!={'revision','confirm'} or body.get('confirm')is not True:raise ValueError('Löschen des Szenarios bitte bestätigen.')
+            db.session.delete(row);db.session.commit();return jsonify(ok=True)
+        title,notes,data=clean(body,json.loads(row.data_json));row.title=title;row.notes=notes;update(row,data);db.session.flush()
+        response=jsonify(scenario=wire(row));db.session.commit();return response
+    except (ValueError,TypeError,InvalidOperation) as exc:db.session.rollback();return jsonify(error=str(exc)),400
+@app.post('/api/finance-scenarios/<int:ident>/preview')
+def finance_scenario_preview(ident):
+    try:
+        body=request.get_json(silent=True);row,failure=checked(ident,body)
+        if failure:return failure
+        _,_,data=clean(body,json.loads(row.data_json));return jsonify(summary=calculate(data))
+    except (ValueError,TypeError,InvalidOperation) as exc:db.session.rollback();return jsonify(error=str(exc)),400
+@app.post('/api/finance-scenarios/<int:ident>/offer-price')
+def finance_scenario_offer_price(ident):
+    try:
+        body=request.get_json(silent=True);row,failure=checked(ident,body)
+        if failure:return failure
+        if set(body)!={'revision','line_id'}:raise ValueError('Ungültige Angebotsauswahl.')
+        data=json.loads(row.data_json);line=next((x for x in data['lines'] if x['id']==body['line_id']),None)
+        if not line or (line.get('source') or {}).get('kind')!='offer':raise ValueError('Diese Position ist kein Angebot.')
+        offer=db.session.get(Offer,line['source']['id'])
+        if offer is None:return jsonify(error='Angebot nicht mehr vorhanden.'),404
+        src=source(offer);line['amount']=src['amount'];line['source']=src
+        if line.get('tax_rate') is None:line['tax_rate']=infer_tax(offer.net,offer.gross,offer.tax_rate)
+        calculate(data);update(row,data);db.session.flush();response=jsonify(scenario=wire(row));db.session.commit();return response
+    except (ValueError,TypeError,InvalidOperation) as exc:db.session.rollback();return jsonify(error=str(exc)),400

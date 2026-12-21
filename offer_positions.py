@@ -1,6 +1,8 @@
 """Non-destructive baseline positions, shared by startup, Alembic and restores."""
 from decimal import Decimal
 import sqlalchemy as sa
+from database import db
+from domain_models import Offer, OfferPosition
 
 DESCRIPTION='Gesamtangebot (Sammelposition)'
 
@@ -49,14 +51,13 @@ def backfill(connection,owner=None):
     return len(rows)
 
 
-def install(runtime):
-    from multi_projects import current_project_id
-    def ensure(offer):
-        if not offer.positions:
-            offer.positions.append(runtime.OfferPosition(project_id=offer.project_id or current_project_id(),
-                **baseline_values(offer.net,offer.gross,offer.vat)))
-    def before_commit(session):
-        for obj in list(session.new)+list(session.identity_map.values()):
-            if isinstance(obj,runtime.Offer) and obj not in session.deleted and obj.project_id in (None,current_project_id()):ensure(obj)
-    sa.event.listen(runtime.db.session.session_factory.class_,'before_commit',before_commit)
-    runtime.ensure_offer_position=ensure
+from multi_projects import current_project_id
+def ensure(offer):
+    if not offer.positions:
+        offer.positions.append(OfferPosition(project_id=offer.project_id or current_project_id(),
+            **baseline_values(offer.net,offer.gross,offer.vat)))
+def before_commit(session):
+    for obj in list(session.new)+list(session.identity_map.values()):
+        if isinstance(obj,Offer) and obj not in session.deleted and obj.project_id in (None,current_project_id()):ensure(obj)
+sa.event.listen(db.session.session_factory.class_,'before_commit',before_commit)
+ensure_offer_position=ensure

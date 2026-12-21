@@ -15,7 +15,7 @@ class ReceiptWebappTest(unittest.TestCase):
     def tearDown(self):
         db.session.remove();db.drop_all();self.ctx.pop()
     def upload(self,name='example.pdf',text='Elektro Muster GmbH\nRechnungsnummer 2026-99\nDatum 21.10.2026\nGesamtbetrag 120,00 EUR'):
-        with patch('app.extract_text',return_value=(text,'PDF-Text')):
+        with patch('application.extract_text',return_value=(text,'PDF-Text')):
             return self.client.post('/api/receipts',data={'file':(io.BytesIO(b'%PDF-1.4\nTEST'),name)},content_type='multipart/form-data')
     def test_trade_is_independent_of_company_and_survives_master_rename(self):
         company=Contractor(name='Firma Hems',trade='Elektro')
@@ -129,7 +129,7 @@ class ReceiptWebappTest(unittest.TestCase):
             'book_now':True,'reviewed':True}).status_code,200)
         other_text=('Elektro Muster GmbH\\nRechnungsnummer 2026-99\\n'
                     'Datum 21.10.2026\\nGesamtbetrag 145,00 EUR')
-        with patch('app.extract_text',return_value=(other_text,'PDF-Text')):
+        with patch('application.extract_text',return_value=(other_text,'PDF-Text')):
             second=self.client.post('/api/receipts',data={
                 'file':(io.BytesIO(b'%PDF-1.4\\nDIFFERENT'),'rechnung2.pdf')},
                 content_type='multipart/form-data')
@@ -197,7 +197,7 @@ class ReceiptWebappTest(unittest.TestCase):
             'supplier':'=Elektro Muster GmbH','invoice_number':'+2026-99'})
         self.assertEqual(edited.status_code,200,edited.json)
         self.assertEqual(self.client.post(f'/api/receipts/{rid}/book').status_code,200)
-        with patch('app.extract_text',return_value=(invoice.replace('357,00','50,00').replace('1.190,00','883,00'),'PDF-Text')):
+        with patch('application.extract_text',return_value=(invoice.replace('357,00','50,00').replace('1.190,00','883,00'),'PDF-Text')):
             draft=self.client.post('/api/receipts',data={
                 'file':(io.BytesIO(b'%PDF-1.4\nDRAFT'),'entwurf.pdf')},content_type='multipart/form-data')
         self.assertEqual(draft.status_code,201,draft.json)
@@ -366,7 +366,7 @@ class ReceiptWebappTest(unittest.TestCase):
                          'warnings':[]})
         with patch.object(chatgpt,'status',return_value={'sharing':True,'credits_acknowledged':True}), \
              patch.object(chatgpt,'run',return_value=data) as run, \
-             patch('app.extract_text',side_effect=AssertionError('local OCR must not run')):
+             patch('application.extract_text',side_effect=AssertionError('local OCR must not run')):
             response=self.client.post('/api/receipts',data={
                 'file':(io.BytesIO(blob),'foto.png'),'analysis_mode':'ai',
                 'plan_only':'true','model':'m1'

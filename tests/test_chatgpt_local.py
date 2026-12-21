@@ -322,7 +322,7 @@ class ChatGPTLocalTests(unittest.TestCase):
             'warnings':['Positionen prüfen']})
         bad=self.client.post('/api/offers/import',data={'file':(io.BytesIO(blob),'a.pdf'),'analysis_mode':'ai','model':'m1'},content_type='multipart/form-data',headers=self.headers())
         self.assertEqual(bad.status_code,403,bad.json)
-        with patch('app.DOCUMENT_ROOT',root), patch.object(chatgpt,'run',return_value=response_data) as run:
+        with patch('application.DOCUMENT_ROOT',root), patch.object(chatgpt,'run',return_value=response_data) as run:
             good=self.client.post('/api/offers/import',data={'file':(io.BytesIO(blob),'a.pdf'),
                 'analysis_mode':'ai','model':'m1','plan_only':'true'},content_type='multipart/form-data',headers=self.headers())
             self.assertEqual(good.status_code,201,good.json)
@@ -427,7 +427,7 @@ class ChatGPTLocalTests(unittest.TestCase):
                 'user_ready':True,'model':'m1','plan_only':True})
         self.assertEqual(clarified.status_code,200,clarified.json)
         self.assertTrue(clarified.json['can_generate'])
-        with patch('app._start_import_worker'):
+        with patch('services.imports._start_import_worker'):
             result=self.client.post('/api/ai/schedule/suggest',headers=self.headers(),json={'model':'m1','plan_only':True})
         self.assertEqual(result.status_code,202,result.json)
         job_id=result.json['job']['id']

@@ -27,14 +27,14 @@ class OfferReviewWorkflowTest(unittest.TestCase):
         self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
         self.files=Path(self.temp.name)/'pdf'
         self.files.mkdir()
-        self.path_patch=patch('app.DOCUMENT_ROOT',self.files)
+        self.path_patch=patch('application.DOCUMENT_ROOT',self.files)
         self.path_patch.start();self.addCleanup(self.path_patch.stop)
 
     def tearDown(self):
         db.session.remove();db.drop_all();self.ctx.pop()
 
     def upload(self, contents, gross=119.0, vendor='Beispiel Elektro GmbH'):
-        with patch('app._analyse_pdf_offer',return_value=(parsed_offer(gross=gross,vendor=vendor),'Elektro GmbH Installation Kabel')):
+        with patch('services.offers._analyse_pdf_offer',return_value=(parsed_offer(gross=gross,vendor=vendor),'Elektro GmbH Installation Kabel')):
             return self.client.post('/api/offers/import',data={'file':(io.BytesIO(contents),'handwerker.pdf')},content_type='multipart/form-data')
 
     def forecast(self):
@@ -212,8 +212,8 @@ class OfferReviewWorkflowTest(unittest.TestCase):
         self.assertEqual(len(list(self.files.iterdir())),1)
 
     def test_parser_failure_results_in_manual_draft(self):
-        with (patch('app.pdf_to_pages',side_effect=ValueError('Keine lesbare Textebene')),
-              patch('app.extract_text',side_effect=ValueError('Tesseract fehlt'))):
+        with (patch('application.pdf_to_pages',side_effect=ValueError('Keine lesbare Textebene')),
+              patch('application.extract_text',side_effect=ValueError('Tesseract fehlt'))):
             p, content=_analyse_pdf_offer(b'%PDF-...','scan.pdf')
         self.assertIsNone(p['gross']);self.assertEqual(content,'')
         self.assertTrue(any('OCR nicht verfügbar' in w for w in p['warnings']))

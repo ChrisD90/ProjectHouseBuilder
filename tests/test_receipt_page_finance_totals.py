@@ -15,7 +15,7 @@ class ReceiptPageFinanceTest(unittest.TestCase):
         response=self.client.post(path,json=data);self.assertIn(response.status_code,(200,201),response.json);return response.json
     def test_editor_loads_only_requested_receipt_without_cost_dashboard_and_stays_project_local(self):
         ident=self.receipt(1,120);self.receipt(2,80)
-        with patch.object(b,'budget_summary',side_effect=AssertionError('Keine Kostenaggregation im Editor')):
+        with patch('services.costs_and_masterdata.budget_summary',side_effect=AssertionError('Keine Kostenaggregation im Editor')):
             response=self.client.get('/api/receipts/'+str(ident)+'/editor')
         self.assertEqual(response.status_code,200,response.json);self.assertEqual(response.json['receipt']['id'],ident)
         self.assertNotIn('receipts',response.json);self.assertNotIn('summary',response.json['context'])
@@ -37,6 +37,6 @@ class ReceiptPageFinanceTest(unittest.TestCase):
         self.assertEqual(finance['summary']['loan_drawn'],150)
         self.assertEqual(finance['summary']['expenses_equity_plus_drawn'],320)
         self.assertEqual([e['balance']['paid_for_project'] for e in finance['equity']],[120,50])
-        with patch.object(b,'budget_summary',side_effect=AssertionError('Keine Kostenaggregation für Finanzierungsquellen')):
+        with patch('services.costs_and_masterdata.budget_summary',side_effect=AssertionError('Keine Kostenaggregation für Finanzierungsquellen')):
             sources=self.client.get('/api/financing/sources')
         self.assertEqual(sources.status_code,200);self.assertEqual(sources.json['equity'][0]['reserve'],100);self.assertEqual(sources.json['loans'][0]['balance']['receipt_spent'],30)

@@ -3,7 +3,8 @@ import os
 import unittest
 os.environ['DATABASE_URL']='sqlite:///:memory:'
 from app import app,db,initialize,Receipt,ReceiptFinancingPayment,Contractor,EquityAccount
-import app as application
+import app as backend
+import application
 
 
 class ReceiptDetailWorkflowTest(unittest.TestCase):

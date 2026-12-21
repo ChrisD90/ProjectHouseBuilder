@@ -6,6 +6,7 @@ from hashlib import sha256
 from io import BytesIO, StringIO
 import json
 from pathlib import Path
+from typing import cast
 from zipfile import ZipFile, BadZipFile
 from xml.etree.ElementTree import ParseError
 
@@ -14,6 +15,11 @@ from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Font
 from openpyxl.utils.exceptions import InvalidFileException
 from openpyxl.worksheet.datavalidation import DataValidation
+from application import app
+from database import db
+from domain_models import Offer
+from flask import jsonify, request, send_file
+from services import offers as offers_service
 
 HEADERS=('Positionsnummer','Beschreibung','Menge','Einheit','Einzelpreis netto','Positionssumme netto','Leistungsgruppe','Optional','Eigenleistung')
 FIELDS=('number','description','quantity','unit','unit_price','net_amount','section','optional','own_work')
@@ -178,59 +184,59 @@ def resolve(current,rows,decisions,validate):
     return merged,dict(added=len(added),replaced=len(replaced),skipped=len(rows)-len(added)-len(replaced))
 
 
-def register(runtime,position_token):
-    app=runtime.app;serializer=URLSafeTimedSerializer(app.secret_key,salt='offer-position-import-v1')
-    @app.get('/api/offers/positions/import-template.<kind>')
-    def offer_positions_template(kind):
-        if kind=='csv':
-            out=StringIO(newline='');writer=csv.writer(out,delimiter=';');writer.writerow(HEADERS);writer.writerow(EXAMPLE)
-            return runtime.send_file(BytesIO(out.getvalue().encode('utf-8-sig')),as_attachment=True,download_name='Angebotspositionen-Vorlage.csv',mimetype='text/csv; charset=utf-8')
-        if kind!='xlsx':return runtime.jsonify(error='Unbekanntes Vorlagenformat.'),404
-        book=Workbook();sheet=book.active;sheet.title='Positionen';sheet.append(HEADERS);sheet.append(EXAMPLE);sheet.freeze_panes='A2'
-        for cell in sheet[1]:cell.font=Font(bold=True)
-        for column,width in zip('ABCDEFGHI',(20,48,16,14,22,24,26,16,18)):sheet.column_dimensions[column].width=width
-        sheet['A2'].number_format='@'
-        for cell in ('E2','F2'):sheet[cell].number_format='0.00'
-        boolean=DataValidation(type='list',formula1='"Ja,Nein"');sheet.add_data_validation(boolean);boolean.add('H2:I501')
-        output=BytesIO();book.save(output);book.close();output.seek(0)
-        return runtime.send_file(output,as_attachment=True,download_name='Angebotspositionen-Vorlage.xlsx',mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+# application.py sets secret_key before any module registers routes.
+serializer=URLSafeTimedSerializer(cast(str, app.secret_key),salt='offer-position-import-v1')
+@app.get('/api/offers/positions/import-template.<kind>')
+def offer_positions_template(kind):
+    if kind=='csv':
+        out=StringIO(newline='');writer=csv.writer(out,delimiter=';');writer.writerow(HEADERS);writer.writerow(EXAMPLE)
+        return send_file(BytesIO(out.getvalue().encode('utf-8-sig')),as_attachment=True,download_name='Angebotspositionen-Vorlage.csv',mimetype='text/csv; charset=utf-8')
+    if kind!='xlsx':return jsonify(error='Unbekanntes Vorlagenformat.'),404
+    book=Workbook();sheet=book.active;sheet.title='Positionen';sheet.append(HEADERS);sheet.append(EXAMPLE);sheet.freeze_panes='A2'
+    for cell in sheet[1]:cell.font=Font(bold=True)
+    for column,width in zip('ABCDEFGHI',(20,48,16,14,22,24,26,16,18)):sheet.column_dimensions[column].width=width
+    sheet['A2'].number_format='@'
+    for cell in ('E2','F2'):sheet[cell].number_format='0.00'
+    boolean=DataValidation(type='list',formula1='"Ja,Nein"');sheet.add_data_validation(boolean);boolean.add('H2:I501')
+    output=BytesIO();book.save(output);book.close();output.seek(0)
+    return send_file(output,as_attachment=True,download_name='Angebotspositionen-Vorlage.xlsx',mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
 
-    def owned(ident):return runtime.db.session.get(runtime.Offer,ident)
-    def clean_current(raw,offer):
-        rows=runtime._validated_offer_positions(raw);ids=set();known={p.id for p in offer.positions}
-        for position,item in zip(rows,raw):
-            ident=item.get('id')
-            if ident is not None:
-                if type(ident)is not int or ident not in known or ident in ids:raise ValueError('Ungültige vorhandene Positionszuordnung.')
-                ids.add(ident);position['id']=ident
-        return rows
+def owned(ident):return db.session.get(Offer,ident)
+def clean_current(raw,offer):
+    rows=offers_service._validated_offer_positions(raw);ids=set();known={p.id for p in offer.positions}
+    for position,item in zip(rows,raw):
+        ident=item.get('id')
+        if ident is not None:
+            if type(ident)is not int or ident not in known or ident in ids:raise ValueError('Ungültige vorhandene Positionszuordnung.')
+            ids.add(ident);position['id']=ident
+    return rows
 
-    @app.post('/api/offers/<int:ident>/positions/import-preview')
-    def offer_positions_import_preview(ident):
-        offer=owned(ident)
-        if not offer:return runtime.jsonify(error='Angebot nicht gefunden.'),404
-        if runtime.request.form.get('positions_token')!=position_token(offer):return runtime.jsonify(error='Angebot wurde inzwischen geändert. Bitte den Positionsdialog neu öffnen.'),409
-        try:
-            file=runtime.request.files.get('file')
-            if not file or not file.filename:raise ValueError('Bitte eine Datei auswählen.')
-            current=clean_current(json.loads(runtime.request.form.get('positions','null')),offer)
-            rows=analyze(file.read(),file.filename,current,runtime._validated_offer_positions)
-            token=serializer.dumps(dict(project=offer.project_id,offer=ident,version=position_token(offer),current=current,rows=rows))
-            return runtime.jsonify(rows=rows,token=token)
-        except (ValueError,TypeError) as exc:return runtime.jsonify(error=str(exc)),400
+@app.post('/api/offers/<int:ident>/positions/import-preview')
+def offer_positions_import_preview(ident):
+    offer=owned(ident)
+    if not offer:return jsonify(error='Angebot nicht gefunden.'),404
+    if request.form.get('positions_token')!=offers_service.positions_token(offer):return jsonify(error='Angebot wurde inzwischen geändert. Bitte den Positionsdialog neu öffnen.'),409
+    try:
+        file=request.files.get('file')
+        if not file or not file.filename:raise ValueError('Bitte eine Datei auswählen.')
+        current=clean_current(json.loads(request.form.get('positions','null')),offer)
+        rows=analyze(file.read(),file.filename,current,offers_service._validated_offer_positions)
+        token=serializer.dumps(dict(project=offer.project_id,offer=ident,version=offers_service.positions_token(offer),current=current,rows=rows))
+        return jsonify(rows=rows,token=token)
+    except (ValueError,TypeError) as exc:return jsonify(error=str(exc)),400
 
-    @app.post('/api/offers/<int:ident>/positions/import-apply')
-    def offer_positions_import_apply(ident):
-        offer=owned(ident)
-        if not offer:return runtime.jsonify(error='Angebot nicht gefunden.'),404
-        try:
-            body=runtime.request.get_json(silent=True) or {};data=serializer.loads(body.get('token',''),max_age=3600)
-            if data['project']!=offer.project_id or data['offer']!=ident:raise ValueError('Import gehört nicht zu diesem Angebot.')
-            if data['version']!=position_token(offer):return runtime.jsonify(error='Angebot wurde inzwischen geändert. Bitte den Positionsdialog neu öffnen.'),409
-            current=clean_current(body.get('positions'),offer)
-            if fingerprint(current)!=fingerprint(data['current']):return runtime.jsonify(error='Deine Positionen wurden seit der Vorschau verändert. Bitte die Datei erneut prüfen.'),409
-            merged,summary=resolve(current,data['rows'],body.get('decisions'),runtime._validated_offer_positions)
-            return runtime.jsonify(positions=merged,summary=summary)
-        except ResolutionError as exc:return runtime.jsonify(error=str(exc),issues=exc.issues),400
-        except BadSignature:return runtime.jsonify(error='Importvorschau ist abgelaufen oder ungültig. Bitte Datei erneut prüfen.'),400
-        except (ValueError,TypeError,KeyError) as exc:return runtime.jsonify(error=str(exc)),400
+@app.post('/api/offers/<int:ident>/positions/import-apply')
+def offer_positions_import_apply(ident):
+    offer=owned(ident)
+    if not offer:return jsonify(error='Angebot nicht gefunden.'),404
+    try:
+        body=request.get_json(silent=True) or {};data=serializer.loads(body.get('token',''),max_age=3600)
+        if data['project']!=offer.project_id or data['offer']!=ident:raise ValueError('Import gehört nicht zu diesem Angebot.')
+        if data['version']!=offers_service.positions_token(offer):return jsonify(error='Angebot wurde inzwischen geändert. Bitte den Positionsdialog neu öffnen.'),409
+        current=clean_current(body.get('positions'),offer)
+        if fingerprint(current)!=fingerprint(data['current']):return jsonify(error='Deine Positionen wurden seit der Vorschau verändert. Bitte die Datei erneut prüfen.'),409
+        merged,summary=resolve(current,data['rows'],body.get('decisions'),offers_service._validated_offer_positions)
+        return jsonify(positions=merged,summary=summary)
+    except ResolutionError as exc:return jsonify(error=str(exc),issues=exc.issues),400
+    except BadSignature:return jsonify(error='Importvorschau ist abgelaufen oder ungültig. Bitte Datei erneut prüfen.'),400
+    except (ValueError,TypeError,KeyError) as exc:return jsonify(error=str(exc)),400

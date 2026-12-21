@@ -35,7 +35,7 @@ class OfferInvoiceTrackingTests(unittest.TestCase):
     def upload(self):
         self.counter+=1
         text=f'Elektro Fachbetrieb\nRechnung {self.counter}\n21.10.2026\nGesamtbetrag 120,00 EUR'
-        with patch('app.extract_text',return_value=(text,'PDF-Text')):
+        with patch('application.extract_text',return_value=(text,'PDF-Text')):
             response=self.client.post('/api/receipts',data={
                 'file':(io.BytesIO(b'%PDF-1.4\n'+str(self.counter).encode()),f'teil-{self.counter}.pdf')},
                 content_type='multipart/form-data')

@@ -9,6 +9,7 @@ from datetime import timedelta
 from unittest.mock import patch
 os.environ['DATABASE_URL']='sqlite:///:memory:'
 import app as b
+import application
 from multi_projects import project_context
 
 class DocumentInboxTest(unittest.TestCase):
@@ -17,7 +18,7 @@ class DocumentInboxTest(unittest.TestCase):
         self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
         self.root=Path(self.temp.name);self.folder=self.root/'input';self.folder.mkdir()
         for name,path in [('ROOT',self.root/'app'),('IMPORT_QUEUE_ROOT',self.root/'app/private/import-queue'),('RECEIPT_ROOT',self.root/'app/private/receipts'),('PROJECT_DOCUMENT_ROOT',self.root/'app/private/project-documents')]:
-            stub=patch.object(b,name,path);stub.start();self.addCleanup(stub.stop)
+            stub=patch.object(application,name,path);stub.start();self.addCleanup(stub.stop)
         self.client=b.app.test_client();self.other=self.client.post('/api/projects',json={'title':'Anderes Projekt'}).json['project']['id']
     def tearDown(self):b.db.session.remove();b.db.drop_all();self.ctx.pop()
     def file(self,name='Rechnung.pdf',raw=b'%PDF-1.4\nTestdokument',stable=True):
@@ -29,7 +30,7 @@ class DocumentInboxTest(unittest.TestCase):
         self.assertEqual(result.status_code,200,result.json);return result.json
     def status(self,owner=1):return self.client.get('/api/document-inbox',headers={'X-PHB-Project':str(owner)}).json
     def dispatch(self,item,**extra):
-        with patch.object(b,'_start_import_worker'):
+        with patch('services.imports._start_import_worker'):
             return self.client.post('/api/document-inbox/items/'+str(item['id'])+'/import',json={'kind':'receipts','analysis_mode':'none','fields':{'receipt_kind':'Kassenzettel'},**extra})
 
     def test_discovery_dedup_rename_changes_and_stability_without_auto_upload(self):
@@ -59,7 +60,7 @@ class DocumentInboxTest(unittest.TestCase):
         invalid=self.dispatch(item,kind='versions',analysis_mode='local',fields={'offer_id':99999})
         self.assertEqual(invalid.status_code,400,invalid.json);self.assertEqual(self.status()['count'],1)
         self.assertEqual(b.db.session.query(b.ImportJob).count(),0)
-        self.assertEqual(list(b.IMPORT_QUEUE_ROOT.glob('*')),[])
+        self.assertEqual(list(application.IMPORT_QUEUE_ROOT.glob('*')),[])
         path.write_bytes(b'%PDF-1.4\nAndere Bytes')
         self.assertEqual(self.dispatch(item).status_code,400);self.assertEqual(b.db.session.query(b.ImportJob).count(),0)
 
@@ -112,7 +113,7 @@ class DocumentInboxTest(unittest.TestCase):
         child=self.folder/'Unterordner';child.mkdir()
         (self.folder/'.versteckt').mkdir();self.file('Datei.txt',b'Text')
         (self.folder/'Verknuepfung').symlink_to(child,target_is_directory=True)
-        private=b.ROOT/'private';private.mkdir(parents=True,exist_ok=True)
+        private=application.ROOT/'private';private.mkdir(parents=True,exist_ok=True)
         (self.folder/'Interne Daten').symlink_to(private,target_is_directory=True)
         response=self.client.get('/api/document-inbox/folders',query_string={'folder':str(self.folder)})
         self.assertEqual(response.status_code,200,response.json)

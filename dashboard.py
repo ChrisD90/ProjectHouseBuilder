@@ -5,6 +5,12 @@ from hashlib import sha256
 from decimal import Decimal
 from flask import jsonify, request
 from sqlalchemy import select
+from domain_models import Offer, Receipt, Setting
+from money_values import dec
+from services import costs_and_masterdata as costs_service
+import features
+from application import app
+from database import db
 
 KEY = 'dashboard_layout_v1'
 # Width/height use a twelve-column grid, not viewport pixels.
@@ -48,78 +54,77 @@ def validate_layout(value):
             if not isinstance(c['links'],list) or len(c['links'])>12 or any(not isinstance(x,str) or not (x in ROUTES or re.fullmatch(r'/projektwerkstatt\?tab=[a-z_-]{1,40}',x)) for x in c['links']):raise ValueError('Nur interne Schnellzugriffe sind erlaubt.')
     return value
 
-def register_dashboard(r):
-    app,db=r.app,r.db
-    def wire(row):
-        raw=row.value if row else ''
-        return dict(layout=json.loads(raw)['layout'] if raw else default_layout(),token=sha256(raw.encode()).hexdigest())
 
-    @app.route('/api/dashboard/layout',methods=['GET','PUT'])
-    def dashboard_layout():
-        # Shared request-safety hook already locks the project before PUT reads.
-        db.session.expire_all()
-        row=db.session.get(r.Setting,KEY)
-        if request.method=='GET':return jsonify(wire(row))
-        body=request.get_json(silent=True)
-        try:
-            if not isinstance(body,dict) or set(body)!={'layout','token'}:raise ValueError('Ungültige Übersicht.')
-            if body['token']!=wire(row)['token']:return jsonify(error='Die Übersicht wurde inzwischen geändert. Bitte neu laden; deine Anordnung bleibt bis dahin erhalten.'),409
-            layout=validate_layout(body['layout'])
-            previous={x['id']:x['config'] for x in wire(row)['layout']['widgets']}
-            for widget in layout['widgets']:
-                for field,model in [('note_id',r.ProjectWork),('person',r.TimePerson)]:
-                    ident=widget['config'].get(field)
-                    if ident and previous.get(widget['id'],{}).get(field)!=ident:
-                        selected=db.session.get(model,ident)
-                        if selected is None or (field=='note_id' and (selected.kind!='note' or selected.archived_at)):
-                            raise ValueError('Auswahl gehört nicht zum Projekt oder ist nicht mehr verfügbar.')
-            # A fresh revision prevents ABA edits (including restore of the same layout).
-            from uuid import uuid4
-            raw=json.dumps(dict(layout=layout,revision=uuid4().hex),ensure_ascii=False,allow_nan=False)
-            if len(raw)>100000:raise ValueError('Übersicht ist zu groß.')
-            if row:row.value=raw
-            else:row=r.Setting(key=KEY,value=raw);db.session.add(row)
-            db.session.commit();return jsonify(wire(row))
-        except (ValueError,TypeError) as exc:
-            db.session.rollback();return jsonify(error=str(exc) or 'Bitte Raster und Eingaben prüfen.'),400
+def wire(row):
+    raw=row.value if row else ''
+    return dict(layout=json.loads(raw)['layout'] if raw else default_layout(),token=sha256(raw.encode()).hexdigest())
 
-    @app.get('/api/dashboard/source/<name>')
-    def dashboard_source(name):
-        if name=='finance':
-            svc=r.finance_services;events=svc['all_rows'](r.FinancingEvent);payments=svc['all_rows'](r.ReceiptFinancingPayment);usages=svc['all_rows'](r.LoanUsage)
-            loans=[svc['loan_account'](x,events,payments,usages) for x in svc['all_rows'](r.Loan)]
-            equity=[svc['equity_account'](x,events,payments) for x in svc['all_rows'](r.EquityAccount)]
-            drawn=sum((x['drawn'] for x in loans),Decimal(0));spent=sum((x['paid_for_project'] for x in equity),Decimal(0))
-            pending=[x for x in r.list_loan_drawdowns() if x['status'] in ('Eingereicht','Teilweise ausgezahlt')]
-            return jsonify(frame=float(sum((x.principal for x in svc['all_rows'](r.Loan)),Decimal(0))),credit=float(sum((x['undrawn']+x['unallocated_drawn'] for x in loans),Decimal(0))),equity=float(spent),expenses=float(spent+drawn),pending=sum(x['remaining_amount'] for x in pending),pending_count=len(pending))
-        if name=='events':
-            return jsonify(items=[r.calendar_event_json(x) for x in db.session.scalars(select(r.CalendarEvent).order_by(r.CalendarEvent.start_date,r.CalendarEvent.start_time))])
-        if name=='todos' or name=='notes':
-            return jsonify(items=[r.project_work_dict(x) for x in db.session.scalars(select(r.ProjectWork).where(r.ProjectWork.archived_at.is_(None),r.ProjectWork.kind==('note' if name=='notes' else 'todo')).order_by(r.ProjectWork.due_on,r.ProjectWork.id))])
-        if name=='receipts':
-            items=[]
-            for x in db.session.scalars(select(r.Receipt).where(r.Receipt.status=='Gebucht').order_by(r.Receipt.document_date.desc(),r.Receipt.id.desc())):
-                amount=r.dec(r._receipt_increment(x));paid=r.dec(x.paid_amount);remaining=max(Decimal(0),amount-paid)
-                items.append(dict(id=x.id,title=x.supplier or x.original_name,number=x.invoice_number,amount=float(amount),remaining=float(remaining),paid=float(paid),date=x.document_date,trade=x.trade,due_on=x.due_date,status='unpaid' if remaining>0 else 'paid',url='/belege/'+str(x.id)+('?financing=1' if remaining>0 else '')))
-            return jsonify(items=items)
-        if name=='offers':
-            return jsonify(items=[dict(id=x.id,title=(x.number+' · ' if x.number else '')+x.vendor,status=x.status,amount=float(x.gross or 0),date=x.issued or '',trade=x.category,url='/angebote/'+str(x.id)) for x in db.session.scalars(select(r.Offer).where(r.Offer.status!='Entwurf').order_by(r.Offer.id.desc()))])
-        if name=='self_work':
-            return jsonify(items=[dict(id=x['id'],title=x['title'],status=x['status'],amount=x['estimated_cost'],actual=x['actual_cost'],url='/eigenleistungen?plan_id='+str(x['id'])) for x in r.self_work_costs() if not x['archived']])
-        if name=='hours':
-            people={x.id:x for x in db.session.scalars(select(r.TimePerson))};items=[]
-            for x in db.session.scalars(select(r.TimeEntry).order_by(r.TimeEntry.worked_on.desc(),r.TimeEntry.id.desc())):
-                entry=r.time_entry_json(x)
-                if not entry['planned']:
-                    person=people.get(x.person_id)
-                    items.append(dict(id=x.id,title=person.name if person else 'Person entfernt',description=x.description,person=x.person_id,date=x.worked_on.isoformat(),amount=x.minutes/60,url='/stunden?person_id='+str(x.person_id)))
-            return jsonify(items=items,people=[dict(value=str(x.id),label=x.name) for x in people.values()])
-        # Reuse read-only domain aggregations; no background writes are replayed.
-        endpoints={'deadlines':'overview','shopping':'shopping','inbox':'inbox_status'}
-        if name in endpoints:
-            response=app.view_functions[endpoints[name]](only='reminders') if name=='deadlines' else app.view_functions[endpoints[name]]()
-            data=response.get_json()
-            if name=='deadlines':data=dict(items=data['reminders'])
-            elif name=='inbox':data=dict(items=[dict(id=x['id'],title=x['filename'],status=x['state'],url='/daten') for x in data['items'] if x['state']=='new'],count=data['count'])
-            return jsonify(data)
-        return jsonify(error='Unbekannte Datenquelle.'),404
+@app.route('/api/dashboard/layout',methods=['GET','PUT'])
+def dashboard_layout():
+    # Shared request-safety hook already locks the project before PUT reads.
+    db.session.expire_all()
+    row=db.session.get(Setting,KEY)
+    if request.method=='GET':return jsonify(wire(row))
+    body=request.get_json(silent=True)
+    try:
+        if not isinstance(body,dict) or set(body)!={'layout','token'}:raise ValueError('Ungültige Übersicht.')
+        if body['token']!=wire(row)['token']:return jsonify(error='Die Übersicht wurde inzwischen geändert. Bitte neu laden; deine Anordnung bleibt bis dahin erhalten.'),409
+        layout=validate_layout(body['layout'])
+        previous={x['id']:x['config'] for x in wire(row)['layout']['widgets']}
+        for widget in layout['widgets']:
+            for field,model in [('note_id',features.ProjectWork),('person',features.TimePerson)]:
+                ident=widget['config'].get(field)
+                if ident and previous.get(widget['id'],{}).get(field)!=ident:
+                    selected=db.session.get(model,ident)
+                    if selected is None or (field=='note_id' and (selected.kind!='note' or selected.archived_at)):
+                        raise ValueError('Auswahl gehört nicht zum Projekt oder ist nicht mehr verfügbar.')
+        # A fresh revision prevents ABA edits (including restore of the same layout).
+        from uuid import uuid4
+        raw=json.dumps(dict(layout=layout,revision=uuid4().hex),ensure_ascii=False,allow_nan=False)
+        if len(raw)>100000:raise ValueError('Übersicht ist zu groß.')
+        if row:row.value=raw
+        else:row=Setting(key=KEY,value=raw);db.session.add(row)
+        db.session.commit();return jsonify(wire(row))
+    except (ValueError,TypeError) as exc:
+        db.session.rollback();return jsonify(error=str(exc) or 'Bitte Raster und Eingaben prüfen.'),400
+
+@app.get('/api/dashboard/source/<name>')
+def dashboard_source(name):
+    if name=='finance':
+        svc=features.finance_services;events=svc['all_rows'](features.FinancingEvent);payments=svc['all_rows'](features.ReceiptFinancingPayment);usages=svc['all_rows'](features.LoanUsage)
+        loans=[svc['loan_account'](x,events,payments,usages) for x in svc['all_rows'](features.Loan)]
+        equity=[svc['equity_account'](x,events,payments) for x in svc['all_rows'](features.EquityAccount)]
+        drawn=sum((x['drawn'] for x in loans),Decimal(0));spent=sum((x['paid_for_project'] for x in equity),Decimal(0))
+        pending=[x for x in features.list_loan_drawdowns() if x['status'] in ('Eingereicht','Teilweise ausgezahlt')]
+        return jsonify(frame=float(sum((x.principal for x in svc['all_rows'](features.Loan)),Decimal(0))),credit=float(sum((x['undrawn']+x['unallocated_drawn'] for x in loans),Decimal(0))),equity=float(spent),expenses=float(spent+drawn),pending=sum(x['remaining_amount'] for x in pending),pending_count=len(pending))
+    if name=='events':
+        return jsonify(items=[features.calendar_event_json(x) for x in db.session.scalars(select(features.CalendarEvent).order_by(features.CalendarEvent.start_date,features.CalendarEvent.start_time))])
+    if name=='todos' or name=='notes':
+        return jsonify(items=[features.project_work_dict(x) for x in db.session.scalars(select(features.ProjectWork).where(features.ProjectWork.archived_at.is_(None),features.ProjectWork.kind==('note' if name=='notes' else 'todo')).order_by(features.ProjectWork.due_on,features.ProjectWork.id))])
+    if name=='receipts':
+        items=[]
+        for x in db.session.scalars(select(Receipt).where(Receipt.status=='Gebucht').order_by(Receipt.document_date.desc(),Receipt.id.desc())):
+            amount=dec(costs_service._receipt_increment(x));paid=dec(x.paid_amount);remaining=max(Decimal(0),amount-paid)
+            items.append(dict(id=x.id,title=x.supplier or x.original_name,number=x.invoice_number,amount=float(amount),remaining=float(remaining),paid=float(paid),date=x.document_date,trade=x.trade,due_on=x.due_date,status='unpaid' if remaining>0 else 'paid',url='/belege/'+str(x.id)+('?financing=1' if remaining>0 else '')))
+        return jsonify(items=items)
+    if name=='offers':
+        return jsonify(items=[dict(id=x.id,title=(x.number+' · ' if x.number else '')+x.vendor,status=x.status,amount=float(x.gross or 0),date=x.issued or '',trade=x.category,url='/angebote/'+str(x.id)) for x in db.session.scalars(select(Offer).where(Offer.status!='Entwurf').order_by(Offer.id.desc()))])
+    if name=='self_work':
+        return jsonify(items=[dict(id=x['id'],title=x['title'],status=x['status'],amount=x['estimated_cost'],actual=x['actual_cost'],url='/eigenleistungen?plan_id='+str(x['id'])) for x in features.self_work_costs() if not x['archived']])
+    if name=='hours':
+        people={x.id:x for x in db.session.scalars(select(features.TimePerson))};items=[]
+        for x in db.session.scalars(select(features.TimeEntry).order_by(features.TimeEntry.worked_on.desc(),features.TimeEntry.id.desc())):
+            entry=features.time_entry_json(x)
+            if not entry['planned']:
+                person=people.get(x.person_id)
+                items.append(dict(id=x.id,title=person.name if person else 'Person entfernt',description=x.description,person=x.person_id,date=x.worked_on.isoformat(),amount=x.minutes/60,url='/stunden?person_id='+str(x.person_id)))
+        return jsonify(items=items,people=[dict(value=str(x.id),label=x.name) for x in people.values()])
+    # Reuse read-only domain aggregations; no background writes are replayed.
+    endpoints={'deadlines':'overview','shopping':'shopping','inbox':'inbox_status'}
+    if name in endpoints:
+        response=app.view_functions[endpoints[name]](only='reminders') if name=='deadlines' else app.view_functions[endpoints[name]]()
+        data=response.get_json()
+        if name=='deadlines':data=dict(items=data['reminders'])
+        elif name=='inbox':data=dict(items=[dict(id=x['id'],title=x['filename'],status=x['state'],url='/daten') for x in data['items'] if x['state']=='new'],count=data['count'])
+        return jsonify(data)
+    return jsonify(error='Unbekannte Datenquelle.'),404

@@ -59,7 +59,7 @@ class DraftAndJobsTest(unittest.TestCase):
     def test_ai_action_queue_requires_credit_acknowledgement_on_request(self):
         headers={'X-PHB-AI':'1'};body={'action':'glossary_explain','payload':{'term':'Mörtel','consent':True,'plan_only':True},'title':'Erklären'}
         connected=dict(sharing=True,connected=True,credits_acknowledged=True)
-        with patch.object(b,'_start_import_worker'),patch.object(b.chatgpt,'status',return_value=connected):
+        with patch('services.imports._start_import_worker'),patch.object(b.chatgpt,'status',return_value=connected):
             missing=self.client.post('/api/ai-actions',json=body,headers=headers)
             self.assertEqual(missing.status_code,403,missing.json)
             self.assertEqual(b.db.session.query(b.ImportJob).filter_by(kind='ai_actions').count(),0)
@@ -75,7 +75,7 @@ class DraftAndJobsTest(unittest.TestCase):
         self.assertIsNone(self.client.get(path,headers=foreign).json['draft'])
         job=b.ImportJob(batch_id='test-ai',kind='ai_actions',filename='Wissensantwort',stored_name='',analysis_mode='ai',status='Wartend',stage='',extra_json=json.dumps({'endpoint':'/api/companion/glossary/explain','payload':{'term':'Mörtel','context':'','consent':True},'action':'glossary_explain'}))
         b.db.session.add(job);b.db.session.commit();ident=job.id
-        with patch.object(b,'_ai_request_required'),patch.object(b.chatgpt,'run',return_value='Gespeicherte Erklärung'):
+        with patch('application._ai_request_required'),patch.object(b.chatgpt,'run',return_value='Gespeicherte Erklärung'):
             b._run_import_job(ident)
         b.db.session.expire_all()
         result=self.client.get('/api/ai-actions/'+str(ident));self.assertEqual(result.json['job']['status'],'Fertig',result.json)

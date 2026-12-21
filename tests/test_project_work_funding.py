@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 os.environ['DATABASE_URL']='sqlite:///:memory:'
 import app as backend
+import application
 from app import app, db, initialize, Offer, CostItem, Receipt, Funding, ProjectDocument, ProjectWork, FundingDocument, FundingAssessment, OfferAcceptanceReversal, OrderAcceptance
 from funding_estimates import BAFA_URL, readiness
 
@@ -18,7 +19,7 @@ class ProjectWorkFundingTest(unittest.TestCase):
         self.client=app.test_client()
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
         for key in ('DOCUMENT_ROOT','PROJECT_DOCUMENT_ROOT'):
-            patched=patch.object(backend,key,Path(self.tmp.name)/key);patched.start();self.addCleanup(patched.stop)
+            patched=patch.object(application,key,Path(self.tmp.name)/key);patched.start();self.addCleanup(patched.stop)
 
     def tearDown(self):
         db.session.remove();db.drop_all();self.scope.pop()

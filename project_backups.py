@@ -341,7 +341,7 @@ def load_rows(path, db, owner):
                 total_parts+=amount
             if total_parts>row['requested_amount']:raise ValueError('Teilzahlungen übersteigen den Mittelabruf.')
     # Generic object links must resolve inside the restored project, just like FKs.
-    from app import photo_sources
+    from photos import sources as photo_sources
     for link in result.get('project_photo_link',[]):
         spec=photo_sources.get(link['source_type'])
         if not spec or link['source_id'] not in {x['id'] for x in result.get(spec[0].__tablename__,[])}:

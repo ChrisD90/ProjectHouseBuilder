@@ -32,7 +32,7 @@ class OfferPageWorkflowTest(unittest.TestCase):
         self.client = app.test_client()
         temp = tempfile.TemporaryDirectory(); self.addCleanup(temp.cleanup)
         files = Path(temp.name)
-        started = patch('app.DOCUMENT_ROOT', files); started.start(); self.addCleanup(started.stop)
+        started = patch('application.DOCUMENT_ROOT', files); started.start(); self.addCleanup(started.stop)
         self.company = Contractor(name='Elektro Muster', trade='Elektro'); db.session.add(self.company); db.session.commit()
 
     def tearDown(self):
@@ -141,7 +141,7 @@ class OfferPageWorkflowTest(unittest.TestCase):
         self.assertEqual((confirmed.json['offer']['agreed_gross'], confirmed.json['offer']['gross']), (1300, 1428))
 
     def test_pdf_draft_review_promote_reject_relist_and_delete(self):
-        with patch('app._analyse_pdf_offer', return_value=(parsed_offer(), 'Elektro Muster Leitungen')):
+        with patch('services.offers._analyse_pdf_offer', return_value=(parsed_offer(), 'Elektro Muster Leitungen')):
             imported = self.client.post('/api/offers/import', data={'file': (io.BytesIO(self.pdf()), 'elektro.pdf')}, content_type='multipart/form-data')
         self.assertIn(imported.status_code, (200, 201), imported.json)
         ident = imported.json.get('id') or imported.json['offer']['id']
@@ -174,7 +174,7 @@ class OfferPageWorkflowTest(unittest.TestCase):
         self.assertEqual(self.client.delete(f'/api/offers/{ident}').status_code, 409)
 
         # A fresh draft can be deleted together with its original.
-        with patch('app._analyse_pdf_offer', return_value=(parsed_offer(), 'anders')):
+        with patch('services.offers._analyse_pdf_offer', return_value=(parsed_offer(), 'anders')):
             second = self.client.post('/api/offers/import', data={'file': (io.BytesIO(self.pdf(b'zwei')), 'zwei.pdf')}, content_type='multipart/form-data')
         other = second.json.get('id') or second.json['offer']['id']
         self.assertEqual(self.client.delete(f'/api/offers/{other}').status_code, 200)

@@ -19,16 +19,17 @@ from pathlib import Path
 from decimal import Decimal
 root = Path(sys.argv[1]); root.mkdir(parents=True, exist_ok=True)
 import app as package
+import application
 shutil.copy2(Path(package.__file__).parent/'seed.json',root/'seed.json')
 (root/'static'/'react').mkdir(parents=True,exist_ok=True)
 shutil.copy2(Path(package.__file__).parent/'static'/'react'/'index.html',root/'static'/'react'/'index.html')
 import backup_manager as backup
 import project_backups
 import schema_manager
-package.ROOT = root
-package.DOCUMENT_ROOT = root/'private'/'documents'
-package.RECEIPT_ROOT = root/'private'/'receipts'
-package.PROJECT_DOCUMENT_ROOT = root/'private'/'project-documents'
+application.ROOT = root
+application.DOCUMENT_ROOT = root/'private'/'documents'
+application.RECEIPT_ROOT = root/'private'/'receipts'
+application.PROJECT_DOCUMENT_ROOT = root/'private'/'project-documents'
 backup.ROOT = root
 backup.CONFIG_PATH = root/'backup-config.json'
 # Real SQLite migration, not a mocked DB
@@ -68,7 +69,7 @@ assert upload.status_code==201, upload.json
 document_id=upload.json['document']['id']
 with package.app.app_context():
     from app import ProjectDocument
-    path=package.PROJECT_DOCUMENT_ROOT/db.session.get(ProjectDocument,document_id).stored_name
+    path=application.PROJECT_DOCUMENT_ROOT/db.session.get(ProjectDocument,document_id).stored_name
     assert path.is_file()
 assert client.get('/daten').status_code == 200
 assert client.get('/',headers={'User-Agent':'Mozilla/5.0 Chrome/131'}).status_code == 200
@@ -203,17 +204,17 @@ class DataManagementTest(unittest.TestCase):
                                    cwd=ROOT,capture_output=True,text=True,timeout=45)
             self.assertEqual(creation.returncode,0,creation.stderr)
             archive=next((Path(folder)/'cloud'/'project-1').glob('PHB_Project_1_*.zip'))
-            restore_code="""import app as b,project_backups,sys,sqlite3
+            restore_code="""import app as b,application,project_backups,sys,sqlite3
 from pathlib import Path
-b.ROOT=Path(sys.argv[1])
+application.ROOT=Path(sys.argv[1])
 with b.app.app_context():
-    b.initialize();project_backups.restore(Path(sys.argv[2]),b.db,b.ROOT,1)
-with sqlite3.connect(b.ROOT/'sanierung.db') as c:
+    b.initialize();project_backups.restore(Path(sys.argv[2]),b.db,application.ROOT,1)
+with sqlite3.connect(application.ROOT/'sanierung.db') as c:
     assert c.execute('SELECT name FROM finance_loan').fetchone()[0]=='Kredit A'
     assert c.execute('SELECT supplier FROM receipt').fetchone()[0]=='Test'
     assert c.execute('SELECT COUNT(*) FROM task').fetchone()[0]>0
-assert (b.ROOT/'private'/'receipts'/'beleg.pdf').read_bytes()==b'%PDF Fake personal document'
-assert len(list((b.ROOT/'private'/'project-documents').glob('*.txt')))==1
+assert (application.ROOT/'private'/'receipts'/'beleg.pdf').read_bytes()==b'%PDF Fake personal document'
+assert len(list((application.ROOT/'private'/'project-documents').glob('*.txt')))==1
 print('RESTORED')
 """
             restored=subprocess.run([sys.executable,'-c',restore_code,str(root),str(archive)],

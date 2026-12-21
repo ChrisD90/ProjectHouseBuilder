@@ -387,10 +387,8 @@ The last plain scripts in `static/` were ported to TypeScript modules in
    ORM records are typed through small protocols; computations were not changed (stored
    floats still enter `Decimal` as before).
 
-Known limit: `app.py` loads its models with `globals().update(...)`, and `services/*.py`
-register functions on the app module at runtime. mypy cannot see those names, so
-`attr-defined` and `name-defined` are switched off for `app` and `services.*` until the
-composition uses explicit imports.
+The backend composition uses explicit imports (see "Backend composition" below), so mypy
+checks every module without exceptions.
 
 Next steps, module by module: annotate, add to the strict list, and turn on
 `check_untyped_defs` for the rest. A trial run with `check_untyped_defs` on all modules
@@ -516,3 +514,36 @@ touch financing.
 - Chromium's built-in PDF viewer takes the keyboard focus once an embedded preview has
   loaded, which closes an open Mantine dropdown or popover. Tests on pages with a PDF
   preview wait until the preview iframe holds the focus before they open selects.
+
+## Backend composition (December 2026)
+
+The backend used to compose itself at runtime: `app.py` loaded its models with
+`globals().update(define_models(db))`, and every `services/*.py` module copied its functions
+onto the app module with `register(runtime)` (`runtime.name = function`). Static tools could
+not see those names. The composition now uses plain imports:
+
+| Module | Content |
+| --- | --- |
+| `database.py` | The shared `db` (Flask-SQLAlchemy) and `Model`, the typed alias of `db.Model`. |
+| `domain_models.py` | The core models as module-level classes. |
+| `application.py` | The Flask app, configuration, storage roots, shared helpers, AI routes, restore and import-queue state. |
+| `services/*.py`, `offer_*.py`, `project_companion.py`, `document_inbox.py`, `photos.py`, `finance_scenarios.py`, `general_assistant.py`, `dashboard.py` | Routes and functions at module level, importing what they use. |
+| `features.py` | Imports every module above in a fixed order, registers the remaining `register_*` feature modules and installs the request hooks. |
+| `app.py` | Entry point: `import features`, then re-exports the names used by tests, migrations, dev scripts and `gunicorn.conf.py`. |
+
+Rules:
+
+- Import `features` (or `app`) before using routes; importing a single service module does not
+  register the whole application.
+- Storage roots and restore or import state that tests replace (`ROOT`, `DOCUMENT_ROOT`,
+  `RECEIPT_ROOT`, `PROJECT_DOCUMENT_ROOT`, `IMPORT_QUEUE_ROOT`, `_import_*`,
+  `_BACKUP_RESTORE_*`) are read as `application.X` at call time. Patch them on `application`,
+  and patch functions on the module that defines them (for example
+  `services.administration._project_backup_create`), not on `app`.
+- Modules that import each other use module-qualified access at call time
+  (`from services import offers as offers_service`, then `offers_service.offer_dict(...)`).
+- Feature models created by `register_*` calls (for example `features.OfferAcceptanceReversal`)
+  are typed `Any` in `features.py`.
+- mypy does not look into unannotated function bodies. After moving code, run
+  `python -m pyflakes` on the changed modules to catch undefined names.
+

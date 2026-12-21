@@ -78,5 +78,10 @@ All pages are React and Mantine. Buttons, spacing and colours come from the Mant
   in `frontend/src/runtime/`. Do not add plain `.js` files to `static/`.
 - Backend: `pip install -r requirements-dev.txt`, then `python -m mypy` in the repository
   root. `mypy.ini` lists the strictly typed modules; new modules should be fully annotated
-  and added there.
+  and added there. mypy skips unannotated function bodies, so also run `python -m pyflakes`
+  on changed modules to catch undefined names.
+- Backend layout: `application.py` (Flask app and shared state), `services/*.py` (routes),
+  `features.py` (import order and hooks), `app.py` (entry point and re-exports). Patch
+  functions on the module that defines them, and storage roots on `application`. Details:
+  `docs/UI-REFACTORING-2026-12.md`, "Backend composition".
 

@@ -14,7 +14,7 @@ class PhotoIntegrityTest(unittest.TestCase):
     def setUp(self):
         self.ctx=b.app.app_context();self.ctx.push();b.db.session.remove();b.db.drop_all();b.initialize();self.client=b.app.test_client()
         self.temp=tempfile.TemporaryDirectory();self.root=Path(self.temp.name);self.store=self.root/'private'/'project-documents';self.store.mkdir(parents=True)
-        self.patch=patch.object(b,'PROJECT_DOCUMENT_ROOT',self.store);self.patch.start()
+        self.patch=patch('application.PROJECT_DOCUMENT_ROOT',self.store);self.patch.start()
         out=BytesIO();Image.new('RGB',(40,30),'green').save(out,format='PNG');self.raw=out.getvalue()
     def tearDown(self):self.patch.stop();b.db.session.remove();b.db.drop_all();self.ctx.pop();self.temp.cleanup()
     def upload(self,source=None):

@@ -5,6 +5,7 @@ from datetime import datetime
 from unittest.mock import patch
 os.environ['DATABASE_URL']='sqlite:///:memory:'
 import app as b
+import application
 from multi_projects import project_context
 
 
@@ -104,10 +105,10 @@ class ProjectLifecycleTest(unittest.TestCase):
         self.assertEqual(self.remove().status_code,409)
 
     def test_delete_is_blocked_during_own_restore(self):
-        with patch.object(b,'_BACKUP_RESTORE_STATE',{'state':'running','project_id':1}):
-            b._BACKUP_RESTORE_LOCK.acquire()
+        with patch('application._BACKUP_RESTORE_STATE',{'state':'running','project_id':1}):
+            application._BACKUP_RESTORE_LOCK.acquire()
             try:self.assertEqual(self.client.delete('/api/projects/1',json={'confirmed':True,'confirmation':'Mein bestehendes Projekt'}).status_code,503)
-            finally:b._BACKUP_RESTORE_LOCK.release()
+            finally:application._BACKUP_RESTORE_LOCK.release()
 
     def test_deleted_owner_cannot_write_from_stale_identity_map(self):
         b.db.session.get(b.Project,1)

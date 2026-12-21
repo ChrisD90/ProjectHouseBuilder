@@ -26,7 +26,7 @@ class InitialScheduleDialogTest(unittest.TestCase):
 
     def generate(self,response):
         with patch.object(chatgpt,'status',return_value={'sharing':True,'credits_acknowledged':True}), \
-             patch('app._start_import_worker'):
+             patch('services.imports._start_import_worker'):
             queued=self.client.post('/api/ai/schedule/suggest',headers=self.headers,
                 json={'model':'m1','plan_only':True},base_url='http://127.0.0.1:5055')
         self.assertEqual(queued.status_code,202,queued.json)

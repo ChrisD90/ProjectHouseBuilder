@@ -114,7 +114,7 @@ class BuildPhaseTests(unittest.TestCase):
     def test_failed_phase_completion_rolls_back_every_task(self):
         phase=self.phase().json['phase']['id']
         self.task(phase_id=phase)
-        with patch('app._schedule_audit',side_effect=RuntimeError('Storage failed')):
+        with patch('services.planning._schedule_audit',side_effect=RuntimeError('Storage failed')):
             result=self.client.post(f'/api/phases/{phase}/complete',json={'confirm':True})
         self.assertEqual(result.status_code,409)
         project=self.client.get('/api/project').json

@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 os.environ['DATABASE_URL']='sqlite:///:memory:'
 import app as backend
+import application
 from app import app,db,initialize,Project,Setting,Task,BuildPhase,Contractor,Receipt,Offer,ImportJob,ProjectDocument,Category,CostItem,ProjectWork
 from multi_projects import project_context,all_projects
 
@@ -17,7 +18,7 @@ class MultiProjectsTest(unittest.TestCase):
         response=self.client.post('/api/projects',json={'title':'Garten','kind':'Garten','start_date':'2027-04-01'})
         self.assertEqual(response.status_code,201,response.json);self.other=response.json['project']['id']
         self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
-        p=patch.object(backend,'PROJECT_DOCUMENT_ROOT',Path(self.temp.name));p.start();self.addCleanup(p.stop)
+        p=patch('application.PROJECT_DOCUMENT_ROOT',Path(self.temp.name));p.start();self.addCleanup(p.stop)
 
     def tearDown(self):
         db.session.remove();db.drop_all();self.context.pop()
@@ -106,7 +107,7 @@ class MultiProjectsTest(unittest.TestCase):
 
     def test_queued_import_keeps_owner_even_after_browser_switch(self):
         from queue import Queue
-        with patch.object(backend,'_import_queue',Queue()),patch.object(backend,'_import_recovery_done',True),patch.object(backend,'_start_import_worker'),patch.object(backend,'IMPORT_QUEUE_ROOT',Path(self.temp.name)/'queue'):
+        with patch('application._import_queue',Queue()),patch('application._import_recovery_done',True),patch('services.imports._start_import_worker'),patch('application.IMPORT_QUEUE_ROOT',Path(self.temp.name)/'queue'):
             result=self.client.post('/api/import-jobs',headers=self.headers(),data={'kind':'documents','analysis_mode':'local','files':(io.BytesIO(b'Background garden document'),'garden.txt')})
             self.assertEqual(result.status_code,202,result.json);ident=result.json['jobs'][0]['id']
             self.assertEqual(self.client.get('/api/import-jobs').json['jobs'],[])
@@ -154,7 +155,7 @@ class MultiProjectsTest(unittest.TestCase):
         import server_backups
         folder=Path(self.temp.name)/'mount';folder.mkdir()
         settings=Path(self.temp.name)/'not-configured.json';archive=folder/'test.zip'
-        with patch.object(backend,'_backup_pg',return_value=True),patch.object(server_backups,'STORAGE_ROOT',folder),patch.object(server_backups,'SETTINGS',settings),patch.object(server_backups,'create',return_value=archive) as create,patch.object(server_backups,'verify',return_value={}) as verify:
+        with patch('services.administration._backup_pg',return_value=True),patch.object(server_backups,'STORAGE_ROOT',folder),patch.object(server_backups,'SETTINGS',settings),patch.object(server_backups,'create',return_value=archive) as create,patch.object(server_backups,'verify',return_value={}) as verify:
             self.assertEqual(backend._backup_before_project_upgrade(),archive)
             verify.assert_called_once_with(archive)
             self.assertTrue((folder/'migration-safety').is_dir())
@@ -163,7 +164,7 @@ class MultiProjectsTest(unittest.TestCase):
 
     def test_runtime_schema_change_does_not_start_when_backup_fails(self):
         inspector=type('LegacyInspector',(),{'has_table':lambda self,name:True,'get_columns':lambda self,name:[{'name':'id'}]})()
-        with patch.object(backend,'sa_inspect',return_value=inspector),patch.object(backend,'_backup_before_project_upgrade',side_effect=ValueError('Backup fehlgeschlagen')),patch.object(db,'create_all') as create:
+        with patch('application.sa_inspect',return_value=inspector),patch('services.administration._backup_before_project_upgrade',side_effect=ValueError('Backup fehlgeschlagen')),patch.object(db,'create_all') as create:
             with self.assertRaisesRegex(ValueError,'Backup fehlgeschlagen'):initialize()
             create.assert_not_called()
 
@@ -192,10 +193,11 @@ class MultiProjectFilesTest(unittest.TestCase):
 import io,json,os,sqlite3,tempfile,zipfile
 from pathlib import Path
 import app as b
+import application
 import backup_manager as backup
 import schema_manager
 root=Path(os.environ['PHB_PROJECT_TEST_ROOT']);root.mkdir(parents=True,exist_ok=True)
-b.ROOT=root;b.PROJECT_DOCUMENT_ROOT=root/'private'/'project-documents'
+application.ROOT=root;application.PROJECT_DOCUMENT_ROOT=root/'private'/'project-documents'
 backup.ROOT=root;backup.CONFIG_PATH=root/'backup-config.json'
 backup_folder=root.parent/(root.name+'-backups');backup_folder.mkdir()
 backup.configure(str(backup_folder))
@@ -224,8 +226,8 @@ with b.app.app_context():
  assert result.status_code==200,result.json
  assert len(c.get('/api/project-documents').json['documents'])==1
  assert c.get('/api/project-documents',headers={'X-PHB-Project':str(pid)}).json['documents']==[]
- assert (b.PROJECT_DOCUMENT_ROOT/docs[0][1]).is_file()
- assert not (b.PROJECT_DOCUMENT_ROOT/docs[1][1]).exists()
+ assert (application.PROJECT_DOCUMENT_ROOT/docs[0][1]).is_file()
+ assert not (application.PROJECT_DOCUMENT_ROOT/docs[1][1]).exists()
  assert len(c.get('/api/projects').json['projects'])==2
  import project_backups
  manifest=project_backups.verify(Path(result.json['backup']),pid)

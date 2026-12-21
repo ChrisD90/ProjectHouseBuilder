@@ -11,6 +11,7 @@ import zipfile
 import sqlalchemy as sa
 os.environ['DATABASE_URL']='sqlite:///:memory:'
 import app as b
+import application
 import project_backups as backups
 from multi_projects import project_context
 
@@ -24,8 +25,8 @@ class ProjectBackupTest(unittest.TestCase):
         self.store=Path(self.temp.name)/'backups';self.store.mkdir()
         self.config={'folder':self.store,'keep':2,'relative_folder':str(self.store)}
         for key,value in [('ROOT',self.root),('_BACKUP_RESTORE_UPLOADS',self.root/'private'/'restore-staging')]:
-            p=patch.object(b,key,value);p.start();self.addCleanup(p.stop)
-        p=patch.object(b,'_backup_config',return_value=self.config);p.start();self.addCleanup(p.stop)
+            p=patch.object(application,key,value);p.start();self.addCleanup(p.stop)
+        p=patch('services.administration._backup_config',return_value=self.config);p.start();self.addCleanup(p.stop)
         self.client=b.app.test_client()
         self.other=self.client.post('/api/projects',json={'title':'Anderes Projekt'}).json['project']['id']
         self.ids={}
@@ -83,7 +84,7 @@ class ProjectBackupTest(unittest.TestCase):
     def start_restore(self,path,owner=1):
         inspect=self.client.post('/api/backup/inspect',headers=self.headers(owner),json={'filename':path.name})
         self.assertEqual(inspect.status_code,200,inspect.json)
-        with patch.object(b,'Thread') as worker:
+        with patch('application.Thread') as worker:
             response=self.client.post('/api/backup/restore',headers=self.headers(owner),json={'ref':inspect.json['ref'],'confirmation':'BACKUP WIEDERHERSTELLEN'})
             self.assertEqual(response.status_code,202,response.json)
             self.assertEqual(self.client.get('/api/project',headers=self.headers(owner)).status_code,503)
@@ -358,7 +359,7 @@ class ProjectBackupTest(unittest.TestCase):
         self.assertEqual(self.snapshot(self.other), other)
 
     def test_companion_round_trip_retains_documents_planning_and_terms_only_in_owner(self):
-        root_patch=patch.object(b,'PROJECT_DOCUMENT_ROOT',self.root/'private'/'project-documents');root_patch.start();self.addCleanup(root_patch.stop)
+        root_patch=patch('application.PROJECT_DOCUMENT_ROOT',self.root/'private'/'project-documents');root_patch.start();self.addCleanup(root_patch.stop)
         project_doc=self.client.post('/api/project-documents',data={'title':'Plan','category':'Sonstiges','area':'Allgemein','file':(io.BytesIO(b'Lokale Dokumentation'),'Notiz.txt')},content_type='multipart/form-data')
         self.assertEqual(project_doc.status_code,201,project_doc.json);did=project_doc.json['document']['id']
         row=self.client.post('/api/companion/records',json={'kind':'journal','title':'Bautag','body':'Vorher','data':{'document_ids':[did]}}).json['record']

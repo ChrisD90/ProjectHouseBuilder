@@ -3,6 +3,7 @@ from pathlib import Path
 from unittest.mock import patch
 os.environ['DATABASE_URL']='sqlite:///:memory:'
 import app as b
+import application
 import project_backups as backups
 
 class DocumentVersionTests(unittest.TestCase):
@@ -11,7 +12,7 @@ class DocumentVersionTests(unittest.TestCase):
         self.client=b.app.test_client();self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
         self.root=Path(self.tmp.name);self.docs=self.root/'private'/'project-documents';self.docs.mkdir(parents=True)
         for key,value in [('PROJECT_DOCUMENT_ROOT',self.docs),('IMPORT_QUEUE_ROOT',self.root/'private'/'import-queue')]:
-            setting=patch.object(b,key,value);setting.start();self.addCleanup(setting.stop)
+            setting=patch.object(application,key,value);setting.start();self.addCleanup(setting.stop)
         response=self.client.post('/api/project-documents',data={'title':'Grundriss','category':'Bauplan','area':'Allgemein','status':'Überholt','description':'Wichtige Notiz','file':(io.BytesIO(b'Originalfassung'),'Original.txt')})
         self.assertEqual(response.status_code,201,response.json);self.id=response.json['document']['id'];self.path=f'/api/project-documents/{self.id}'
     def tearDown(self):
@@ -21,7 +22,7 @@ class DocumentVersionTests(unittest.TestCase):
     def current(self):return self.client.get('/api/project-documents').json['documents'][0]
     def test_upload_response_failure_rolls_back_new_documents_and_versions(self):
         original_files={path.name:path.read_bytes() for path in self.docs.iterdir()}
-        with patch.object(b,'_document_json',side_effect=RuntimeError('Response failed')):
+        with patch('services.documents._document_json',side_effect=RuntimeError('Response failed')):
             response=self.client.post('/api/project-documents',data={'file':(io.BytesIO(b'Neue Unterlage'),'Neu.txt')})
             self.assertEqual(response.status_code,500)
             self.assertEqual(self.upload().status_code,500)
@@ -73,7 +74,7 @@ class DocumentVersionTests(unittest.TestCase):
         self.assertEqual(self.client.post(self.path+'/versions/2/activate',headers=headers).status_code,404)
         self.assertEqual(self.current()['title'],'Grundriss')
     def test_queue_retains_pending_version_until_explicit_decision(self):
-        with patch.object(b,'_start_import_worker'):
+        with patch('services.imports._start_import_worker'):
             result=self.client.post('/api/import-jobs',data={'kind':'documents','analysis_mode':'local','version_document_id':str(self.id),'files':(io.BytesIO(b'Asynchrone Version'),'Async.txt')})
         self.assertEqual(result.status_code,202,result.json);ident=result.json['jobs'][0]['id'];b._run_import_job(ident)
         jobs=self.client.get('/api/import-jobs').json['jobs'];job=next(row for row in jobs if row['id']==ident)

@@ -30,7 +30,7 @@ class OfferVersionTests(unittest.TestCase):
         self.client=app.test_client()
         self.t=tempfile.TemporaryDirectory();self.addCleanup(self.t.cleanup)
         self.root=Path(self.t.name)
-        patcher=patch('app.DOCUMENT_ROOT',self.root)
+        patcher=patch('application.DOCUMENT_ROOT',self.root)
         patcher.start();self.addCleanup(patcher.stop)
 
     def tearDown(self):
@@ -48,7 +48,7 @@ class OfferVersionTests(unittest.TestCase):
 
     def upload_revision(self,id,version,content=None):
         content=content or (b'%PDF-1.4\nPDF-version-'+str(version).encode())
-        with patch('app._analyse_pdf_offer',return_value=(parsed(version),'recognised text')):
+        with patch('services.offers._analyse_pdf_offer',return_value=(parsed(version),'recognised text')):
             return self.client.post(f'/api/offers/{id}/versions',data={
                 'file':(io.BytesIO(content),f'angebot-v{version}.pdf')},content_type='multipart/form-data')
 

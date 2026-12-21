@@ -115,7 +115,7 @@ class PlanningTest(unittest.TestCase):
         self.assertIsNotNone(result.json['preview_url'])
 
     def test_queue_reuses_cost_plan_import_and_archives_only_after_review(self):
-        with patch('app._start_import_worker'):
+        with patch('services.imports._start_import_worker'):
             response=self.client.post('/api/import-jobs',data={'kind':'costplans','files':(io.BytesIO(CSV),'plan.csv')},content_type='multipart/form-data')
         self.assertEqual(response.status_code,202,response.json)
         jid=response.json['jobs'][0]['id'];backend._run_import_job(jid)
