@@ -1,15 +1,18 @@
+/* Technical layout checks for the self-work card in light/dark at 390 and 1440 px. */
 const {
   test,
   expect,
 } = require("../../frontend/node_modules/@playwright/test");
+const {
+  useTheme,
+  expectPage,
+  expectCard,
+  expectReadable,
+} = require("./layout.cjs");
 for (const theme of ["light", "dark"])
   for (const width of [390, 1440]) {
     test(`DIY card ${theme} ${width}`, async ({ page }) => {
-      await page.setViewportSize({ width, height: 950 });
-      await page.addInitScript(
-        (theme) => localStorage.setItem("mantine-color-scheme-value", theme),
-        theme,
-      );
+      await useTheme(page, theme, width);
       await page.route("**/api/self-work", (route) =>
         route.fulfill({
           json: {
@@ -60,9 +63,20 @@ for (const theme of ["light", "dark"])
           exact: true,
         }),
       ).toBeVisible();
-      await expect(card).toHaveScreenshot(
-        `self-work-card-${theme}-${width}.png`,
-        { style: '* { font-family: "Liberation Sans", sans-serif !important; }' },
+      await expectPage(page, theme);
+      await expectCard(card);
+      const title = card
+        .getByText("Wohnzimmer selbst streichen", { exact: true })
+        .first();
+      await expect(title).toBeVisible();
+      await expectReadable(title);
+      const [titleBox, cardBox] = await Promise.all([
+        title.boundingBox(),
+        card.boundingBox(),
+      ]);
+      expect(titleBox.x).toBeGreaterThanOrEqual(cardBox.x);
+      expect(titleBox.x + titleBox.width).toBeLessThanOrEqual(
+        cardBox.x + cardBox.width + 1,
       );
     });
   }

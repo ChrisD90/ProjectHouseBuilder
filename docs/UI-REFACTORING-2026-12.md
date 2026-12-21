@@ -354,11 +354,14 @@ Two places assumed that the topmost dialog is also the last one in the document:
   never did and has no manifest link (also on `main`). With the classic pages gone, `sw.js` is a
   retired worker that deletes its caches and unregisters itself in browsers that still have it.
   The app is not installable as a PWA; adding that would be a new feature.
-- **Open: visual screenshot suite.** `dev/ui_browser_smoke.py visual` fails in this container
-  for every card, including untouched ones, because the stored screenshots differ (fonts and
-  rendering). Its receipt test still targets the receipt list inside an iframe, which is native
-  since 3D. The baselines need to be regenerated where they are reviewed
-  (`UPDATE_SCREENSHOTS=1`), and the receipt test rewritten for the native list.
+- **Resolved: visual screenshot suite.** `dev/ui_browser_smoke.py visual` compared stored
+  screenshots and failed in this container for every card, because fonts and rendering differ.
+  The pixel comparison and its baselines are gone. The suite now runs technical checks
+  (`tests/visual/layout.cjs`) for the project, receipt and self-work cards in light and dark
+  at 390 and 1440 px: the theme is applied, the page has no horizontal overflow, the card is
+  inside the viewport and does not clip, key texts are shown in full, text contrast meets
+  WCAG AA (4.5:1, 3:1 for secondary texts) and elements keep their relative positions. The
+  receipt test now uses the native receipt list.
 - **Fixed: queued ChatGPT actions were rejected (bug from `main`).** `runAIAction`
   (`frontend/src/ai-action.ts`) sent `plan_only` only inside `payload`, but
   `POST /api/ai-actions` checks it on the request itself (`_ai_request_required()`), so

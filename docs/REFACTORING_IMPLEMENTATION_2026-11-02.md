@@ -50,7 +50,7 @@ node --test tests/workflow_runtime.test.cjs
 
 Die Browserstarter erzeugen eigene temporäre Datenbanken, Dokumente und Backupziele. `tests/browser_request_safety.cjs` prüft zwei echte Tabs, Feldkonflikte, das bewusste Übernehmen eines Feldes, einen serverseitig gespeicherten Zahlungsvorgang mit verlorener HTTP-Antwort und die anschließende sichere Wiederholung. `tests/test_runtime_concurrency.py` prüft getrennte SQLite-Sitzungen und eine unabhängige Prozesssperre. Der PostgreSQL-17-Lauf prüft zusätzlich gemeinsame Kontoguthaben, Wiederholungskennungen und veraltete Schreibstände.
 
-Referenzbilder werden nur bewusst mit `UPDATE_SCREENSHOTS=1 .venv/bin/python dev/ui_browser_smoke.py visual` erneuert. Der normale CI-Lauf vergleicht und verändert sie nicht. Die Bildtests verwenden eine feste Schrift und synthetische Daten, damit Uhrzeit, OCR, KI und zufällige Datensatz-IDs die Prüfung nicht verfälschen.
+(Überholt im Dezember 2026: die Bildvergleiche wurden durch technische Layoutprüfungen ersetzt, siehe `docs/UI-REFACTORING-2026-12.md`.) Referenzbilder werden nur bewusst mit `UPDATE_SCREENSHOTS=1 .venv/bin/python dev/ui_browser_smoke.py visual` erneuert. Der normale CI-Lauf vergleicht und verändert sie nicht. Die Bildtests verwenden eine feste Schrift und synthetische Daten, damit Uhrzeit, OCR, KI und zufällige Datensatz-IDs die Prüfung nicht verfälschen.
 
 Echte Bankeinreichungen und echte KI-Aufrufe werden durch die Tests nicht ausgelöst. Die konkrete Mac-/NAS-Installation benötigt nach dem Update weiterhin den normalen Neustart und das Schema-Upgrade; sie wurde in dieser Umgebung nicht fernbedient.
 

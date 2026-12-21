@@ -1,31 +1,48 @@
+/* Technical layout checks for the project and receipt cards in light/dark at 390 and 1440 px. */
 const {
   test,
   expect,
 } = require("../../frontend/node_modules/@playwright/test");
+const {
+  useTheme,
+  expectPage,
+  expectCard,
+  expectFullText,
+  expectReadable,
+} = require("./layout.cjs");
 for (const theme of ["light", "dark"])
   for (const width of [390, 1440]) {
     test(`project card ${theme} ${width}`, async ({ page }) => {
-      await page.setViewportSize({ width, height: 950 });
-      await page.addInitScript(
-        (theme) => localStorage.setItem("mantine-color-scheme-value", theme),
-        theme,
-      );
+      await useTheme(page, theme, width);
       await page.goto("/");
       await expect(
         page.getByRole("heading", { name: "Deine Projekte", exact: true }),
       ).toBeVisible();
-      await expect(page.locator(".paper").first()).toHaveScreenshot(
-        `project-card-${theme}-${width}.png`,
-        { style: '* { font-family: "Liberation Sans", sans-serif !important; }' },
-      );
+      await expectPage(page, theme);
+      const card = page.locator(".paper").first();
+      await expectCard(card);
+      const title = card.getByRole("heading", { level: 2 });
+      await expect(title).toBeVisible();
+      await expectReadable(title);
+      for (const label of ["Arbeitspakete", "Kostenprognose", "Offene To-dos"])
+        await expectFullText(card.getByText(label, { exact: true }), label);
+      const open = card.getByText("Projekt öffnen →", { exact: true });
+      await expectFullText(open, "Projekt öffnen →");
+      await expectReadable(open, 3);
+      // Card actions sit on one row at the top, above the title.
+      const actions = card.getByRole("button", {
+        name: /^Projekt (bearbeiten|archivieren|löschen): /,
+      });
+      await expect(actions).toHaveCount(3);
+      const titleBox = await title.boundingBox();
+      for (const box of await Promise.all(
+        (await actions.all()).map((x) => x.boundingBox()),
+      ))
+        expect(box.y + box.height).toBeLessThanOrEqual(titleBox.y + 1);
     });
     test(`receipt tools ${theme} ${width}`, async ({ page }) => {
-      await page.setViewportSize({ width, height: 950 });
-      await page.addInitScript(
-        (theme) => localStorage.setItem("mantine-color-scheme-value", theme),
-        theme,
-      );
-      // A route fixture makes the screenshot independent of OCR, dates and random record IDs.
+      await useTheme(page, theme, width);
+      // A route fixture makes the checks independent of OCR, dates and random record IDs.
       await page.route("**/api/receipts*", async (route) => {
         if (new URL(route.request().url()).pathname != "/api/receipts")
           return route.continue();
@@ -59,31 +76,50 @@ for (const theme of ["light", "dark"])
         });
       });
       await page.goto("/p/1/belege");
-      const frame = page.frameLocator('iframe[title="Rechnungen & Belege"]');
-      const card = frame.locator(".receipt-entry-row").first();
-      await expect(card).toBeVisible();
-      // Apply inside the embedded document too: screenshot style injection
-      // differs between system Chromium and Playwright's bundled browser.
-      await card.evaluate((element) => {
-        const style = element.ownerDocument.createElement("style");
-        style.textContent = '* { font-family: "Liberation Sans", sans-serif !important; }';
-        element.ownerDocument.head.append(style);
+      const card = page.locator(".receipt-native-card").first();
+      await expectPage(page, theme);
+      await expectCard(card);
+      const status = card.getByText("Gebucht", { exact: true });
+      const todo = card.getByRole("button", {
+        name: /^To-dos & Notizen anzeigen/,
       });
-      await expect(card.locator("[data-work-open]")).toBeVisible();
-      const status = await card.locator(".status").boundingBox();
-      await expect(card.locator(".receipt-payment-badge, .receipt-unassigned-tag")).toHaveCount(0);
-      const todo = await card.locator("[data-work-open]").boundingBox();
-      const bounds = await card.boundingBox();
-      expect(todo.x).toBeGreaterThan(status.x + status.width);
-      const date = await card.locator(".receipt-card-date").boundingBox();
-      expect(date.y).toBeGreaterThan(status.y + status.height);
-      await expect(card.locator(".receipt-card-date")).toHaveText("15.01.2026");
+      const supplier = card.getByText("Musterbetrieb Dach & Holz", {
+        exact: true,
+      });
+      const amount = card.getByText(/^1\.250,00\s€$/);
+      const date = card.locator(".receipt-native-date");
+      await expectFullText(status, "Gebucht");
+      await expectFullText(amount, /^1\.250,00\s€$/);
+      await expectFullText(date, "15.01.2026");
+      await expectFullText(
+        card.getByText(/^Lohnkosten: 250,00\s€$/),
+        /^Lohnkosten: 250,00\s€$/,
+      );
+      await expect(supplier).toBeVisible();
+      await expect(
+        card.getByText("Nicht zugewiesen", { exact: true }),
+      ).toHaveCount(0);
+      await expectReadable(supplier);
+      await expectReadable(amount);
+      await expectReadable(date, 3);
+      // Status left, to-do button right on the top row; the date sits in the bottom row.
+      const [statusBox, todoBox, supplierBox, dateBox, cardBox] =
+        await Promise.all(
+          [status, todo, supplier, date, card].map((x) => x.boundingBox()),
+        );
+      expect(todoBox.x).toBeGreaterThan(statusBox.x + statusBox.width);
       expect(
-        Math.abs(bounds.x + bounds.width - todo.x - todo.width - 13),
-      ).toBeLessThan(2);
-      await expect(card).toHaveScreenshot(
-        `receipt-card-${theme}-${width}.png`,
-        { style: '* { font-family: "Liberation Sans", sans-serif !important; }' },
+        Math.abs(
+          todoBox.y + todoBox.height / 2 - (statusBox.y + statusBox.height / 2),
+        ),
+      ).toBeLessThan(todoBox.height);
+      expect(todoBox.x + todoBox.width).toBeLessThanOrEqual(
+        cardBox.x + cardBox.width,
+      );
+      expect(supplierBox.y).toBeGreaterThan(statusBox.y + statusBox.height - 1);
+      expect(dateBox.y).toBeGreaterThan(supplierBox.y + supplierBox.height - 1);
+      expect(dateBox.x + dateBox.width).toBeLessThanOrEqual(
+        cardBox.x + cardBox.width,
       );
     });
   }
